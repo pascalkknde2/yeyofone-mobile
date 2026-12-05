@@ -443,7 +443,8 @@ struct ToggleRow: View {
 
     var body: some View {
         IconRow(icon: icon, tint: tint, tileBackground: tileBackground, title: title, subtitle: String(localized: subtitle)) {
-            Toggle("", isOn: $isOn)
+            // The title stays visually hidden (the row shows it) but names the switch for VoiceOver.
+            Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(Palette.accentGreen)
         }
