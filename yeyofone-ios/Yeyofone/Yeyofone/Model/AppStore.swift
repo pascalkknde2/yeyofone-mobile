@@ -53,6 +53,10 @@ final class AppStore {
     var accounts: [SipAccount] = [] {
         didSet {
             save(accounts, to: "accounts")
+            voipPush?.bindings.refresh()
+            for (id, wake) in pendingWakes where !accounts.contains(where: { $0.id == wake.account && $0.enabled }) {
+                endWake(id)
+            }
             applyCallWaiting()
         }
     }
@@ -167,6 +171,15 @@ final class AppStore {
     @ObservationIgnored private var finishedCalls: Set<UInt64> = []
     @ObservationIgnored private var pendingTransfers: Set<UInt64> = []
     @ObservationIgnored private var retries: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var voipPush: VoIPPushClient?
+    private struct PendingWake {
+        let account: UUID
+        let call: CallSession
+        var timeout: Task<Void, Never>?
+        var stateCheck: Task<Void, Never>?
+        var answer: ((Bool) -> Void)?
+    }
+    @ObservationIgnored private var pendingWakes: [UUID: PendingWake] = [:]
     @ObservationIgnored private var callKit: CallKitController?
     // Call handoff (see CallHandoff): this launch's device id, the call being announced to the
     // account's other devices, and the latest engine view of each call.
@@ -261,6 +274,7 @@ final class AppStore {
 
     func setEnabled(_ id: UUID, _ enabled: Bool) {
         guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        if !enabled, let credential = relayCredential(for: id) { voipPush?.bindings.revoke(id, credential: credential) }
         accounts[index].enabled = enabled
         if enabled {
             register(id)
@@ -320,6 +334,9 @@ final class AppStore {
             return false
         }
         if let index = accounts.firstIndex(where: { $0.id == account.id }) {
+            if (!account.enabled || accounts[index].username != account.username), let credential = relayCredential(for: account.id) {
+                voipPush?.bindings.revoke(account.id, credential: credential)
+            }
             accounts[index] = account
         } else {
             accounts.append(account)
@@ -381,14 +398,18 @@ final class AppStore {
             return String(localized: "Could not save the credential in Keychain.")
         }
         relayCredentialAccounts.insert(id)
+        voipPush?.bindings.refresh()
         forwarding[id] = nil
         Task { await refreshForwarding(id) }
         return nil
     }
 
     func removeRelayCredential(for id: UUID) {
+        if let credential = relayCredential(for: id) { voipPush?.bindings.revoke(id, credential: credential) }
         PasswordStore.deletePassword(for: id, kind: .relayCredential)
         relayCredentialAccounts.remove(id)
+        for (key, wake) in pendingWakes where wake.account == id { endWake(key) }
+        voipPush?.bindings.refresh()
         forwarding[id] = nil
     }
 
@@ -593,6 +614,11 @@ final class AppStore {
     }
 
     private func answerIncoming(id: UUID, completion: @escaping (Bool) -> Void) {
+        if pendingWakes[id] != nil {
+            pendingWakes[id]?.answer?(false)
+            pendingWakes[id]?.answer = completion
+            return
+        }
         guard let call = incomingCall, call.id == id else {
             completion(false)
             return
@@ -658,6 +684,7 @@ final class AppStore {
 
     /// End requested by CallKit: from the system UI, or our own end transaction.
     private func endFromSystem(_ id: UUID) {
+        if pendingWakes[id] != nil { endWake(id); return }
         if let call = incomingCall, call.id == id {
             rejectIncoming(call)
         } else if activeCall?.id == id {
@@ -959,7 +986,7 @@ final class AppStore {
         log.info("Call \(call.token) turned away by account preferences (\(status))")
         finishedCalls.insert(call.token)
         engine?.reject(token: call.token, status: status)
-        logHistory(CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
+        logHistory(CallSession(id: systemID(for: call) ?? UUID(), token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
                                remoteNumber: number, direction: .incoming, state: .ringing))
     }
 
@@ -1150,12 +1177,14 @@ final class AppStore {
 
     /// Adds an ended call to the call history.
     private func logHistory(_ call: CallSession, elsewhere: Bool = false) {
+        let wakeIdentity = call.direction == .incoming && (call.id.uuid.6 >> 4) == 8
+        if wakeIdentity && history.contains(where: { $0.id == call.id }) { return }
         let answered = call.connectedAt != nil
         let duration = call.connectedAt.map { Date().timeIntervalSince($0) } ?? 0
         let type: CallType = call.direction == .outgoing ? .outgoing : (answered || elsewhere ? .incoming : .missed)
         history.insert(
             CallLog(
-                id: UUID(),
+                id: wakeIdentity ? call.id : UUID(),
                 contactName: call.remoteName,
                 number: call.remoteNumber,
                 callType: type,
@@ -1293,6 +1322,91 @@ final class AppStore {
 
     // MARK: Engine
 
+    private func systemID(for call: EngineCall) -> UUID? {
+        guard voipPush != nil, call.incoming, let wireID = call.inboundWireID,
+              let account = accounts.first(where: { accountTokens[$0.id] == call.accountToken }) else { return nil }
+        return VoIPCallWake.systemID(account: account.id, wireID: wireID)
+    }
+
+    private func receiveWake(_ payload: [AnyHashable: Any], mustReport: Bool, completion: @escaping () -> Void) {
+        guard let callKit else { completion(); return }
+        let unknown = String(localized: "Unknown caller")
+        guard let wake = VoIPCallWake(payload), accounts.contains(where: { $0.id == wake.account && $0.enabled }),
+              let credential = relayCredential(for: wake.account), !history.contains(where: { $0.id == wake.id }) else {
+            // A required-to-report delivery can already be expired or address a removed account.
+            guard mustReport else { completion(); return }
+            let id = VoIPCallWake.identity(in: payload) ?? UUID()
+            let live = [incomingCall, activeCall, heldCall, consultationCall].contains { $0?.id == id }
+            callKit.reportWake(id: id, mustReport: true, number: unknown, name: unknown) { _ in
+                if !live { callKit.reportEnded(id: id, answered: false) }
+                completion()
+            }
+            return
+        }
+        let id = wake.id
+        let known = [incomingCall, activeCall, heldCall, consultationCall].compactMap { $0 }.first { $0.id == id }
+        if pendingWakes[id] == nil && known == nil {
+            let call = CallSession(id: id, accountToken: accountTokens[wake.account] ?? 0, remoteName: unknown,
+                                   remoteNumber: unknown, direction: .incoming, state: .ringing)
+            pendingWakes[id] = PendingWake(account: wake.account, call: call)
+            let remaining = max(0, wake.deadline.timeIntervalSinceNow)
+            pendingWakes[id]?.timeout = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+                self?.endWake(id)
+            }
+            pendingWakes[id]?.stateCheck = Task { [weak self] in
+                while !Task.isCancelled {
+                    if await self?.voipPush?.bindings.isTerminal(wake, credential: credential) == true {
+                        if !Task.isCancelled { self?.endWake(id) }
+                        return
+                    }
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                }
+            }
+        }
+        callKit.reportWake(id: id, mustReport: mustReport, number: known?.remoteNumber ?? unknown, name: known?.remoteName ?? unknown) {
+            [weak self] outcome in
+            if outcome != .reported { self?.endWake(id) }
+            completion()
+        }
+        if pendingWakes[id] != nil {
+            let otherCalls = [activeCall, heldCall, incomingCall, consultationCall].compactMap { $0 }.count
+            let decision = IncomingCallPolicy.decide(preferences(for: wake.account), otherCalls: otherCalls, roomForWaiting: roomForWaiting)
+            if case .reject = decision { endWake(id) } else { register(wake.account) }
+        }
+    }
+
+    @discardableResult private func takeWake(_ id: UUID) -> PendingWake? {
+        let wake = pendingWakes.removeValue(forKey: id)
+        wake?.timeout?.cancel()
+        wake?.stateCheck?.cancel()
+        return wake
+    }
+
+    private func endWake(_ id: UUID) {
+        guard let wake = takeWake(id) else { return }
+        wake.answer?(false)
+        callKit?.reportEnded(id: id, answered: false)
+        logHistory(wake.call)
+    }
+
+    private func attachWake(_ session: CallSession, autoAnswer: Bool = false) -> Bool {
+        guard let wake = takeWake(session.id) else { return false }
+        callKit?.reportIncoming(id: session.id, number: session.remoteNumber, name: session.remoteName) {
+            [weak self] outcome in
+            guard let self, incomingCall?.id == session.id else { wake.answer?(false); return }
+            guard outcome == .reported else {
+                wake.answer?(false)
+                rejectIncoming(session)
+                return
+            }
+            callKit?.updateCaller(id: session.id, number: session.remoteNumber, name: session.remoteName)
+            if let answer = wake.answer { answerIncoming(id: session.id, completion: answer) }
+            else if autoAnswer { acceptIncoming() }
+        }
+        return true
+    }
+
     private func startEngine() {
         let engine = SipEngine(
             onSnapshot: { snapshot in
@@ -1350,8 +1464,22 @@ final class AppStore {
                 }
                 self?.refreshAudioRoutes()
             },
-            reset: { [weak self] in self?.endAllCalls() }
+            timeoutWaitingForInvite: { [weak self] id in self?.endWake(id) },
+            reset: { [weak self] in
+                guard let self else { return }
+                for id in Array(pendingWakes.keys) { endWake(id) }
+                endAllCalls()
+            }
         ))
+        voipPush = VoIPPushClient(credentials: { [weak self] in
+            guard let self else { return [:] }
+            return Dictionary(uniqueKeysWithValues: accounts.filter(\.enabled).compactMap { account in
+                self.relayCredential(for: account.id).map { (account.id, $0) }
+            })
+        }, receive: { [weak self] payload, mustReport, done in
+            guard let self else { done(); return }
+            receiveWake(payload, mustReport: mustReport, completion: done)
+        })
         networkMonitor?.cancel()
         let monitor = NetworkChangeMonitor { Task { @MainActor [weak self] in self?.networkChanged() } }
         monitor.start()
@@ -1412,6 +1540,13 @@ final class AppStore {
             engine?.release(token: call.token)
             return
         }
+        let wakeID = systemID(for: call)
+        if let wakeID, history.contains(where: { $0.id == wakeID }), !finishedCalls.contains(call.token),
+           call.state == InviteState.incoming || call.state == InviteState.early {
+            finishedCalls.insert(call.token)
+            engine?.reject(token: call.token)
+            return
+        }
         if pendingTransfers.contains(call.token), !call.transferPending {
             pendingTransfers.remove(call.token)
             if (200..<300).contains(Int(call.transferCode)) {
@@ -1443,12 +1578,14 @@ final class AppStore {
             // Call waiting (people rejoining my conference are handled below instead): ring through CallKit (Hold & Accept / End & Accept) when there is room for it.
             let number = call.caller.isEmpty ? String(localized: "Unknown caller") : call.caller
             if case .reject(let status) = incomingDecision(for: call) {
+                if let wakeID { endWake(wakeID) }
                 turnAway(call, number: number, status: status)
                 return
             }
-            let session = CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
+            let session = CallSession(id: wakeID ?? UUID(), token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
                                       remoteNumber: number, direction: .incoming, state: .ringing)
             incomingCall = session
+            if attachWake(session) { return }
             callKit?.reportIncoming(id: session.id, number: number, name: session.remoteName) { [weak self] outcome in
                 log.info("Waiting call \(call.token) reported to CallKit: \(String(describing: outcome))")
                 guard let self, outcome == .declined, let current = incomingCall, current.id == session.id else { return }
@@ -1458,10 +1595,11 @@ final class AppStore {
                   call.state == InviteState.incoming || call.state == InviteState.early,
                   conferenceLeft.contains(where: { $0.ext == call.caller }) {
             // Someone who left is calling back: answer and merge them into the conference straight away.
-            let session = CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: call.caller) ?? call.caller,
+            let session = CallSession(id: wakeID ?? UUID(), token: call.token, accountToken: call.accountToken, remoteName: contactName(for: call.caller) ?? call.caller,
                                       remoteNumber: call.caller, direction: .incoming, state: .connecting)
             addingPerson = true
             consultationCall = session
+            if let wake = takeWake(session.id) { wake.answer?(false); callKit?.reportEnded(id: session.id, answered: false) }
             engine?.answer(token: call.token, deferAudio: false) { [weak self] code in
                 log.info("Call \(call.token) rejoin answer: \(code)")
                 guard let self, code != 0, consultationCall?.token == call.token else { return }
@@ -1472,12 +1610,14 @@ final class AppStore {
             let number = call.caller.isEmpty ? String(localized: "Unknown caller") : call.caller
             let decision = incomingDecision(for: call)
             if case .reject(let status) = decision {
+                if let wakeID { endWake(wakeID) }
                 turnAway(call, number: number, status: status)
                 return
             }
-            let session = CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
+            let session = CallSession(id: wakeID ?? UUID(), token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
                                       remoteNumber: number, direction: .incoming, state: .ringing)
             incomingCall = session
+            if attachWake(session, autoAnswer: decision == .autoAnswer) { return }
             let answer = { [weak self] in
                 guard let self, incomingCall?.id == session.id else { return }
                 log.info("Call \(call.token) auto-answered")
@@ -1501,6 +1641,7 @@ final class AppStore {
     }
 
     private func callEnded(_ call: EngineCall) {
+        if let id = systemID(for: call) { endWake(id) }
         pendingTransfers.remove(call.token)
         stopAnnouncing(call.token)
         if let held = heldCall, held.token == call.token {

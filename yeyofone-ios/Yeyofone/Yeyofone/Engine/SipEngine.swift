@@ -50,6 +50,7 @@ nonisolated struct EngineCall: Equatable, Sendable {
     /// Known once the call is connected.
     var dialog: EngineDialog?
     /// The PBX ended the call because another device of the account took it over or answered it.
+    var inboundWireID: UUID? = nil
     var endedElsewhere = false
 }
 
@@ -413,6 +414,9 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
                     transferPending: controls.transfer_pending != 0,
                     transferCode: controls.transfer_code,
                     dialog: hasDialog ? Self.dialog(of: dialog) : nil,
+                    inboundWireID: hasDialog && dialog.call_id_len == 36 ? withUnsafeBytes(of: dialog.call_id) {
+                        UUID(uuidString: String(decoding: $0.prefix(36), as: UTF8.self))
+                    } : nil,
                     endedElsewhere: hasDialog && dialog.ended_elsewhere != 0
                 ))
             }

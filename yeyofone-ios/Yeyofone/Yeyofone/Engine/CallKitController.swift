@@ -29,6 +29,7 @@ final class CallKitController: NSObject {
         var hold: (UUID, Bool, @escaping (Bool) -> Void) -> Void
         var dtmf: (UUID, String) -> Void
         var audioSession: (Bool) -> Void
+        var timeoutWaitingForInvite: (UUID) -> Void
         var reset: () -> Void
     }
 
@@ -36,6 +37,9 @@ final class CallKitController: NSObject {
     private let callController = CXCallController()
     private let handlers: Handlers
     private var managed: Set<UUID> = []
+
+    private var reporting: [UUID: [(ReportOutcome) -> Void]] = [:]
+    private var endedWhileReporting: [UUID: CXCallEndedReason] = [:]
 
     init(handlers: Handlers) {
         self.handlers = handlers
@@ -54,7 +58,7 @@ final class CallKitController: NSObject {
 
     func isManaged(_ id: UUID) -> Bool { managed.contains(id) }
 
-    func reportIncoming(id: UUID, number: String, name: String, completion: @escaping (ReportOutcome) -> Void) {
+    private static func incomingUpdate(number: String, name: String) -> CXCallUpdate {
         let update = CXCallUpdate()
         update.remoteHandle = CXHandle(type: .generic, value: number)
         update.localizedCallerName = name
@@ -63,23 +67,50 @@ final class CallKitController: NSObject {
         update.supportsDTMF = true
         update.supportsGrouping = false
         update.supportsUngrouping = false
+        return update
+    }
+
+    // Report each required PushKit delivery. CallKit deduplicates repeat reports by UUID.
+    func reportWake(id: UUID, mustReport: Bool, number: String, name: String, completion: @escaping (ReportOutcome) -> Void) {
+        guard mustReport && (managed.contains(id) || reporting[id] != nil) else {
+            reportIncoming(id: id, number: number, name: name, completion: completion)
+            return
+        }
+        provider.reportNewIncomingCall(with: id, update: Self.incomingUpdate(number: number, name: name)) { error in
+            Task { @MainActor in
+                let code = (error as? CXErrorCodeIncomingCallError)?.code
+                completion(error == nil || code == .callUUIDAlreadyExists ? .reported : .unavailable)
+            }
+        }
+    }
+
+    func reportIncoming(id: UUID, number: String, name: String, completion: @escaping (ReportOutcome) -> Void) {
+        if managed.contains(id) { completion(.reported); return }
+        if reporting[id] != nil { reporting[id]?.append(completion); return }
+        reporting[id] = [completion]
+        let update = Self.incomingUpdate(number: number, name: name)
         do {
             try AudioController.configureSession()
         } catch {
             EngineLog.note("Incoming audio configuration failed: \(error.localizedDescription)")
-            completion(.unavailable)
-            return
+            // CallKit still needs the report if local audio configuration failed.
         }
         provider.reportNewIncomingCall(with: id, update: update) { error in
             Task { @MainActor in
                 EngineLog.note("CallKit report \(id): \(error.map { "\(($0 as NSError).domain) \(($0 as NSError).code) \($0.localizedDescription)" } ?? "accepted")")
-                guard let error else {
+                let callbacks = self.reporting.removeValue(forKey: id) ?? []
+                let endReason = self.endedWhileReporting.removeValue(forKey: id)
+                let code = (error as? CXErrorCodeIncomingCallError)?.code
+                if error == nil || code == .callUUIDAlreadyExists {
                     self.managed.insert(id)
-                    completion(.reported)
+                    if let endReason {
+                        self.managed.remove(id)
+                        self.provider.reportCall(with: id, endedAt: Date(), reason: endReason)
+                    }
+                    callbacks.forEach { $0(.reported) }
                     return
                 }
-                let code = (error as? CXErrorCodeIncomingCallError)?.code
-                completion(code == .filteredByDoNotDisturb || code == .filteredByBlockList ? .declined : .unavailable)
+                callbacks.forEach { $0(code == .filteredByDoNotDisturb || code == .filteredByBlockList ? .declined : .unavailable) }
             }
         }
     }
@@ -87,9 +118,17 @@ final class CallKitController: NSObject {
     /// Tells CallKit a call ended for a reason other than a CallKit action (remote hang-up, failure).
     /// `elsewhere`: another device of the account took the call over or answered it.
     func reportEnded(id: UUID, answered: Bool, elsewhere: Bool = false) {
-        guard managed.remove(id) != nil else { return }
         let reason: CXCallEndedReason = elsewhere ? .answeredElsewhere : (answered ? .remoteEnded : .unanswered)
+        if reporting[id] != nil { endedWhileReporting[id] = reason; return }
+        guard managed.remove(id) != nil else { return }
         provider.reportCall(with: id, endedAt: Date(), reason: reason)
+    }
+
+    func updateCaller(id: UUID, number: String, name: String) {
+        let update = CXCallUpdate()
+        update.remoteHandle = CXHandle(type: .generic, value: number)
+        update.localizedCallerName = name
+        provider.reportCall(with: id, updated: update)
     }
 
     func requestAnswer(_ id: UUID) { request(CXAnswerCallAction(call: id)) }
@@ -127,6 +166,11 @@ extension CallKitController: CXProviderDelegate {
             managed.removeAll()
             handlers.reset()
         }
+    }
+
+    nonisolated func provider(_ provider: CXProvider, timedOutPerforming action: CXAction) {
+        guard let answer = action as? CXAnswerCallAction else { return }
+        MainActor.assumeIsolated { handlers.timeoutWaitingForInvite(answer.callUUID) }
     }
 
     nonisolated func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {

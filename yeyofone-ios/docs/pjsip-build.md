@@ -90,7 +90,7 @@ Each test launches the app with `-YFResetData`, which in debug builds deletes sa
 ## Not yet supported
 
 - **Call waiting:** the shared bridge answers a second incoming call with 486 Busy Here.
-- **Incoming calls while the app is suspended:** these need PushKit VoIP push, which requires a paid Apple Developer Program membership. CallKit already handles every call the app receives while it's running.
+- **Incoming calls while the app is suspended:** the opt-in PushKit client requires APNs signing, relay delivery and a PBX that retries the device-facing INVITE with the same call ID. Locked-device acceptance is pending. [M04 staging contract](../../implementation-plan/mobile/prompts/M04-ios-push.md#device-binding-and-pbx-retry-contract)
 
 ## Licence gate
 

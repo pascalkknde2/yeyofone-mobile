@@ -24,5 +24,7 @@
 	     the same as Android's pushRelayUrl Gradle property. -->
 	<key>YFPushRelayURL</key>
 	<string>$(PUSH_RELAY_URL)</string>
+	<key>YFVoIPPushEnvironment</key>
+	<string>$(VOIP_PUSH_ENVIRONMENT)</string>
 </dict>
 </plist>
