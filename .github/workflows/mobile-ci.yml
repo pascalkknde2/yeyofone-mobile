@@ -1,0 +1,92 @@
+name: Mobile CI
+
+# Deterministic checks only: builds and unit tests that need no device, network service or PBX.
+# Physical-device and PBX outcomes are separate gates, recorded per task in
+# implementation-plan/mobile/prompts (see M18 for the list and what each needs).
+
+on:
+  pull_request:
+    paths:
+      - "yeyofone-android/**"
+      - "yeyofone-ios/**"
+      - ".github/workflows/mobile-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "yeyofone-android/**"
+      - "yeyofone-ios/**"
+      - ".github/workflows/mobile-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: yeyofone-android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Unit tests for every module, a debug APK, and an unsigned release APK so R8 shrinking
+      # (and its keep rules for the PJSUA2 JNI classes) is exercised on every change.
+      - name: Unit tests and builds
+        run: ./gradlew --no-daemon test :app:assembleDebug :app:assembleRelease
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: yeyofone-android/**/build/reports/tests/
+          if-no-files-found: ignore
+
+  ios:
+    name: iOS build and unit tests
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: yeyofone-ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: xcodebuild -version && swiftc --version
+
+      # Standalone Swift regression checks in tests/ (each file names its sources).
+      - name: Unit tests
+        run: scripts/run-unit-tests.sh
+
+      # Debug also compiles the UI test bundle. Its live suites need a PBX account and skip
+      # without one, so they are built here but run as a separate gate.
+      - name: Debug build and UI test bundle
+        run: >
+          xcodebuild build-for-testing
+          -project Yeyofone/Yeyofone.xcodeproj -scheme Yeyofone -configuration Debug
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "$RUNNER_TEMP/dd"
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Release build
+        run: >
+          xcodebuild build
+          -project Yeyofone/Yeyofone.xcodeproj -scheme Yeyofone -configuration Release
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "$RUNNER_TEMP/dd"
+          CODE_SIGNING_ALLOWED=NO
