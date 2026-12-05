@@ -99,3 +99,26 @@ enum LocalStore {
         return directory.appending(path: name + ".json")
     }
 }
+
+/// One local SIP port per account, chosen once and kept, so each launch registers the same Contact.
+enum SipPortStore {
+    private static let key = "sipLocalPorts"
+    static let range: ClosedRange<UInt16> = 20000...59999
+
+    static func port(for account: UUID, defaults: UserDefaults = .standard) -> UInt16 {
+        var ports = defaults.dictionary(forKey: key) as? [String: Int] ?? [:]
+        if let saved = ports[account.uuidString], let port = UInt16(exactly: saved), range.contains(port) { return port }
+        let used = Set(ports.values)
+        var port = UInt16.random(in: range)
+        while used.contains(Int(port)) { port = UInt16.random(in: range) }
+        ports[account.uuidString] = Int(port)
+        defaults.set(ports, forKey: key)
+        return port
+    }
+
+    static func forget(_ account: UUID, defaults: UserDefaults = .standard) {
+        var ports = defaults.dictionary(forKey: key) as? [String: Int] ?? [:]
+        ports[account.uuidString] = nil
+        defaults.set(ports, forKey: key)
+    }
+}

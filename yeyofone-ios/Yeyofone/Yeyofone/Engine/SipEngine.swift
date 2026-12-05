@@ -334,6 +334,11 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
         run(nil) { yv_set_call_waiting($0, enabled ? 1 : 0) }
     }
 
+    /// The local SIP port for an account added afterwards with this token (0 clears it).
+    func setAccountPort(token: UInt64, port: UInt16) {
+        run(nil) { yv_set_account_port($0, token, UInt32(port)) }
+    }
+
     /// The device changed network or address: restart transports, re-register and re-INVITE calls.
     func handleIpChange(completion: Completion? = nil) {
         run(completion) { yv_handle_ip_change($0) }
