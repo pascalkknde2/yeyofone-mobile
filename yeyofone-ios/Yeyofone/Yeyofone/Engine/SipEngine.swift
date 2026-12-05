@@ -68,10 +68,6 @@ nonisolated enum InviteState {
     static let disconnected: Int32 = 6
 }
 
-nonisolated enum EngineTransport: Int32, Sendable {
-    case udp = 0, tcp = 1, tls = 2
-}
-
 nonisolated final class SipEngine: Thread, @unchecked Sendable {
     typealias Completion = @MainActor @Sendable (Int32) -> Void
 
@@ -150,7 +146,13 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
     // MARK: Commands (any thread)
 
     func addAccount(token: UInt64, username: String, authenticationUsername: String, host: String, password: String, port: Int,
-                    transport: EngineTransport, completion: Completion? = nil) {
+                    transport: TransportProtocol, requireSRTP: Bool, network: AccountNetworkSettings, expiry: Int,
+                    ice: Bool, turnPassword: String, completion: Completion? = nil) {
+        let nativeTransport: Int32 = switch transport {
+        case .udp: 0
+        case .tcp: 1
+        case .tls: 2
+        }
         run(completion) { [weak self] handle in
             var user = Array(username.utf8)
             var authUser = Array(authenticationUsername.utf8)
@@ -160,6 +162,9 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
                 // Don't leave the password in this buffer after PJSUA has copied it.
                 for index in secret.indices { secret[index] = 0 }
             }
+            let registrar = network.registrar as NSString, proxy = network.proxy as NSString
+            let stun = network.stun as NSString, turn = network.turn as NSString, turnUser = network.turnUser as NSString
+            defer { withExtendedLifetime((registrar, proxy, stun, turn, turnUser)) {} }
             let code = user.withUnsafeBufferPointer { userBytes in
                 authUser.withUnsafeBufferPointer { authUserBytes in
                     server.withUnsafeBufferPointer { serverBytes in
@@ -171,9 +176,14 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
                                 authentication_username_len: UInt32(authUserBytes.count),
                                 host: serverBytes.baseAddress, host_len: UInt32(serverBytes.count),
                                 password: secretBytes.baseAddress, password_len: UInt32(secretBytes.count),
-                                port: UInt32(port), transport: transport.rawValue
+                                port: UInt32(port), transport: nativeTransport
                             )
-                            return yv_account_add(handle, &config)
+                            return turnPassword.withCString { turnSecret in
+                                var options = YvAccountNetwork(registrar: registrar.utf8String, proxy: proxy.utf8String,
+                                    stun: stun.utf8String, turn: turn.utf8String, turn_user: turnUser.utf8String,
+                                    turn_password: turnSecret, expiry: UInt32(expiry), ice: ice ? 1 : 0)
+                                return yv_account_add_configured(handle, &config, requireSRTP ? 1 : 0, &options)
+                            }
                         }
                     }
                 }
@@ -430,7 +440,7 @@ nonisolated private func pj_log_set_level(_ level: Int32)
 @_silgen_name("pj_log_set_log_func")
 nonisolated private func pj_log_set_log_func(_ function: @convention(c) (Int32, UnsafePointer<CChar>?, Int32) -> Void)
 
-/// Writes PJSIP's log (level 5, without SIP messages) and app notes to Documents/pjsip.log while
+/// Writes PJSIP's log (level 4, without SIP messages) and app notes to Documents/pjsip.log while
 /// Settings › Advanced › Debug log is on, or with the -YFEngineLog launch argument. The file can
 /// hold phone numbers and server addresses, so it only leaves the device when the user shares it.
 nonisolated enum EngineLog {
@@ -456,7 +466,8 @@ nonisolated enum EngineLog {
             guard let data, length > 0 else { return }
             EngineLog.write(Data(UnsafeRawBufferPointer(start: data, count: Int(length))))
         }
-        pj_log_set_level(5)
+        // PJSIP logs negotiated SRTP master keys at level 5.
+        pj_log_set_level(4)
         note("Debug log started, YeyoFone \(AppInfo.version)")
     }
 

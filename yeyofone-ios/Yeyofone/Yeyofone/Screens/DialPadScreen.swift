@@ -28,6 +28,17 @@ struct DialPadScreen: View {
                 }
                 .accessibilityLabel("Back")
                 Spacer()
+                if store.accounts.filter(\.enabled).count > 1 || store.selectedOutgoingAccountID != nil {
+                    Menu {
+                        ForEach(store.accounts.filter(\.enabled)) { account in
+                            Button("\(account.displayName) · \(account.username)@\(account.domain):\(account.port)") {
+                                store.selectedOutgoingAccountID = account.id
+                            }
+                        }
+                    } label: {
+                        Label(store.outgoingAccount?.displayName ?? String(localized: "Choose account"), systemImage: "phone")
+                    }
+                }
                 Button { store.select(.contacts) } label: {
                     Image(systemName: "person.badge.plus")
                         .appFont(size: 19)
@@ -40,7 +51,7 @@ struct DialPadScreen: View {
             .padding(.vertical, 8)
 
             Spacer(minLength: 8)
-            DialedNumberDisplay(number: number) { number = String(number.dropLast()) }
+            DialedNumberDisplay(number: $number)
                 .padding(.horizontal, 32)
             Spacer(minLength: 8)
 
@@ -68,7 +79,6 @@ struct DialPadScreen: View {
             }
             Button {
                 store.startCall(to: number)
-                number = ""
             } label: {
                 Image(systemName: "phone.fill")
                     .appFont(size: 28)

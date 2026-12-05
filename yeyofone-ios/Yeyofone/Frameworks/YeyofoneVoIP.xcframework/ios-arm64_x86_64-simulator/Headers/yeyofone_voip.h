@@ -51,6 +51,16 @@ struct YvAccountConfig {
     uint32_t port; int32_t transport; /* 0 UDP, 1 TCP, 2 TLS */
 };
 int32_t yv_account_add(struct YvHandle*, const struct YvAccountConfig*) YV_NOEXCEPT;
+/* Additive entry point. Required SDES-SRTP (1) is accepted only over verified TLS. */
+int32_t yv_account_add_with_media_policy(struct YvHandle*, const struct YvAccountConfig*, int32_t require_srtp) YV_NOEXCEPT;
+/* Strings are borrowed NUL-terminated UTF-8 for the duration of the call. Empty means unset. */
+struct YvAccountNetwork {
+    const char *registrar, *proxy, *stun, *turn, *turn_user, *turn_password;
+    uint32_t expiry;
+    int32_t ice;
+};
+int32_t yv_account_add_configured(struct YvHandle*, const struct YvAccountConfig*, int32_t require_srtp,
+                                  const struct YvAccountNetwork*) YV_NOEXCEPT;
 int32_t yv_account_remove(struct YvHandle*, uint64_t token) YV_NOEXCEPT;
 int32_t yv_account_register(struct YvHandle*, uint64_t token, int32_t renew) YV_NOEXCEPT;
 int32_t yv_registration(struct YvHandle*, uint64_t token, struct YvRegistration*) YV_NOEXCEPT;

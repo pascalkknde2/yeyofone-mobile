@@ -338,6 +338,7 @@ struct AccountEditorScreen: View {
     @State private var stun = ""
     @State private var turn = ""
     @State private var turnUsername = ""
+    @State private var turnPassword = ""
     @State private var ice = false
     @State private var srtp = false
     @State private var expiry = "300"
@@ -387,14 +388,16 @@ struct AccountEditorScreen: View {
                         EditorField(label: "Registrar URI", text: $registrar, keyboard: .URL)
                         EditorField(label: "Outbound proxy URI (optional)", text: $proxy, keyboard: .URL)
                         EditorField(label: "Port", text: $port, keyboard: .numberPad)
-                        Picker("Transport", selection: $transport) {
+                        Picker("Transport", selection: Binding(get: { transport }, set: { next in
+                            if port == (transport == .tls ? "5061" : "5060") {
+                                port = next == .tls ? "5061" : "5060"
+                            }
+                            transport = next
+                            srtp = next == .tls
+                        })) {
                             ForEach(TransportProtocol.allCases) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
-                        .onChange(of: transport) { _, new in
-                            // SRTP needs TLS signaling; new TLS accounts default to it.
-                            if new != .tls { srtp = false } else if existing == nil { srtp = true }
-                        }
                         EditorField(label: "Registration expiry seconds", text: $expiry, keyboard: .numberPad)
                     }
                     EditorLabel("Network & security")
@@ -402,6 +405,9 @@ struct AccountEditorScreen: View {
                         EditorField(label: "STUN server (optional)", text: $stun, keyboard: .URL)
                         EditorField(label: "TURN server (optional)", text: $turn, keyboard: .URL)
                         EditorField(label: "TURN username (optional)", text: $turnUsername)
+                        if !turn.isEmpty {
+                            EditorField(label: "TURN password", text: $turnPassword, secure: true)
+                        }
                         CheckRow(label: "Enable ICE", isOn: $ice)
                         CheckRow(label: "Require SRTP media (TLS only)", isOn: $srtp, enabled: transport == .tls)
                     }
@@ -475,11 +481,6 @@ struct AccountEditorScreen: View {
             error = String(localized: "Display name, SIP username and domain are required")
             return
         }
-        guard transport != .tls else {
-            // The iOS engine is built without TLS for now; see docs/pjsip-build.md.
-            error = String(localized: "TLS isn't available on iOS yet. Use UDP or TCP.")
-            return
-        }
         guard existing != nil || !password.isEmpty else {
             error = String(localized: "A password is required for a new account")
             return
@@ -492,24 +493,19 @@ struct AccountEditorScreen: View {
             error = String(localized: "Registration expiry must be between 60 and 86400 seconds")
             return
         }
-        if ice, stun.trimmingCharacters(in: .whitespaces).isEmpty {
-            error = String(localized: "ICE needs a STUN server")
-            return
-        }
-        let trimmedRegistrar = registrar.trimmingCharacters(in: .whitespaces)
         let account = SipAccount(
             id: existing?.id ?? UUID(),
             displayName: name,
             username: user,
             authenticationUsername: authUsername.isEmpty ? user : authUsername,
             domain: host,
-            registrarUri: trimmedRegistrar.isEmpty || trimmedRegistrar.hasPrefix("sip:") ? trimmedRegistrar : "sip:\(trimmedRegistrar)",
-            outboundProxyUri: proxy,
+            registrarUri: registrar.trimmingCharacters(in: .whitespaces),
+            outboundProxyUri: proxy.trimmingCharacters(in: .whitespaces),
             port: portValue,
             transport: transport,
-            stunServer: stun,
-            turnServer: turn,
-            turnUsername: turnUsername,
+            stunServer: stun.trimmingCharacters(in: .whitespaces).lowercased(),
+            turnServer: turn.trimmingCharacters(in: .whitespaces).lowercased(),
+            turnUsername: turnUsername.trimmingCharacters(in: .whitespaces),
             iceEnabled: ice,
             srtpEnabled: srtp,
             registrationExpirySeconds: expiryValue,
@@ -517,10 +513,12 @@ struct AccountEditorScreen: View {
             callerId: callerId,
             enabled: existing?.enabled ?? true
         )
-        // The password goes straight to the Keychain and isn't kept in UI state.
-        let secret = password
+        guard store.save(account, password: password, turnPassword: turnPassword) else {
+            error = store.notice
+            return
+        }
         password = ""
-        store.save(account, password: secret)
+        turnPassword = ""
         store.screen = existing == nil ? .accounts : .accountDetail(account.id)
     }
 }

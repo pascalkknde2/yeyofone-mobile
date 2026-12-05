@@ -489,7 +489,7 @@ struct CallOptionsScreen: View {
                             .appFont(size: 15, weight: .medium)
                             .foregroundStyle(Palette.textSecondary)
                             .padding(.bottom, 8)
-                        DialedNumberDisplay(number: destination) { destination = String(destination.dropLast()) }
+                        DialedNumberDisplay(number: $destination)
                         if !held {
                             Text("Waiting for the original call to be placed on hold…")
                                 .appFont(size: 12)
@@ -507,8 +507,10 @@ struct CallOptionsScreen: View {
                     PrimaryCallActionButton(icon: "person.badge.plus", label: "Start consultation", color: Palette.accentGreen,
                                             enabled: !destination.trimmingCharacters(in: .whitespaces).isEmpty && held) {
                         store.startConsultation(to: destination)
-                        enteringDestination = false
-                        destination = ""
+                        if store.consultationCall != nil {
+                            enteringDestination = false
+                            destination = ""
+                        }
                     }
                 }
             } else {
@@ -732,9 +734,7 @@ struct TransferCallScreen: View {
                         .foregroundStyle(Palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .padding(.bottom, 8)
-                    DialedNumberDisplay(number: destination, placeholder: "Transfer destination") {
-                        destination = String(destination.dropLast())
-                    }
+                    DialedNumberDisplay(number: $destination, placeholder: "Transfer destination")
                     DialPad(rowSpacing: 16) { destination += $0 }
                         .frame(maxWidth: 288)
                 }

@@ -2,7 +2,7 @@
 //  DeviceStorage.swift
 //  Yeyofone
 //
-//  On-device persistence: SIP passwords in the Keychain, everything else as JSON files.
+//  On-device persistence: SIP and TURN passwords in the Keychain, everything else as JSON files.
 //  The iOS counterparts of Android's Keystore-backed secret store and Room tables.
 //
 
@@ -10,10 +10,18 @@ import Foundation
 import Security
 
 enum PasswordStore {
-    private static let service = "com.yeyofone.app.sip-password"
+    enum Kind: Equatable {
+        case sip
+        case turn(server: String, user: String)
 
-    static func password(for account: UUID) -> String? {
-        var query = baseQuery(account)
+        static func relay(for account: SipAccount) -> Kind {
+            .turn(server: account.turnServer.trimmingCharacters(in: .whitespaces).lowercased(),
+                  user: account.turnUsername.trimmingCharacters(in: .whitespaces))
+        }
+    }
+
+    static func password(for account: UUID, kind: Kind = .sip) -> String? {
+        var query = baseQuery(account, kind)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -24,12 +32,12 @@ enum PasswordStore {
     }
 
     @discardableResult
-    static func setPassword(_ password: String, for account: UUID) -> Bool {
+    static func setPassword(_ password: String, for account: UUID, kind: Kind = .sip) -> Bool {
         let data = Data(password.utf8)
         let update = [kSecValueData as String: data]
-        let status = SecItemUpdate(baseQuery(account) as CFDictionary, update as CFDictionary)
+        let status = SecItemUpdate(baseQuery(account, kind) as CFDictionary, update as CFDictionary)
         if status == errSecItemNotFound {
-            var insert = baseQuery(account)
+            var insert = baseQuery(account, kind)
             insert[kSecValueData as String] = data
             // Needed for re-registering in the background after the first unlock; never synced off the device.
             insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -38,16 +46,20 @@ enum PasswordStore {
         return status == errSecSuccess
     }
 
-    static func deletePassword(for account: UUID) {
-        SecItemDelete(baseQuery(account) as CFDictionary)
+    static func deletePassword(for account: UUID, kind: Kind = .sip) {
+        SecItemDelete(baseQuery(account, kind) as CFDictionary)
     }
 
-    private static func baseQuery(_ account: UUID) -> [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account.uuidString,
-        ]
+    private static func baseQuery(_ account: UUID, _ kind: Kind) -> [String: Any] {
+        switch kind {
+        case .sip:
+            return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.yeyofone.app.sip-password",
+                    kSecAttrAccount as String: account.uuidString]
+        case let .turn(server, user):
+            // Keep an interrupted server change from lending its new secret to the previous server.
+            return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.yeyofone.app.turn-password",
+                    kSecAttrAccount as String: account.uuidString + "|" + server + "|" + user]
+        }
     }
 }
 
@@ -67,6 +79,7 @@ enum LocalStore {
     static func resetForTesting() {
         for account in load([SipAccount].self, from: "accounts") ?? [] {
             PasswordStore.deletePassword(for: account.id)
+            PasswordStore.deletePassword(for: account.id, kind: .relay(for: account))
         }
         for name in ["accounts", "preferences", "contacts", "history"] {
             try? FileManager.default.removeItem(at: url(name))

@@ -366,6 +366,10 @@
 					CFNetwork,
 					"-framework",
 					CoreAudio,
+					"-framework",
+					Network,
+					"-framework",
+					Security,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.yeyofone.app.Yeyofone;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -413,6 +417,10 @@
 					CFNetwork,
 					"-framework",
 					CoreAudio,
+					"-framework",
+					Network,
+					"-framework",
+					Security,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.yeyofone.app.Yeyofone;
 				PRODUCT_NAME = "$(TARGET_NAME)";

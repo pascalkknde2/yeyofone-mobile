@@ -7,11 +7,6 @@
 
 import Foundation
 
-enum TransportProtocol: String, CaseIterable, Identifiable, Codable {
-    case udp = "UDP", tcp = "TCP", tls = "TLS"
-    var id: String { rawValue }
-}
-
 struct SipAccount: Identifiable, Equatable, Codable {
     let id: UUID
     var displayName: String
@@ -102,6 +97,7 @@ struct CallSession: Identifiable, Equatable {
     var id = UUID()
     /// The engine's token for this call; 0 for a call that isn't backed by the engine (previews).
     var token: UInt64 = 0
+    var accountToken: UInt64 = 0
     var remoteName: String
     var remoteNumber: String
     var direction: CallDirection
