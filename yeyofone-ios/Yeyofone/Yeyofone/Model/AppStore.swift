@@ -69,7 +69,12 @@ final class AppStore {
     var history: [CallLog] = [] {
         didSet { save(history, to: "history") }
     }
-    var forwardingDestination: String?
+    /// Call forwarding per account, exactly as the relay last confirmed it; never what was typed.
+    var forwarding: [UUID: ForwardingState] = [:] {
+        didSet { save(forwarding, to: "forwarding") }
+    }
+    /// Accounts with a relay credential in the Keychain (it authorizes forwarding changes).
+    private(set) var relayCredentialAccounts: Set<UUID> = []
 
     var activeCall: CallSession? {
         didSet {
@@ -192,6 +197,8 @@ final class AppStore {
         preferences = LocalStore.load([UUID: AccountPreferences].self, from: "preferences") ?? [:]
         contacts = LocalStore.load([Contact].self, from: "contacts") ?? []
         history = LocalStore.load([CallLog].self, from: "history") ?? []
+        forwarding = LocalStore.load([UUID: ForwardingState].self, from: "forwarding") ?? [:]
+        relayCredentialAccounts = Set(accounts.map(\.id).filter { relayCredential(for: $0) != nil })
         startEngine()
         audioRouteTask = Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification) {
@@ -327,15 +334,91 @@ final class AppStore {
         if let account = accounts.first(where: { $0.id == id }) {
             PasswordStore.deletePassword(for: id, kind: .relay(for: account))
         }
+        removeRelayCredential(for: id)
         accounts.removeAll { $0.id == id }
         registration[id] = nil
         preferences[id] = nil
         screen = .accounts
     }
 
+    // MARK: Call forwarding
+
+    /// Whether this build has a relay to save forwarding through.
+    var forwardingAvailable: Bool { ForwardingRelay.isConfigured }
+
+    func forwardingState(for id: UUID) -> ForwardingState? { forwarding[id] }
+
+    func hasRelayCredential(_ id: UUID) -> Bool { relayCredentialAccounts.contains(id) }
+
+    func relayCredentialScope(for id: UUID) -> (tenant: String, device: String)? {
+        relayCredential(for: id).map { ($0.tenant, $0.device) }
+    }
+
+    private func relayCredential(for id: UUID) -> RelayCredential? {
+        guard let account = accounts.first(where: { $0.id == id }),
+              let json = PasswordStore.password(for: id, kind: .relayCredential) else { return nil }
+        return try? RelayCredential.parse(json, sipUsername: account.username)
+    }
+
+    /// Checks and stores an operator-issued relay credential, then reads the account's forwarding.
+    /// Returns a message to show when the credential can't be used.
+    func importRelayCredential(_ json: String, for id: UUID) -> String? {
+        guard let account = accounts.first(where: { $0.id == id }) else { return nil }
+        do {
+            _ = try RelayCredential.parse(json, sipUsername: account.username)
+        } catch let problem as RelayCredential.Problem {
+            return problem.message
+        } catch {
+            return RelayCredential.Problem.notJSON.message
+        }
+        let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard PasswordStore.setPassword(trimmed, for: id, kind: .relayCredential) else {
+            return String(localized: "Could not save the credential in Keychain.")
+        }
+        relayCredentialAccounts.insert(id)
+        forwarding[id] = nil
+        Task { await refreshForwarding(id) }
+        return nil
+    }
+
+    func removeRelayCredential(for id: UUID) {
+        PasswordStore.deletePassword(for: id, kind: .relayCredential)
+        relayCredentialAccounts.remove(id)
+        forwarding[id] = nil
+    }
+
+    /// Reads the account's forwarding from the relay. The cached state is kept when the relay
+    /// can't be reached, and cleared when it no longer accepts the credential.
+    @discardableResult
+    func refreshForwarding(_ id: UUID) async -> ForwardingResult {
+        let result = await ForwardingRelay.get(relayCredential(for: id))
+        apply(result, to: id)
+        return result
+    }
+
+    /// Saves forwarding through the relay; the shown state changes only once the relay confirms it.
+    func setForwarding(_ state: ForwardingState, for id: UUID) async -> ForwardingResult {
+        let result = await ForwardingRelay.set(state, relayCredential(for: id))
+        apply(result, to: id)
+        return result
+    }
+
+    private func apply(_ result: ForwardingResult, to id: UUID) {
+        switch result {
+        case let .success(state): forwarding[id] = state
+        case .rejected, .notFound, .notConfigured: forwarding[id] = nil
+        case .invalid, .failed: break
+        }
+        log.info("Forwarding for account \(id): \(result.kind)")
+    }
+
     /// Registration can lapse while iOS suspends the app, so refresh it when the app comes back.
     func refreshRegistrations() {
         for account in accounts where account.enabled { register(account.id) }
+        // Forwarding may have changed on the phone system or another device while the app was away.
+        if forwardingAvailable {
+            for id in relayCredentialAccounts { Task { await refreshForwarding(id) } }
+        }
     }
 
     private func addToEngine(_ account: SipAccount) {

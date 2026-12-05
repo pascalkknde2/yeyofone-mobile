@@ -317,6 +317,9 @@
     <string name="call_forwarding_enable">Enable call forwarding</string>
     <string name="call_forwarding_invalid_number">Enter a valid phone number or extension</string>
     <string name="call_forwarding_save_failed">Couldn\'t save call forwarding. Try again.</string>
+    <string name="call_forwarding_not_set_up">Call forwarding isn\'t set up for this account. Import the push credential from your administrator in the account details.</string>
+    <string name="call_forwarding_rejected">The push credential has expired or isn\'t allowed for this account. Import a new one in the account details.</string>
+    <string name="call_forwarding_not_found">Your phone system doesn\'t have forwarding for this account. Contact your administrator.</string>
     <string name="call_forwarding_banner">Calls to %1$s are being forwarded to %2$s</string>
     <string name="do_not_disturb_setting">Do Not Disturb</string>
     <string name="do_not_disturb_subtitle">Silence incoming calls and messages</string>
@@ -423,7 +426,7 @@
     <string name="output_device_available">Available devices</string>
     <string name="output_device_note">Calls play through the device you choose. Connect headphones or a Bluetooth headset to see them here.</string>
     <string name="voice_accent_note">The accent used for spoken announcements, such as the caller\'s name.</string>
-    <string name="call_forwarding_note">Calls go to this number when forwarding is on. Your phone system saves the change.</string>
+    <string name="call_forwarding_note">Calls go to this number when forwarding is on. Your phone system forwards the calls, so forwarding works even when this app is closed.</string>
     <string name="saving">Saving…</string>
     <string name="sign_out_title">Sign out of %1$s?</string>
     <string name="sign_out_body">The account stays on this device but goes offline: you won\'t receive calls on it until you sign in again.</string>

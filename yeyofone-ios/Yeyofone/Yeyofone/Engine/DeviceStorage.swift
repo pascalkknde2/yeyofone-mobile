@@ -13,6 +13,8 @@ enum PasswordStore {
     enum Kind: Equatable {
         case sip
         case turn(server: String, user: String)
+        /// The relay device credential (JSON) an operator issued for the account; see `RelayCredential`.
+        case relayCredential
 
         static func relay(for account: SipAccount) -> Kind {
             .turn(server: account.turnServer.trimmingCharacters(in: .whitespaces).lowercased(),
@@ -55,6 +57,9 @@ enum PasswordStore {
         case .sip:
             return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.yeyofone.app.sip-password",
                     kSecAttrAccount as String: account.uuidString]
+        case .relayCredential:
+            return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.yeyofone.app.relay-credential",
+                    kSecAttrAccount as String: account.uuidString]
         case let .turn(server, user):
             // Keep an interrupted server change from lending its new secret to the previous server.
             return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.yeyofone.app.turn-password",
@@ -80,8 +85,9 @@ enum LocalStore {
         for account in load([SipAccount].self, from: "accounts") ?? [] {
             PasswordStore.deletePassword(for: account.id)
             PasswordStore.deletePassword(for: account.id, kind: .relay(for: account))
+            PasswordStore.deletePassword(for: account.id, kind: .relayCredential)
         }
-        for name in ["accounts", "preferences", "contacts", "history"] {
+        for name in ["accounts", "preferences", "contacts", "history", "forwarding"] {
             try? FileManager.default.removeItem(at: url(name))
         }
     }

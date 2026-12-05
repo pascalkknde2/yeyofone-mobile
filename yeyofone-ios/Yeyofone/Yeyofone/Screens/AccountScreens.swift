@@ -112,10 +112,29 @@ struct AccountDetailScreen: View {
     @Environment(AppStore.self) private var store
     let accountId: UUID
     @State private var confirmSignOut = false
+    @State private var showForwarding = false
+    @State private var importingCredential = false
+    @State private var confirmRemoveCredential = false
 
     var body: some View {
         if let account = store.accounts.first(where: { $0.id == accountId }) {
-            if confirmSignOut {
+            if showForwarding {
+                CallForwardingPage(accountId: account.id, onClose: { showForwarding = false })
+            } else if importingCredential {
+                ImportRelayCredentialPage(accountId: account.id, onClose: { importingCredential = false })
+            } else if confirmRemoveCredential {
+                ConfirmPage(
+                    title: "Remove Credential",
+                    heading: String(localized: "Remove the relay credential?"),
+                    message: String(localized: "This device will no longer be able to change call forwarding for this account. Forwarding already set on your phone system stays as it is."),
+                    actionTitle: "Remove",
+                    onConfirm: {
+                        confirmRemoveCredential = false
+                        store.removeRelayCredential(for: account.id)
+                    },
+                    onCancel: { confirmRemoveCredential = false }
+                )
+            } else if confirmSignOut {
                 ConfirmPage(
                     title: "Sign Out",
                     heading: String(localized: "Sign out of \(account.displayName)?"),
@@ -181,11 +200,69 @@ struct AccountDetailScreen: View {
                         HairlineDivider()
                         SwitchRow(label: "Do Not Disturb", isOn: preferences.doNotDisturb)
                     }
+                    if store.forwardingAvailable {
+                        forwardingSection(account)
+                    }
                     actionButtons(account, state: state)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 40)
             }
+        }
+    }
+
+    private func forwardingSection(_ account: SipAccount) -> some View {
+        let hasCredential = store.hasRelayCredential(account.id)
+        return DetailSection(title: "Call Forwarding") {
+            Button { showForwarding = true } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Call Forwarding")
+                            .appFont(size: 15, weight: .medium)
+                            .foregroundStyle(Palette.textPrimary)
+                        Text(verbatim: hasCredential ? store.forwardingState(for: account.id).forwardingSummary
+                             : String(localized: "Not set up"))
+                            .appFont(size: 13)
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(Palette.inactiveGray)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            HairlineDivider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Relay credential")
+                    .appFont(size: 15, weight: .medium)
+                    .foregroundStyle(Palette.textPrimary)
+                if let scope = store.relayCredentialScope(for: account.id) {
+                    Text(verbatim: String(localized: "Tenant \(scope.tenant) · device \(scope.device)"))
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                } else {
+                    Text("Not set up. Import the credential from your administrator.")
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                HStack(spacing: 20) {
+                    Button(hasCredential ? "Replace" : "Import") { importingCredential = true }
+                    if hasCredential {
+                        Button("Remove", role: .destructive) { confirmRemoveCredential = true }
+                            .foregroundStyle(Palette.accentRed)
+                    }
+                }
+                .appFont(size: 15, weight: .semibold)
+                .padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
+        .task(id: account.id) {
+            if hasCredential { await store.refreshForwarding(account.id) }
         }
     }
 
@@ -639,6 +716,43 @@ private struct CheckRow: View {
 }
 
 /// A destructive action confirmed on its own page instead of an alert.
+/// Paste the relay device credential an administrator issued for this account.
+private struct ImportRelayCredentialPage: View {
+    @Environment(AppStore.self) private var store
+    let accountId: UUID
+    let onClose: () -> Void
+    @State private var json = ""
+    @State private var error: String?
+
+    var body: some View {
+        SettingsPageLayout(title: "Relay Credential", onBack: onClose) {
+            PageNote(text: "Paste the device credential your administrator issued for this account. It lets this device change call forwarding on your phone system.")
+            TextEditor(text: $json)
+                .appFont(size: 13, design: .monospaced)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .frame(minHeight: 160)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Palette.glass))
+                .onChange(of: json) { error = nil }
+            if let error {
+                Text(verbatim: error)
+                    .appFont(size: 13)
+                    .foregroundStyle(Palette.accentRed)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+            }
+            PageButton(title: "Import", enabled: !json.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                if let message = store.importRelayCredential(json, for: accountId) {
+                    error = message
+                } else {
+                    onClose()
+                }
+            }
+        }
+    }
+}
+
 private struct ConfirmPage: View {
     let title: LocalizedStringKey
     let heading: String

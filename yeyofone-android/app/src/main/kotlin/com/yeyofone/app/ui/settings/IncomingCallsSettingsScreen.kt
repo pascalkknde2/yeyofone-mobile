@@ -60,6 +60,9 @@ fun IncomingCallsSettingsScreen(
     if (showForwarding) {
         val invalidNumberMessage = stringResource(R.string.call_forwarding_invalid_number)
         val saveFailedMessage = stringResource(R.string.call_forwarding_save_failed)
+        val notSetUpMessage = stringResource(R.string.call_forwarding_not_set_up)
+        val rejectedMessage = stringResource(R.string.call_forwarding_rejected)
+        val notFoundMessage = stringResource(R.string.call_forwarding_not_found)
         SettingsPage(stringResource(R.string.call_forwarding_setting), onBack = { if (!forwardingSaving) showForwarding = false }) {
             item {
                 MoreSection(stringResource(R.string.call_forwarding_setting)) {
@@ -99,10 +102,13 @@ fun IncomingCallsSettingsScreen(
                     val newState = ForwardingState(forwardingEnabled, trimmed.takeIf { forwardingEnabled })
                     onSaveForwarding(newState) { result ->
                         forwardingSaving = false
-                        if (result is ForwardingClient.Result.Success) {
-                            showForwarding = false
-                        } else {
-                            forwardingError = if (result is ForwardingClient.Result.Invalid) invalidNumberMessage else saveFailedMessage
+                        forwardingError = when (result) {
+                            is ForwardingClient.Result.Success -> null.also { showForwarding = false }
+                            ForwardingClient.Result.Invalid -> invalidNumberMessage
+                            ForwardingClient.Result.NotConfigured -> notSetUpMessage
+                            ForwardingClient.Result.Rejected -> rejectedMessage
+                            ForwardingClient.Result.NotFound -> notFoundMessage
+                            is ForwardingClient.Result.Failed -> saveFailedMessage
                         }
                     }
                 }

@@ -317,6 +317,9 @@
     <string name="call_forwarding_enable">Rufumleitung aktivieren</string>
     <string name="call_forwarding_invalid_number">Gib eine gültige Telefonnummer oder Durchwahl ein</string>
     <string name="call_forwarding_save_failed">Rufumleitung konnte nicht gespeichert werden. Versuch es erneut.</string>
+    <string name="call_forwarding_not_set_up">Die Rufumleitung ist für dieses Konto nicht eingerichtet. Importieren Sie die Push-Anmeldedaten Ihres Administrators in den Kontodetails.</string>
+    <string name="call_forwarding_rejected">Die Push-Anmeldedaten sind abgelaufen oder für dieses Konto nicht zulässig. Importieren Sie neue in den Kontodetails.</string>
+    <string name="call_forwarding_not_found">Ihre Telefonanlage bietet für dieses Konto keine Rufumleitung. Wenden Sie sich an Ihren Administrator.</string>
     <string name="call_forwarding_banner">Anrufe an %1$s werden an %2$s umgeleitet</string>
     <string name="do_not_disturb_setting">Nicht stören</string>
     <string name="do_not_disturb_subtitle">Eingehende Anrufe und Nachrichten stummschalten</string>
@@ -423,7 +426,7 @@
     <string name="output_device_available">Verfügbare Geräte</string>
     <string name="output_device_note">Anrufe laufen über das gewählte Gerät. Verbinde Kopfhörer oder ein Bluetooth-Headset, um sie hier zu sehen.</string>
     <string name="voice_accent_note">Der Akzent für Ansagen, zum Beispiel den Namen des Anrufers.</string>
-    <string name="call_forwarding_note">Bei aktiver Weiterleitung gehen Anrufe an diese Nummer. Die Telefonanlage speichert die Änderung.</string>
+    <string name="call_forwarding_note">Anrufe gehen an diese Nummer, wenn die Umleitung aktiv ist. Ihre Telefonanlage leitet die Anrufe um, daher funktioniert dies auch bei geschlossener App.</string>
     <string name="saving">Wird gespeichert…</string>
     <string name="sign_out_title">Von %1$s abmelden?</string>
     <string name="sign_out_body">Das Konto bleibt auf diesem Gerät, ist aber offline: Du erhältst keine Anrufe, bis du dich wieder anmeldest.</string>

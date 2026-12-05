@@ -17,8 +17,8 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 header(name: account?.displayName ?? "YeyoFone", extensionNumber: account?.username, online: store.isPrimaryRegistered, doNotDisturb: dnd)
 
-                if let destination = store.forwardingDestination {
-                    ForwardingBanner(accountNumber: account?.username, destination: destination)
+                if let account, let state = store.forwardingState(for: account.id), state.enabled, let destination = state.destination {
+                    ForwardingBanner(accountNumber: account.username, destination: destination)
                         .padding(.horizontal, 20)
                 }
 

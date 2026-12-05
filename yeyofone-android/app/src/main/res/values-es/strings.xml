@@ -318,6 +318,9 @@
     <string name="call_forwarding_enable">Activar desvío de llamadas</string>
     <string name="call_forwarding_invalid_number">Introduce un número de teléfono o extensión válidos</string>
     <string name="call_forwarding_save_failed">No se pudo guardar el desvío de llamadas. Inténtalo de nuevo.</string>
+    <string name="call_forwarding_not_set_up">El desvío de llamadas no está configurado para esta cuenta. Importa la credencial push de tu administrador en los detalles de la cuenta.</string>
+    <string name="call_forwarding_rejected">La credencial push ha caducado o no está permitida para esta cuenta. Importa una nueva en los detalles de la cuenta.</string>
+    <string name="call_forwarding_not_found">Tu centralita no tiene desvío para esta cuenta. Contacta con tu administrador.</string>
     <string name="call_forwarding_banner">Las llamadas a %1$s se están desviando a %2$s</string>
     <string name="do_not_disturb_setting">No molestar</string>
     <string name="do_not_disturb_subtitle">Silenciar llamadas y mensajes entrantes</string>
@@ -425,7 +428,7 @@
     <string name="output_device_available">Dispositivos disponibles</string>
     <string name="output_device_note">Las llamadas suenan por el dispositivo elegido. Conecta auriculares o un manos libres Bluetooth para verlos aquí.</string>
     <string name="voice_accent_note">El acento de los anuncios hablados, como el nombre de quien llama.</string>
-    <string name="call_forwarding_note">Con el desvío activado, las llamadas van a este número. La centralita guarda el cambio.</string>
+    <string name="call_forwarding_note">Las llamadas van a este número cuando el desvío está activado. Tu centralita desvía las llamadas, así que funciona aunque la app esté cerrada.</string>
     <string name="saving">Guardando…</string>
     <string name="sign_out_title">¿Cerrar sesión en %1$s?</string>
     <string name="sign_out_body">La cuenta se queda en este dispositivo pero sin conexión: no recibirás llamadas hasta que vuelvas a iniciar sesión.</string>
