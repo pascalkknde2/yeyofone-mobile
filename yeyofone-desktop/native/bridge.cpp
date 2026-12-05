@@ -991,6 +991,17 @@ extern "C" int32_t yv_audio_device(YvHandle* h,int32_t open) noexcept {
   return 0;
  }catch(const pj::Error&e){return e.status;}catch(...){return -1;}
 }
+extern "C" int32_t yv_handle_ip_change(YvHandle* h) noexcept {
+ if(auto code=check(h))return code;
+ if(!h->running)return 0;
+ try{
+  // Default AccountIpChangeConfig: shut the old transport, re-register, and re-INVITE calls with
+  // PJSUA_CALL_REINIT_MEDIA | UPDATE_CONTACT | UPDATE_VIA rather than hanging them up.
+  pj::IpChangeParam param;
+  h->endpoint->handleIpChange(param);
+  return 0;
+ }catch(const pj::Error&e){return e.status;}catch(...){return -1;}
+}
 extern "C" int32_t yv_set_call_receive_gain(YvHandle* h,float gain) noexcept {
  if(auto code=check(h))return code;if(!std::isfinite(gain)||gain<0.5f||gain>1.5f)return -6;
  h->receive_gain=gain;

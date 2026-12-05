@@ -19,6 +19,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 class RegistrationCoordinator(
     private val accounts: AccountRepository,
@@ -44,6 +46,30 @@ class RegistrationCoordinator(
     private val states = ConcurrentHashMap<SipAccountId, MutableStateFlow<RegistrationState>>()
     private val details = ConcurrentHashMap<SipAccountId, MutableStateFlow<RegistrationDetails>>()
     private val jobs = ConcurrentHashMap<SipAccountId, Job>()
+
+    init {
+        // A network switch leaves the PBX with a stale contact and active calls with dead media
+        // addresses. PJSIP's IP-change handling fixes both (M08); each account's loop is then
+        // restarted to follow the re-registration it sends instead of sending another.
+        scope.launch {
+            network.changes().collect {
+                val active = jobs.keys.toList()
+                // Listen before asking for the change, so the REGISTER it sends can't be missed.
+                val reregistered = active.associateWith { id ->
+                    scope.async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeoutOrNull(15_000) { gateway.events.filter { it.accountId == id }.first() }
+                    }
+                }
+                val handled = runCatching { gateway.handleNetworkChange() }.isSuccess
+                active.forEach { id ->
+                    jobs.remove(id)?.cancel()
+                    val pending = reregistered.getValue(id).takeIf { handled }
+                    if (pending == null) reregistered.getValue(id).cancel()
+                    jobs[id] = scope.launch { registrationLoop(id, pending) }
+                }
+            }
+        }
+    }
 
     override fun observe(accountId: SipAccountId): StateFlow<RegistrationState> =
         states.getOrPut(accountId) { MutableStateFlow(RegistrationState.Unregistered) }
@@ -64,13 +90,15 @@ class RegistrationCoordinator(
         state(accountId).value = RegistrationState.Unregistered
     }
 
-    private suspend fun registrationLoop(id: SipAccountId) {
+    /** [afterNetworkChange]: the account's re-registration from PJSIP's IP-change handling, to follow first. */
+    private suspend fun registrationLoop(id: SipAccountId, afterNetworkChange: Deferred<NativeRegistrationEvent?>? = null) {
         val account = accounts.observeAccount(id).first()
         if (account == null || !account.enabled) {
             state(id).value = RegistrationState.Disabled
             return
         }
         var attempt = 0
+        var followed = afterNetworkChange
         while (true) {
             if (!network.online().first()) {
                 state(id).value = RegistrationState.Failed(VoipError.Network("Device is offline"))
@@ -78,7 +106,10 @@ class RegistrationCoordinator(
             }
             state(id).value = if (attempt == 0) RegistrationState.Registering else RegistrationState.Refreshing
             val started = clock.instant()
-            val result = runCatching { registerOnce(id, account) }
+            // Follow the IP change's own REGISTER; if it doesn't succeed in time, register normally.
+            val viaNetworkChange = followed?.let { pending -> followed = null; pending.await() }
+            val result = viaNetworkChange?.takeIf { it.sipCode in 200..299 && it.expirationSeconds > 0 }?.let { Result.success(it) }
+                ?: runCatching { registerOnce(id, account) }
             val event = result.getOrNull()
             if (event != null && event.sipCode in 200..299 && event.expirationSeconds > 0) {
                 attempt = 0

@@ -86,6 +86,10 @@ int32_t yv_set_call_waiting(struct YvHandle* handle, int32_t enabled) YV_NOEXCEP
  * media connections. iOS CallKit hosts call this when the system activates or deactivates the
  * audio session, since audio must not start before activation. */
 int32_t yv_audio_device(struct YvHandle* handle, int32_t open) YV_NOEXCEPT;
+/* The device changed network or address (Wi-Fi to cellular, or back after a loss). Restarts the
+ * SIP transports; each account re-registers and active calls are re-INVITEd with their new
+ * contact and media addresses instead of being hung up. Registration updates follow as usual. */
+int32_t yv_handle_ip_change(struct YvHandle* handle) YV_NOEXCEPT;
 /* Sets remote call audio playback gain (0.5x–1.5x) for current and future calls. */
 int32_t yv_set_call_receive_gain(struct YvHandle* handle, float gain) YV_NOEXCEPT;
 /* Call handoff between devices of the same account. */

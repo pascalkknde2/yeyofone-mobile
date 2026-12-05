@@ -1,6 +1,7 @@
 package com.yeyofone.core.voip.pjsip
 
 import android.util.Log
+import org.pjsip.pjsua2.IpChangeParam
 import org.pjsip.pjsua2.Endpoint
 import org.pjsip.pjsua2.EpConfig
 import org.pjsip.pjsua2.TransportConfig
@@ -361,6 +362,15 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
 
     override fun setRegistration(accountId: SipAccountId, renew: Boolean) {
         checkNotNull(accounts[accountId]) { "Native account does not exist" }.setRegistration(renew)
+    }
+
+    /**
+     * PJSIP's IP-change handling: restarts the listening transports, then for each account (with
+     * the default AccountIpChangeConfig) shuts the old transport, re-registers, and re-INVITEs
+     * calls with PJSUA_CALL_REINIT_MEDIA | UPDATE_CONTACT | UPDATE_VIA instead of hanging up.
+     */
+    override fun handleIpChange() {
+        checkNotNull(endpoint) { "PJSIP endpoint does not exist" }.handleIpChange(IpChangeParam())
     }
 
     override fun removeAccount(accountId: SipAccountId) {
