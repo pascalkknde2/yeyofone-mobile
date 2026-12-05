@@ -114,6 +114,7 @@
     <string name="call_ended_status">Appel terminé</string>
     <string name="call_failed_status">Échec de l’appel</string>
     <string name="incoming_call_title">Appel entrant</string>
+    <string name="call_announcement">Appel de %1$s</string>
     <string name="incoming_call_badge">APPEL ENTRANT</string>
     <string name="incoming_from_value">Appel entrant de %1$s</string>
     <string name="accept">Accepter</string>

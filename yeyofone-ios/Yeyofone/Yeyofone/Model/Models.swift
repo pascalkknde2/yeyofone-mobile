@@ -30,17 +30,6 @@ struct SipAccount: Identifiable, Equatable, Codable {
     var sipIdentity: String { "sip:\(username)@\(domain)" }
 }
 
-struct AccountPreferences: Equatable, Codable {
-    var autoAnswer = false
-    var callWaiting = true
-    var voicemail = true
-    var doNotDisturb = false
-    var allowIncoming = true
-    var vibrate = true
-    var flipToMute = false
-    var announceCaller = false
-}
-
 enum RegistrationState: Equatable {
     case notRegistered, registering, registered, failed, unregistering
 }
