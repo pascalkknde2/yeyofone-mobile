@@ -1,5 +1,6 @@
 import Foundation
 
+// Run with swiftc Yeyofone/Yeyofone/Model/SipDestination.swift Yeyofone/Yeyofone/Model/ScannedSipAccount.swift tests/ScannedSipAccountTests.swift -o /tmp/yf-scan-tests
 @main enum ScannedSipAccountTests {
     static func main() {
         let json = #"{"version":1,"username":"1001","domain":"pbx.example","displayName":"Office","registrar":"sips:reg.example:5071","transport":"TLS","port":5071,"srtp":"REQUIRED"}"#
