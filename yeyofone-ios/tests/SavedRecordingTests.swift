@@ -32,6 +32,20 @@ import Foundation
         precondition(listed.map(\.title) == ["B", "A"], "\(listed.map(\.title))")
         precondition(listed.allSatisfy { $0.bytes == 44 })
 
+        // The engine's per-side files are part of their recording: not listed, counted in its size.
+        let mixed = folder.appending(path: "C-20261205-120000.wav")
+        try Data(count: 100).write(to: mixed)
+        try Data(count: 40).write(to: folder.appending(path: "C-20261205-120000.you.wav"))
+        try Data(count: 60).write(to: folder.appending(path: "C-20261205-120000.them.wav"))
+        try FileManager.default.setAttributes([.modificationDate: date.addingTimeInterval(60)], ofItemAtPath: mixed.path)
+        let withSides = SavedRecording.all(in: folder)
+        precondition(withSides.map(\.title) == ["C", "B", "A"], "\(withSides.map(\.title))")
+        precondition(withSides[0].bytes == 200)
+        // Deleting it removes the per-side files too.
+        precondition(withSides[0].delete())
+        let left = (try FileManager.default.contentsOfDirectory(atPath: folder.path)).filter { $0.hasPrefix("C-") }
+        precondition(left.isEmpty, "\(left)")
+
         // Delete removes the file, and deleting a file that is already gone still counts as done.
         precondition(listed[0].delete())
         precondition(listed[0].delete())

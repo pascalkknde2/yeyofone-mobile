@@ -11,6 +11,20 @@ struct SavedRecording: Identifiable, Equatable {
 
     static let folder = URL.documentsDirectory.appending(path: "recordings", directoryHint: .isDirectory)
     static let playableExtensions: Set<String> = ["wav", "m4a", "mp3"]
+    /// The engine also writes each side on its own next to `<name>.wav` (for call notes):
+    /// `<name>.you.wav` and `<name>.them.wav`. They belong to that recording and aren't listed.
+    static let sideSuffixes = [".you.wav", ".them.wav"]
+
+    static func isSideTrack(_ url: URL) -> Bool {
+        let name = url.lastPathComponent.lowercased()
+        return sideSuffixes.contains { name.hasSuffix($0) }
+    }
+
+    /// The per-side files of a recording, whether or not they exist.
+    var sideTracks: [URL] {
+        let base = url.deletingPathExtension().lastPathComponent
+        return Self.sideSuffixes.map { url.deletingLastPathComponent().appending(path: base + $0) }
+    }
 
     var id: URL { url }
     var title: String { Self.title(fromFileName: url.deletingPathExtension().lastPathComponent) }
@@ -39,18 +53,25 @@ struct SavedRecording: Identifiable, Equatable {
         let files = (try? FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
         return files
-            .filter { playableExtensions.contains($0.pathExtension.lowercased()) }
+            .filter { playableExtensions.contains($0.pathExtension.lowercased()) && !isSideTrack($0) }
             .map { url in
                 let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
                 let duration = (try? AVAudioPlayer(contentsOf: url))?.duration ?? 0
-                return SavedRecording(url: url, bytes: Int64(values?.fileSize ?? 0),
-                                      date: values?.contentModificationDate ?? .distantPast, duration: duration)
+                var recording = SavedRecording(url: url, bytes: Int64(values?.fileSize ?? 0),
+                                               date: values?.contentModificationDate ?? .distantPast, duration: duration)
+                // Storage shown for a recording includes its per-side files.
+                let sides = recording.sideTracks.compactMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+                recording = SavedRecording(url: url, bytes: recording.bytes + Int64(sides.reduce(0, +)),
+                                           date: recording.date, duration: duration)
+                return recording
             }
             .sorted { $0.date > $1.date }
     }
 
-    /// Deletes the file; true when it is gone afterwards.
+    /// Deletes the recording and its per-side files; true when they are all gone afterwards.
     func delete() -> Bool {
-        (try? FileManager.default.removeItem(at: url)) != nil || !FileManager.default.fileExists(atPath: url.path)
+        ([url] + sideTracks).allSatisfy { file in
+            (try? FileManager.default.removeItem(at: file)) != nil || !FileManager.default.fileExists(atPath: file.path)
+        }
     }
 }
