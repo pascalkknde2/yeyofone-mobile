@@ -181,6 +181,8 @@ final class AppStore {
     @ObservationIgnored private var ownsAudioSession = false
     @ObservationIgnored private var refreshingAudioRoutes = false
     @ObservationIgnored private var audioRouteTask: Task<Void, Never>?
+    /// Tells the engine when the device changes network, so registrations and calls follow (M08).
+    @ObservationIgnored private var networkMonitor: NetworkChangeMonitor?
 
     init(demo: Bool = false) {
         persists = !demo
@@ -209,7 +211,10 @@ final class AppStore {
         refreshAudioRoutes()
     }
 
-    deinit { audioRouteTask?.cancel() }
+    deinit {
+        audioRouteTask?.cancel()
+        networkMonitor?.cancel()
+    }
 
     var selectedOutgoingAccountID: UUID?
     var outgoingAccount: SipAccount? {
@@ -1347,8 +1352,26 @@ final class AppStore {
             },
             reset: { [weak self] in self?.endAllCalls() }
         ))
+        networkMonitor?.cancel()
+        let monitor = NetworkChangeMonitor { Task { @MainActor [weak self] in self?.networkChanged() } }
+        monitor.start()
+        networkMonitor = monitor
         log.info("Engine started with \(self.accounts.count) account(s)")
         for account in accounts where account.enabled { addToEngine(account) }
+    }
+
+    /// The device moved to another network or address: PJSIP restarts its transports, re-registers
+    /// each account and re-INVITEs active calls with their new addresses instead of dropping them.
+    private func networkChanged() {
+        guard let engine else { return }
+        log.info("Network changed; handing the IP change to the engine")
+        engine.handleIpChange { [weak self] code in
+            guard code != 0 else { return }
+            log.error("IP change handling failed: \(code)")
+            if self?.activeCall != nil {
+                self?.notice = String(localized: "The network changed and the call may not recover. Hang up and call again if you can't hear each other.")
+            }
+        }
     }
 
     func setSpeakerVolume(_ value: Double) {

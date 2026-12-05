@@ -46,6 +46,13 @@ interface SipRegistrationGateway {
     suspend fun createOrUpdate(account: SipAccount, password: CharArray)
     suspend fun setRegistration(accountId: SipAccountId, renew: Boolean)
     suspend fun remove(accountId: SipAccountId)
+
+    /**
+     * The device moved to another network, or its address changed (Wi-Fi to cellular, or back
+     * after a loss). Restarts SIP transports, re-registers every account and re-INVITEs active
+     * calls with their new contact and media addresses. Registration events follow on [events].
+     */
+    suspend fun handleNetworkChange() = Unit
 }
 
 data class NativeCallEvent(

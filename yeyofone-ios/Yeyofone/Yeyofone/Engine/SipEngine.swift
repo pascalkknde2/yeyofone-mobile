@@ -334,6 +334,11 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
         run(nil) { yv_set_call_waiting($0, enabled ? 1 : 0) }
     }
 
+    /// The device changed network or address: restart transports, re-register and re-INVITE calls.
+    func handleIpChange(completion: Completion? = nil) {
+        run(completion) { yv_handle_ip_change($0) }
+    }
+
     /// Callers (extensions) who may still ring while another call is active; everyone else gets 486 Busy.
     func setBusyCallers(_ users: [String]) {
         let bytes = Array(users.joined(separator: "\n").utf8)
