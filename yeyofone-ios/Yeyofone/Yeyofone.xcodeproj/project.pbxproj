@@ -342,7 +342,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "YeyoFone shows your camera in the Team room. Nothing is sent to anyone.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "YeyoFone uses the camera to scan SIP account QR codes and for the Team room.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "YeyoFone uses the microphone for your calls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "YeyoFone turns your calls into notes on this iPhone when you use the AI assistant. Nothing leaves your phone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -366,6 +366,10 @@
 					CFNetwork,
 					"-framework",
 					CoreAudio,
+					"-framework",
+					Network,
+					"-framework",
+					Security,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.yeyofone.app.Yeyofone;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -389,7 +393,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "YeyoFone shows your camera in the Team room. Nothing is sent to anyone.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "YeyoFone uses the camera to scan SIP account QR codes and for the Team room.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "YeyoFone uses the microphone for your calls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "YeyoFone turns your calls into notes on this iPhone when you use the AI assistant. Nothing leaves your phone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -413,6 +417,10 @@
 					CFNetwork,
 					"-framework",
 					CoreAudio,
+					"-framework",
+					Network,
+					"-framework",
+					Security,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.yeyofone.app.Yeyofone;
 				PRODUCT_NAME = "$(TARGET_NAME)";

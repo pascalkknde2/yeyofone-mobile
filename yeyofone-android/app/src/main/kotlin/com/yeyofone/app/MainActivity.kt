@@ -92,6 +92,7 @@ import com.yeyofone.app.ui.splash.AnimatedSplash
 import com.yeyofone.app.ui.callhistory.CallHistoryScreen
 import com.yeyofone.app.ui.callhistory.CallHistoryViewModel
 import com.yeyofone.app.ui.chat.ChatScreen
+import com.yeyofone.app.ui.chat.MessagesScreen
 import com.yeyofone.app.ui.chat.ChatViewModel
 import com.yeyofone.app.ui.contacts.ContactsScreen
 import com.yeyofone.app.ui.components.BottomNavigationBar
@@ -323,6 +324,7 @@ private fun AccountsApp(
     val preferences by viewModel.accountPreferences.collectAsStateWithLifecycle()
     val forwarding by viewModel.forwardingState.collectAsStateWithLifecycle()
     val contacts by viewModel.contacts.collectAsStateWithLifecycle()
+    val chatState by chatViewModel.uiState.collectAsStateWithLifecycle()
     val callHistoryState by callHistoryViewModel.uiState.collectAsStateWithLifecycle()
 
     // Call waiting: at most one call is ever "in the foreground" (full-screen ring, or the
@@ -421,7 +423,7 @@ private fun AccountsApp(
             CALLS_NAVIGATION -> viewModel.showHistory()
             CONTACTS_NAVIGATION -> viewModel.showContacts()
             KEYPAD_NAVIGATION -> state.accounts.firstOrNull()?.let { viewModel.dial(it.id) }
-            CHAT_NAVIGATION -> viewModel.showChat()
+            CHAT_NAVIGATION -> viewModel.showMessages()
             SETTINGS_NAVIGATION -> viewModel.showSettings()
         }
     }
@@ -458,6 +460,7 @@ private fun AccountsApp(
         AppScreen.Accounts -> AccountsScreen(
             accounts = state.accounts,
             onAdd = { viewModel.editAccount(null) },
+            onScan = { viewModel.editAccount(null, it) },
             onOpen = { viewModel.showAccount(it.id) },
             onEnabledChange = { account, enabled -> viewModel.setAccountEnabled(account.id, enabled) },
             onNavigationItemSelected = navigateFromMenu,
@@ -474,6 +477,7 @@ private fun AccountsApp(
             AccountDetail(account, viewModel)
         }
         is AppScreen.Edit -> AccountEditor(
+            current.scanned,
             state.accounts.firstOrNull { it.id == current.accountId },
             viewModel,
             viewModel::showAccounts,
@@ -547,12 +551,24 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
             },
             onClear = callHistoryViewModel::clear,
         )
+        AppScreen.Messages -> MessagesScreen(
+            contacts = contacts,
+            conversations = chatState.conversations,
+            onOpen = { contact ->
+                chatViewModel.openConversation(contact.number, contact.displayName)
+                viewModel.showChat()
+            },
+            onNavigationItemSelected = navigateFromMenu,
+        )
         AppScreen.Chat -> ChatScreen(
             viewModel = chatViewModel,
-            onBack = viewModel::showAccounts,
-            onVoiceCall = { state.accounts.firstOrNull()?.let { viewModel.dial(it.id) } },
+            onBack = viewModel::showMessages,
+            onVoiceCall = {
+                state.accounts.firstOrNull()?.let { account ->
+                    viewModel.dial(account.id, chatState.contact?.id.orEmpty())
+                }
+            },
             onVideoCall = viewModel::openTeamRoom,
-            onNavigationItemSelected = navigateFromMenu,
         )
         AppScreen.Settings -> SettingsScreen(
             accountCount = state.accounts.count { it.enabled },
@@ -1294,21 +1310,21 @@ internal fun CallState.statusLabel(): Int = when (this) {
 private fun CallState.isTerminal(): Boolean = this is CallState.Disconnected || this is CallState.Failed
 
 @Composable
-private fun AccountEditor(existing: SipAccount?, viewModel: YeyoFoneViewModel, onDone: () -> Unit) {
-    var displayName by remember { mutableStateOf(existing?.displayName.orEmpty()) }
-    var username by remember { mutableStateOf(existing?.username.orEmpty()) }
-    var authUsername by remember { mutableStateOf(existing?.authenticationUsername.orEmpty()) }
+private fun AccountEditor(scanned: ScannedSipAccount?, existing: SipAccount?, viewModel: YeyoFoneViewModel, onDone: () -> Unit) {
+    var displayName by remember { mutableStateOf(scanned?.displayName ?: existing?.displayName.orEmpty()) }
+    var username by remember { mutableStateOf(scanned?.username ?: existing?.username.orEmpty()) }
+    var authUsername by remember { mutableStateOf(scanned?.username ?: existing?.authenticationUsername.orEmpty()) }
     var password by remember { mutableStateOf("") }
-    var domain by remember { mutableStateOf(existing?.server?.domain.orEmpty()) }
-    var registrar by remember { mutableStateOf(existing?.server?.registrarUri.orEmpty()) }
+    var domain by remember { mutableStateOf(scanned?.domain ?: existing?.server?.domain.orEmpty()) }
+    var registrar by remember { mutableStateOf(scanned?.registrar ?: existing?.server?.registrarUri.orEmpty()) }
     var proxy by remember { mutableStateOf(existing?.server?.outboundProxyUri.orEmpty()) }
-    var port by remember { mutableStateOf(existing?.server?.port?.toString() ?: "5060") }
-    var transport by remember { mutableStateOf(existing?.server?.transport ?: TransportProtocol.UDP) }
+    var port by remember { mutableStateOf(scanned?.port?.toString() ?: existing?.server?.port?.toString() ?: "5060") }
+    var transport by remember { mutableStateOf(scanned?.transport ?: existing?.server?.transport ?: TransportProtocol.UDP) }
     var stun by remember { mutableStateOf(existing?.nat?.stunServer.orEmpty()) }
     var turn by remember { mutableStateOf(existing?.nat?.turnServer.orEmpty()) }
     var turnUsername by remember { mutableStateOf(existing?.nat?.turnUsername.orEmpty()) }
     var ice by remember { mutableStateOf(existing?.nat?.iceEnabled ?: false) }
-    var srtp by remember { mutableStateOf(existing?.nat?.srtpEnabled ?: false) }
+    var srtp by remember { mutableStateOf(scanned?.requiredSRTP ?: existing?.nat?.srtpEnabled ?: false) }
     var expiry by remember { mutableStateOf(existing?.registrationExpirySeconds?.toString() ?: "300") }
     var voicemail by remember { mutableStateOf(existing?.voicemailNumber.orEmpty()) }
     var callerId by remember { mutableStateOf(existing?.callerId.orEmpty()) }

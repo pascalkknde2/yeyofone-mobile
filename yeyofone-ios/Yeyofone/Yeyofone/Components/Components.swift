@@ -144,20 +144,22 @@ private struct DialKeyStyle: ButtonStyle {
 
 /// The large typed number with its backspace button, shared by the dial, transfer and consult screens.
 struct DialedNumberDisplay: View {
-    let number: String
+    @Binding var number: String
     var placeholder: LocalizedStringKey = "Enter number"
-    let onBackspace: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
-            (number.isEmpty ? Text(placeholder) : Text(verbatim: number))
+            TextField(placeholder, text: $number)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
                 .appFont(size: number.isEmpty ? 16 : 32, weight: number.isEmpty ? .regular : .medium)
                 .tracking(number.isEmpty ? 0 : 1)
                 .foregroundStyle(number.isEmpty ? Palette.inactiveGray : Palette.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.6)
-            Button(action: onBackspace) {
+            Button { number = String(number.dropLast()) } label: {
                 Image(systemName: "delete.left")
                     .appFont(size: 24)
                     .foregroundStyle(Palette.textSecondary)

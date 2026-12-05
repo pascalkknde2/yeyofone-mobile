@@ -18,6 +18,33 @@ int main() {
         wrong_thread.join();
         require(result == -4);
         require(yv_start(handle, 0) == 0);
+        const uint8_t user[] = "fixture", host[] = "localhost";
+        YvAccountConfig cfg{1, user, 7, user, 7, host, 9, user, 7, 5060, 0};
+        require(yv_account_add_with_media_policy(handle, &cfg, 1) == -6);
+        cfg.transport = 1;
+        require(yv_account_add_with_media_policy(handle, &cfg, 1) == -6);
+        require(yv_account_add_with_media_policy(handle, &cfg, 2) == -6);
+        YvAccountNetwork options{"sip:localhost:5090;transport=udp", "sip:localhost:5091;lr", "",
+                                 "localhost:3478", "relay-user", "fixture", 723, 0};
+        cfg.transport = 0;
+        require(yv_account_add_configured(handle, &cfg, 0, &options) == -6); // TURN needs ICE
+        options.ice = 1;
+        require(yv_account_add_configured(handle, &cfg, 0, &options) == 0);
+        auto pool = pjsua_pool_create("account-config", 2048, 2048);
+        pjsua_acc_config actual{};
+        require(pjsua_acc_get_config(handle->accounts.at(1)->getId(), pool, &actual) == PJ_SUCCESS);
+        require(actual.reg_timeout == 723 && pj_strcmp2(&actual.reg_uri, options.registrar) == 0);
+        require(actual.proxy_cnt == 1 && pj_strcmp2(&actual.proxy[0], options.proxy) == 0);
+        require(actual.ice_cfg.enable_ice && actual.turn_cfg.enable_turn);
+        require(pj_strcmp2(&actual.turn_cfg.turn_server, options.turn) == 0);
+        require(actual.media_stun_use == PJSUA_STUN_USE_DISABLED);
+        pj_pool_release(pool);
+        // A conflicting account must fail before changing the endpoint-wide STUN selection.
+        handle->accounts.at(1)->stun_server = "first.example";
+        cfg.token = 2;
+        options.stun = "different.example";
+        require(yv_account_add_configured(handle, &cfg, 0, &options) == -12);
+        require(yv_account_remove(handle, 1) == 0);
         // Updating cached devices while idle must not open the microphone or speaker.
         refresh_audio_routes(handle, true);
         require(!handle->endpoint->audDevManager().sndIsActive());

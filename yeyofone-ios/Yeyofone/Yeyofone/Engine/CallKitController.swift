@@ -41,7 +41,8 @@ final class CallKitController: NSObject {
         self.handlers = handlers
         let configuration = CXProviderConfiguration()
         configuration.supportsVideo = false
-        configuration.maximumCallGroups = 1
+        // Two groups: the current call and a waiting one, so the system offers Hold & Accept / End & Accept.
+        configuration.maximumCallGroups = 2
         configuration.maximumCallsPerCallGroup = 1
         configuration.supportedHandleTypes = [.generic, .phoneNumber]
         // Tapping a call in the Phone app's Recents would need INStartCallIntent handling, which isn't built yet.

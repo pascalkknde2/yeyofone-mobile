@@ -211,13 +211,16 @@
     <string name="iax_accounts_tab">IAX</string>
     <string name="webrtc_accounts_tab">WebRTC</string>
     <string name="no_accounts_for_type">Keine %1$s-Konten gefunden</string>
-    <string name="tap_add_sip_account">Tippen Sie auf +, um ein SIP-Konto hinzuzufügen</string>
+    <string name="tap_add_sip_account">Tippen Sie auf +, um die Kontodaten einzugeben, oder scannen Sie einen SIP-Konto-QR-Code.</string>
     <string name="account_type_not_supported">Dieser Kontotyp wird noch nicht unterstützt</string>
     <string name="voice_call">Sprachanruf</string>
     <string name="video_call">Videoanruf</string>
     <string name="message_status">Nachrichtenstatus</string>
     <string name="play_voice_message">Sprachnachricht abspielen</string>
     <string name="attach_file">Datei anhängen</string>
+    <string name="record_voice_message">Sprachnachricht aufnehmen</string>
+    <string name="messages_empty_subtitle">Füge Personen unter Kontakte hinzu, um ein Gespräch zu beginnen</string>
+    <string name="cd_message_contact">Kontakt eine Nachricht senden</string>
     <string name="type_message">Nachricht eingeben …</string>
     <string name="send_message">Nachricht senden</string>
     <string name="call_ended_title">Anruf beendet</string>

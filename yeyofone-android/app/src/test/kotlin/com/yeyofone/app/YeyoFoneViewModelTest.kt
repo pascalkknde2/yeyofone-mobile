@@ -10,6 +10,10 @@ import com.yeyofone.core.model.AccountPreferences
 import com.yeyofone.core.model.AudioRoute
 import com.yeyofone.core.model.CallId
 import com.yeyofone.core.model.CallSession
+import kotlin.test.assertTrue
+import com.yeyofone.core.model.CallEndReason
+import com.yeyofone.core.model.CallState
+import com.yeyofone.core.model.CallDirection
 import com.yeyofone.core.model.Contact
 import com.yeyofone.core.model.ContactId
 import com.yeyofone.core.model.ForwardingState
@@ -235,6 +239,37 @@ class YeyoFoneViewModelTest {
     }
 
     @Test
+    fun `when the front call ends the held call comes forward without a summary in the way`() = runTest {
+        val calls = FakeCalls()
+        val viewModel = YeyoFoneViewModel(
+            FakeAccounts(), calls, FakeMedia(), FakeRoutes(), FakeRegistration(), FakePreferences(), FakeForwardingState(), FakeForwarding(),
+            FakeContacts(),
+        )
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        fun session(id: String, direction: CallDirection, state: CallState) =
+            CallSession(CallId(id), SipAccountId("one"), "sip:$id@pbx", direction, state, java.time.Instant.EPOCH)
+        val held = CallId("held")
+        val front = CallId("front")
+        viewModel.answerWaitingCall(front, held)
+        calls.sessionFlow.value = listOf(
+            session("held", CallDirection.OUTGOING, CallState.Held),
+            session("front", CallDirection.INCOMING, CallState.Connected),
+        )
+        runCurrent()
+        assertEquals(front, viewModel.uiState.value.activeCallId)
+
+        calls.sessionFlow.value = listOf(
+            session("held", CallDirection.OUTGOING, CallState.Held),
+            session("front", CallDirection.INCOMING, CallState.Disconnected(CallEndReason.REMOTE_HANGUP)),
+        )
+        runCurrent()
+
+        assertEquals(held, viewModel.uiState.value.activeCallId)
+        assertTrue(front in viewModel.uiState.value.dismissedIncomingCalls)
+        collector.cancel()
+    }
+
+    @Test
     fun `swapActiveCall holds the current call and resumes the other`() = runTest {
         val media = FakeMedia()
         val viewModel = YeyoFoneViewModel(
@@ -369,7 +404,8 @@ class YeyoFoneViewModelTest {
 
     private class FakeCalls : CallManager {
         val answered = mutableListOf<CallId>()
-        override val sessions: StateFlow<List<CallSession>> = MutableStateFlow(emptyList())
+        val sessionFlow = MutableStateFlow<List<CallSession>>(emptyList())
+        override val sessions: StateFlow<List<CallSession>> = sessionFlow
         override suspend fun call(accountId: SipAccountId, destination: String): CallId = error("not used")
         override suspend fun answer(callId: CallId) { answered += callId }
         override suspend fun reject(callId: CallId) = Unit
