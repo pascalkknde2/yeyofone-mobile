@@ -483,6 +483,9 @@ struct YvHandle {
 #endif
     std::map<uint64_t,std::unique_ptr<NativeCall>> calls;
     std::map<uint64_t,std::unique_ptr<NativeAccount>> accounts;
+    /* Local SIP ports requested per account token (yv_set_account_port), so a restarted app
+     * registers the same Contact and the PBX replaces its binding instead of adding another. */
+    std::map<uint64_t,uint16_t> account_ports;
 };
 namespace {
 // Called only on the engine's owner thread. Polling avoids calling PJSIP from a CoreAudio
@@ -740,8 +743,19 @@ extern "C" int32_t yv_account_add_configured(YvHandle* h, const YvAccountConfig*
                 }
             }
         }
-        transport = h->endpoint->transportCreate(type, tcp);
+        // A stable local port per account keeps the Contact the same across app restarts. If it is
+        // taken, fall back to any free port for this run rather than failing the account.
+        const auto requested = h->account_ports.find(c->token);
+        if (requested != h->account_ports.end()) {
+            tcp.port = requested->second;
+            try { transport = h->endpoint->transportCreate(type, tcp); }
+            catch (const pj::Error&) { tcp.port = 0; transport = PJSUA_INVALID_ID; }
+        }
+        if (transport == PJSUA_INVALID_ID) transport = h->endpoint->transportCreate(type, tcp);
         config.sipConfig.transportId = transport;
+        // When the PBX reports the public address, replace the private-address binding in the same
+        // REGISTER (expires=0) instead of leaving it registered until it times out.
+        config.natConfig.contactRewriteMethod = PJSUA_CONTACT_REWRITE_NO_UNREG | PJSUA_CONTACT_REWRITE_ALWAYS_UPDATE;
         config.sipConfig.authCreds.emplace_back("digest","*",std::string(reinterpret_cast<const char*>(c->authentication_username),c->authentication_username_len),0,std::string(reinterpret_cast<const char*>(c->password),c->password_len));
         auto account=std::make_unique<NativeAccount>(c->token,h->endpoint.get(),h);account->transport=transport;
         if (network) account->stun_server = network->stun;
@@ -1001,6 +1015,12 @@ extern "C" int32_t yv_handle_ip_change(YvHandle* h) noexcept {
   h->endpoint->handleIpChange(param);
   return 0;
  }catch(const pj::Error&e){return e.status;}catch(...){return -1;}
+}
+extern "C" int32_t yv_set_account_port(YvHandle* h,uint64_t token,uint32_t port) noexcept {
+ if(auto code=check(h))return code;
+ if(token==0||(port!=0&&(port<1024||port>65535)))return -6;
+ if(port==0)h->account_ports.erase(token);else h->account_ports[token]=static_cast<uint16_t>(port);
+ return 0;
 }
 extern "C" int32_t yv_set_call_receive_gain(YvHandle* h,float gain) noexcept {
  if(auto code=check(h))return code;if(!std::isfinite(gain)||gain<0.5f||gain>1.5f)return -6;

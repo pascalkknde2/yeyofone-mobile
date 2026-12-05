@@ -59,7 +59,20 @@ Driven by the new device test `YeyofoneUITests/VoiceMatrixDeviceTests` (one meth
 - **S1, stale registrations.** The PBX keeps an old contact for 1008 after the app restarts, because multiple registrations are on and the app has no stable instance id. Effects:
   - A declined or blocked call keeps ringing back to the caller until the PBX's 30 s timeout, then goes to voicemail (I2, I4; also seen in M06).
   - A second leg of the same call reaches the app and is logged as answered elsewhere, giving a duplicate Recents entry with no duration at 22:59 (I1).
-  - **Suggested fix:** register with a stable `+sip.instance` (PJSIP `use_rfc5626` / `rfc5626_instance_id`) so the PBX replaces a device's old contact.
+  - RFC 5626 (`+sip.instance`) isn't an option: the bridge and Android keep `sipOutboundUse=0`, because FreeSWITCH sent no RTP with `;ob`.
+  - **Fixed 5 December 2026 (stable Contact).** Both apps chose a random local SIP port on every launch, so each restart registered a new Contact, and the old one stayed bound for the 300 s registration time.
+  - Engine log evidence, from `-YFEngineLog` pulled with `devicectl`:
+    - Every launch registered on a new port.
+    - PJSIP rewrote the private Contact to the public one with method 4, which leaves the private binding in place.
+    - After three quick restarts, a call never reached the live app; the Samsung saw no 180, and the call went to voicemail after 30 s.
+  - **iOS fix:**
+    - New bridge call `yv_set_account_port(token, port)`. `AppStore` passes a per-account port from `SipPortStore` (chosen once, 20000–59999, kept in UserDefaults; forgotten when the account is deleted). If the port is taken, the bridge falls back to any free one.
+    - The bridge sets `contactRewriteMethod = NO_UNREG | ALWAYS_UPDATE`, so the private binding is removed in the same REGISTER.
+    - The xcframework was rebuilt with `--bridge-only`, and the desktop native layer was rebuilt.
+  - **Android fix:** `PjsipEngineConfiguration.localPorts` from `SipPortPreference` (one port per transport per install), with the same fallback and rewrite method.
+  - **Verified on the iPhone:** two runs of three restarts followed by a call. The port was 49685 on every launch; the call reached the iPhone (RANG); the decline sent the caller to voicemail at once. In run 2 the 180 came 1 s after dialling. Before the fix: no INVITE at all.
+  - **Verified on the Moto:** ports 23449/31080 were unchanged across an update and a restart, and a call rang 1 s after dialling.
+  - **Tests:** `SipPortStoreTests` (Swift) and `SipPortPreferenceTest` (Android); `:core:voip-pjsip` tests pass.
 - **S2, background delivery.** With the app in the background, one run received no INVITE at all; the Samsung saw no 180. Without PushKit, iOS suspends the app (M04). I3 was therefore run in the foreground.
 
 **Found and fixed**

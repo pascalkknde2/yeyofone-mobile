@@ -212,9 +212,10 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
         }
     }
 
-    override fun createTransports(transports: Set<SipTransport>) {
+    override fun createTransports(transports: Set<SipTransport>, localPorts: Map<SipTransport, Int>) {
         transports.forEach { transport ->
             val config = TransportConfig()
+            val preferred = localPorts[transport]?.takeIf { it in 1024..65535 }
             try {
                 if (transport == SipTransport.TLS) {
                     config.tlsConfig.apply {
@@ -227,7 +228,19 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
                         requireClientCert = false
                     }
                 }
-                transportIds[transport] = requireEndpoint().transportCreate(transport.toPjsipTransportType(), config)
+                transportIds[transport] = if (preferred != null) {
+                    config.port = preferred.toLong()
+                    try {
+                        requireEndpoint().transportCreate(transport.toPjsipTransportType(), config)
+                    } catch (e: Exception) {
+                        // Taken (or refused): any free port for this run rather than no transport.
+                        Log.w(SIP_LOG_TAG, "Preferred ${transport.name} port unavailable; using any free port")
+                        config.port = 0
+                        requireEndpoint().transportCreate(transport.toPjsipTransportType(), config)
+                    }
+                } else {
+                    requireEndpoint().transportCreate(transport.toPjsipTransportType(), config)
+                }
             } catch (e: Exception) {
                 // A native build without TLS must not take UDP/TCP accounts down with it; TLS
                 // accounts fail explicitly in createOrUpdateAccount instead of downgrading.
@@ -331,6 +344,10 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
                 // inbound calls. This was never a problem on outgoing calls, which don't
                 // carry the Contact from REGISTER.
                 sipOutboundUse = 0
+                // When the PBX reports the public address, replace the private-address binding in
+                // the same REGISTER (expires=0) rather than leaving it until it times out
+                // (PJSUA_CONTACT_REWRITE_NO_UNREG | PJSUA_CONTACT_REWRITE_ALWAYS_UPDATE).
+                contactRewriteMethod = CONTACT_REWRITE_REPLACE_IN_PLACE
                 turnEnabled = !account.nat.turnServer.isNullOrBlank()
                 account.nat.turnServer?.let { turnServer = it }
                 account.nat.turnUsername?.let { turnUserName = it }
@@ -1108,3 +1125,6 @@ private const val SRTP_SECURE_SIGNALING_TLS_HOP = 1
 private const val REGISTRATION_LOG_TAG = "YeyoFoneRegistration"
 private const val SIP_LOG_TAG = "YeyoFoneSip"
 private const val SIP_TRACE_LOG_TAG = "YeyoFoneSipTrace"
+
+/** PJSUA_CONTACT_REWRITE_NO_UNREG (2) | PJSUA_CONTACT_REWRITE_ALWAYS_UPDATE (4). */
+private const val CONTACT_REWRITE_REPLACE_IN_PLACE = 6

@@ -20,6 +20,8 @@ final class VoiceMatrixDeviceTests: XCTestCase {
         guard environment["YF_M19"] == scenario else { throw XCTSkip("Set YF_M19=\(scenario) to run this device check.") }
         continueAfterFailure = true
         app = XCUIApplication()
+        // Extra launch arguments, e.g. YF_LAUNCH_ARGS="-YFEngineLog" to capture the engine log.
+        if let extra = environment["YF_LAUNCH_ARGS"] { app.launchArguments += extra.split(separator: " ").map(String.init) }
         app.launch()
         XCTAssertTrue(app.buttons["Calls"].waitForExistence(timeout: 20), "App ready")
         Thread.sleep(forTimeInterval: 3) // let the account register
