@@ -17,3 +17,47 @@ FCM reception and per-account relay registration exist. Success depends on the r
 ## Handoff
 
 Capture the baseline first. Where a required device, account or service is unavailable, record the exact prerequisite and the checks still pending. Update M05 in the [tracker](../../TRACKER.md) with the outcome, commands or device evidence, and remaining work.
+
+## Verification
+
+Baseline captured 5 December 2026. The push wake path can't be exercised yet; the missing services are listed below.
+
+**Devices:** Moto G Pure `ZY22GBNGM9` (Android 12, extension 1005) received the calls; Samsung A17 `RZGL61GDE2X` (extension 1001) placed them. Both ran debug build 0.1.0, installed 5 December. The PBX is sysinfos.co.uk FreeSWITCH. The emulator's 1005 account wasn't running.
+
+**Baseline 1: unexpected process death, no push**
+
+The app keeps `IncomingCallService` in the foreground, so `am kill` doesn't touch it. `run-as … kill -9` can't signal it on this Android 12 build. `am crash com.yeyofone.app` was used as the nearest stand-in for the low-memory killer.
+
+| Time | Event (Moto log) |
+|---|---|
+| 20:20:57 | `am crash` (pid 5761) |
+| 20:21:00 | Process restarted (pid 28074) for the sticky foreground service |
+| 20:21:02.9 | `REGISTER` sent, 401 challenge, then 200 |
+| 20:21:03.0 | `YeyoFoneRegistration code=200`, about 6 s after the crash |
+| 20:22:12.9 | INVITE from 1001 received; 100 and 180 sent |
+| 20:22:13.9 | `Incoming-call ringtone started`; notification shown with Accept and Decline |
+| 20:22:35.1 | Answered from the notification; media attached; ACK received, so the call was confirmed |
+
+Audio in both directions wasn't checked by ear, because no person was on the call. The evidence is the media attaching.
+
+The call dropped on the Moto at 20:23:07, 32 s after answering, while the Samsung still showed it connected. This is the known 32-second drop when the caller isn't using TCP (HANDOFF.md); it isn't part of the wake path.
+
+**Baseline 2: user force-stop.** Inconclusive.
+- `am force-stop` at 20:24:01 left the process down, as expected: no sticky restart.
+- At 20:26:18 another tool reinstalled the app on both phones over adb and launched it. That happened before the test call went out, so the force-stop result wasn't captured.
+- Repeat this while nothing else is using the phones. Expected result: no wake until the user opens the app again (FCM isn't delivered to force-stopped apps), and the PBX tries the stale contact until the registration expires.
+
+**Why the M05 scenario can't run yet**
+
+1. **Relay not deployed.** Every "Host and network" and later item in `yeyofone-push-relay/deploy/ROLLOUT-CHECKLIST.md` is unchecked: Docker host, DNS, TLS, and FCM sender credentials on the worker.
+2. **FreeSWITCH wake adapter not built.** `yeyofone-push-relay/CLAUDE-HANDOFF.md` says the adapter is "NOT implemented or verified". Its checklist (hold the attempt, send `ringing`, resume the bridge, send `answered`/`cancelled`/`expired`) is open. Without it, nothing sends `sip_invite_wake`.
+3. **No release relay URL.** The Android release build needs `-PpushRelayUrl=https://<relay>` and a device credential imported per account. Neither phone has one.
+4. **PBX changes go through you.** Writes to FusionPBX are run by you, not this session. Follow the rollout checklist's backup steps before adding the pilot hook for one dedicated extension.
+
+**Still to check once those exist** (release build on the Moto):
+- Wake after real process reclamation: FCM event, then re-registration, then retried INVITE, then answer with audio.
+- The same after token rotation.
+- A caller hanging up during the wake.
+- Force-stop, recorded separately.
+
+**Risk note:** with today's always-on foreground service, an unexpected death recovers in about 6 s with no push. Push matters for longer outages: OEM battery killers, the service not restarting, Doze, and reboots before first unlock.
