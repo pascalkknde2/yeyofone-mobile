@@ -12,22 +12,20 @@ import SwiftUI
 
 struct AccountsScreen: View {
     @Environment(AppStore.self) private var store
-    @State private var selectedTab = 0
     @State private var scanning = false
     @State private var draft: ScannedSipAccount?
-    private let tabs = ["SIP", "IAX", "WebRTC"]
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
+                // Only SIP accounts can be created and registered. IAX and WebRTC were listed as empty
+                // choices; they come back only with a concrete provider and an interoperability test (M17).
                 TabHeader(title: "SIP accounts") {
-                    if selectedTab == 0 {
-                        Button { scanning = true } label: {
-                            Image(systemName: "qrcode.viewfinder")
-                                .frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("Scan SIP account QR code")
+                    Button { scanning = true } label: {
+                        Image(systemName: "qrcode.viewfinder")
+                            .frame(width: 44, height: 44)
                     }
+                    .accessibilityLabel("Scan SIP account QR code")
                     Button { store.screen = .accountEditor(nil) } label: {
                         Image(systemName: "plus")
                             .appFont(size: 20, weight: .medium)
@@ -36,13 +34,10 @@ struct AccountsScreen: View {
                     }
                     .accessibilityLabel("Add account")
                 }
-                ChipTabs(titles: tabs, selection: $selectedTab, fontSize: 12)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 16)
             }
             .padding(.top, 6)
 
-            if selectedTab == 0, !store.accounts.isEmpty {
+            if !store.accounts.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         ForEach(store.accounts) { account in
@@ -54,8 +49,8 @@ struct AccountsScreen: View {
                 }
             } else {
                 EmptyStateView(
-                    title: "No \(tabs[selectedTab]) accounts found",
-                    subtitle: selectedTab == 0 ? "Tap + to enter account details or scan a SIP account QR code." : "This account type is not supported yet"
+                    title: "No SIP accounts found",
+                    subtitle: "Tap + to enter account details or scan a SIP account QR code."
                 )
             }
         }
