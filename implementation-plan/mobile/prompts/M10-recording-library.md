@@ -59,10 +59,24 @@ Samsung A17 `RZGL61GDE2X`, Android 17, extension 1001. Release variant of `34e8b
 
 **Found and fixed:** on this phone's width, the size on each row wrapped one character per line ("88 / 0 / K / B"), squeezed by the new delete button. The relative time now truncates and the size stays on one line. Verified on the Samsung with a debug build: "00:28 · 2 minut… · 880 KB". The recordings also survived that app update.
 
-**Outstanding**
+**iOS release-build check (5 December 2026)**
 
-On a release build of each app on a physical phone:
-- Android: done (5 December 2026).
-- iOS: call a second endpoint and tap Record, speak on both ends, hang up, force-quit, relaunch, find and play the file.
+iPhone 13 Pro Max on iOS 26.6.2, extension 1008. Release configuration of `719a646`, signed with your free Personal Team and installed with `devicectl`. The Samsung (1001) answered.
+
+| Step | Observed |
+|---|---|
+| First attempt | The call connected for 65 s, but no recording was made: `Documents` stayed empty, so recording never started. The cause wasn't established; the retry worked. |
+| Record and hang up | You tapped Record at 22:08:21 and hung up at 22:09:01 with recording on. The engine wrote `Pascal-kankonde-20261205-220821.wav` (mixed), plus `.you.wav` and `.them.wav`. |
+| Both sides captured | Copied off with `devicectl device copy from` and measured (34.3 s, 16 kHz mono). Mixed: 19 of 35 s at speech level, peak 30683. `.them`: 15 s, peak 29944. `.you` (iPhone mic): 4 s, peak 7071. Both sides are present; the iPhone microphone side is noticeably quieter. |
+| Find after relaunch | Settings › Recording Calls showed one entry for the call, 00:34, after the fix below. |
+| Play | You confirmed by ear that both voices are heard. |
+
+**Found and fixed:** the shared bridge writes `<name>.you.wav` and `<name>.them.wav` next to each recording, for call notes. The iOS library listed every `.wav`, so one call showed three times. The side entries kept their timestamp in the title, and deleting the mixed file left the side files behind.
+- **Fix:** `SavedRecording` now hides the side files, counts them in the recording's size, and deletes them with it. Covered by `SavedRecordingTests`; verified on the iPhone (one entry).
+- **Android:** writes only the mixed file, so it isn't affected.
+
+**Follow-ups (not blocking M10)**
+- The iPhone microphone level on recordings is low compared with the far side.
+- The first-attempt failure to start recording wasn't reproduced.
 - Delete the file.
 - During a call, confirm playback and delete are blocked.
