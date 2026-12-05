@@ -203,6 +203,16 @@ struct IncomingCallScreen: View {
             .foregroundStyle(Palette.accentGreen)
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
+            .overlay(alignment: .bottom) {
+                // Call waiting: say what answering does to the call already in progress.
+                if let current = store.activeCall {
+                    Text("Answering puts \(store.contactName(for: current.remoteNumber) ?? current.remoteName) on hold")
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize()
+                        .offset(y: 26)
+                }
+            }
             .background(Capsule().fill(Palette.successLight))
             .overlay(Capsule().stroke(Palette.accentGreen.opacity(0.2), lineWidth: 1))
             .shadow(color: .black.opacity(0.06), radius: 2, y: 1)

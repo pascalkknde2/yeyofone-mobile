@@ -170,6 +170,8 @@ class YeyoFoneViewModel(
     /** Recordings the assistant started itself, so turning it off stops only those. */
     private val assistantStartedRecording = mutableSetOf<CallId>()
     private val dismissedIncomingCalls = MutableStateFlow<Set<CallId>>(emptySet())
+    /** Calls already seen ended, so a summary is only held back for calls that end while another is live. */
+    private val seenEnded = mutableSetOf<CallId>()
 
     private val _remoteConference = MutableStateFlow<com.yeyofone.app.conference.ConferenceRoster?>(null)
     /** The conference someone else organised that this phone is part of, shared by its organiser. */
@@ -251,6 +253,8 @@ class YeyoFoneViewModel(
     init {
         startSpeakerDetection()
         startRosterSharing()
+        // People who left my conference can ring back in even with Call Waiting off.
+        viewModelScope.launch { _conferenceLeft.collect { left -> calls.setBusyCallers(left.map { it.ext }.toSet()) } }
         // completeTransfer() hands both legs to the PBX and never clears the consultation, so
         // forget it once no call is live; otherwise the next call's More screen reopens the old,
         // ended consultation. (While a call is still live, an ended consultation is kept so the
@@ -260,6 +264,7 @@ class YeyoFoneViewModel(
                 if (consultationCallId.value != null && sessions.all { it.state.isTerminal() }) {
                     consultationCallId.value = null
                 }
+                followRemainingCall(sessions)
                 // Calls that ended with the assistant on get their notes made now.
                 sessions.filter { it.state.isTerminal() && it.id in assistantCallIds.value }.forEach { ended ->
                     assistantCallIds.update { it - ended.id }
@@ -273,6 +278,25 @@ class YeyoFoneViewModel(
                     if (sessions.none { !it.state.isTerminal() && it.remoteUri.toSipIdentity().extension == remote.host }) _remoteConference.value = null
                 }
             }
+        }
+    }
+
+    /**
+     * Call waiting: when a call ends while another is still live, the screen moves to the call that's left
+     * (still on hold until resumed), and the call that ended (or a waiting call that was declined or
+     * missed) doesn't take over the screen with its summary; it's still in the call history.
+     * Conferences and attended transfers manage their own calls, so they're left alone.
+     */
+    private fun followRemainingCall(sessions: List<CallSession>) {
+        val newlyEnded = sessions.filter { it.state.isTerminal() && it.id !in seenEnded }.map { it.id }
+        seenEnded += newlyEnded
+        if (conferenceMembers.value.isNotEmpty() || consultationCallId.value != null) return
+        val live = sessions.filter { !it.state.isTerminal() }
+        if (live.isEmpty()) return
+        if (newlyEnded.isNotEmpty()) dismissedIncomingCalls.update { it + newlyEnded }
+        val active = activeCallId.value ?: return
+        if (sessions.firstOrNull { it.id == active }?.state?.isTerminal() == true) {
+            live.firstOrNull { it.state != CallState.Incoming && it.state != CallState.Ringing }?.let { activeCallId.value = it.id }
         }
     }
 

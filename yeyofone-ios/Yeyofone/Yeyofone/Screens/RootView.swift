@@ -54,6 +54,14 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: store.handoffOffer?.id)
+        .overlay(alignment: .top) {
+            if let held = store.heldCall, store.incomingCall == nil, store.activeCall != nil {
+                HeldCallBanner(held: held)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: store.heldCall?.id)
         .toast(Bindable(store).notice)
         .fullScreenCover(isPresented: Bindable(store).teamRoomOpen) { TeamRoomScreen() }
         // A call takes over the screen, so the room closes (and releases the camera and mic).

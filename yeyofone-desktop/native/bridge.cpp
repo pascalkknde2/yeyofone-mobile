@@ -473,6 +473,8 @@ struct YvHandle {
     bool ringtone = true;
     /* Callers (SIP user parts) let through while another call is active; everyone else gets 486. */
     std::set<std::string> busy_callers;
+    /* Call waiting: one more call may ring while a call is active (off by default). */
+    bool call_waiting = false;
     float receive_gain = 1.0f;
 #if defined(__APPLE__) && TARGET_OS_OSX
     std::array<UInt32,3> audio_devices{};
@@ -536,8 +538,10 @@ static std::string caller_user(int call_id) noexcept {
 void NativeAccount::onIncomingCall(pj::OnIncomingCallParam& event) noexcept {
  try {
   if(!owner||!owner->running||owner->calls.size()>=16){pjsua_call_answer(event.callId,PJSIP_SC_BUSY_HERE,nullptr,nullptr);return;}
-  const bool busy=std::any_of(owner->calls.begin(),owner->calls.end(),[](const auto& item){return item.second->isActive();});
-  if(busy&&(owner->busy_callers.empty()||!owner->busy_callers.count(caller_user(event.callId)))){pjsua_call_answer(event.callId,PJSIP_SC_BUSY_HERE,nullptr,nullptr);return;}
+  const auto active=std::count_if(owner->calls.begin(),owner->calls.end(),[](const auto& item){return item.second->isActive();});
+  // Busy unless call waiting has room for one more call, or this caller is let through (for example to rejoin a conference).
+  const bool allowed=active==0||(owner->call_waiting&&active<2)||(!owner->busy_callers.empty()&&owner->busy_callers.count(caller_user(event.callId)));
+  if(!allowed){pjsua_call_answer(event.callId,PJSIP_SC_BUSY_HERE,nullptr,nullptr);return;}
   const uint64_t serial=incoming_serial.fetch_add(1);if(serial==0||serial>0x7fffffffffffffffULL){pjsua_call_answer(event.callId,PJSIP_SC_SERVICE_UNAVAILABLE,nullptr,nullptr);return;}
   const uint64_t token=0x8000000000000000ULL|serial;
   auto call=std::make_unique<NativeCall>(*this,token,*endpoint,false,event.callId,true,owner->receive_gain);
@@ -957,6 +961,10 @@ extern "C" int32_t yv_call_release(YvHandle* h,uint64_t token) noexcept {
 extern "C" int32_t yv_set_ringtone(YvHandle* h,int32_t enabled) noexcept {
  if(auto code=check(h))return code;if(enabled!=0&&enabled!=1)return -6;
  h->ringtone=enabled!=0;return 0;
+}
+extern "C" int32_t yv_set_call_waiting(YvHandle* h,int32_t enabled) noexcept {
+ if(auto code=check(h))return code;if(enabled!=0&&enabled!=1)return -6;
+ h->call_waiting=enabled!=0;return 0;
 }
 extern "C" int32_t yv_set_busy_callers(YvHandle* h,const uint8_t* users,uint32_t len) noexcept {
  if(auto code=check(h))return code;if(len>4096||(len>0&&!users))return -6;

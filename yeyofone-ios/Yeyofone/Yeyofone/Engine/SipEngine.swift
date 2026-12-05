@@ -329,6 +329,11 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
         run(nil) { yv_set_ringtone($0, enabled ? 1 : 0) }
     }
 
+    /// Call waiting: lets one more incoming call ring while a call is active.
+    func setCallWaiting(_ enabled: Bool) {
+        run(nil) { yv_set_call_waiting($0, enabled ? 1 : 0) }
+    }
+
     /// Callers (extensions) who may still ring while another call is active; everyone else gets 486 Busy.
     func setBusyCallers(_ users: [String]) {
         let bytes = Array(users.joined(separator: "\n").utf8)

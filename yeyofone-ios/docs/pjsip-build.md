@@ -6,7 +6,7 @@ The iOS app calls PJSIP through the same C bridge as the desktop app (`yeyofone-
 
 - PJPROJECT 2.17, archive `https://codeload.github.com/pjsip/pjproject/tar.gz/refs/tags/2.17`
 - Archive SHA-256: `065fe06c06788d97c35f563796d59f00ce52fe9558a52d7b490a042a966facce` (the same archive as `yeyofone-desktop/native/sources.lock.json`)
-- Bridge: `bridge.cpp` SHA-256 `ad95c42161e3a5221295039ae844be6b14623b17407c40304520508f61c4fe8a`, `bridge.h` SHA-256 `e0b2d28a07084c0241a2b070cc3dd928b9ec846c869a03c907a6f56c5af5240d`
+- Bridge: `bridge.cpp` SHA-256 `d30fbe5ba6a1aa3b29870d4f41437a07c933100965034e77f34329383455a569`, `bridge.h` SHA-256 `fd4497166653f739c1720e9c883608d2a720e0f90dcf96e8d8ecb72ebd7824c9`
 - Toolchain: Xcode 26.4.1, iOS SDK 26.4, minimum iOS 17.0
 - Built: 3 December 2026 on macOS (Intel)
 
@@ -28,8 +28,8 @@ The app links `-lc++` and the AudioToolbox, AVFoundation, CFNetwork, CoreAudio, 
 
 | Slice | Size | SHA-256 |
 | --- | --- | --- |
-| `ios-arm64/libyeyofone-voip.a` | 12885232 bytes | `66bb18045989a2c334a9dfcc679bb9d8ceb69192e67a9c4e0d8eed6c375d8e36` |
-| `ios-arm64_x86_64-simulator/libyeyofone-voip.a` | 25238520 bytes | `f93a125acc1390e288251d9874efdd9fe57979956d207678f285460290cd4288` |
+| `ios-arm64/libyeyofone-voip.a` | 12886616 bytes | `5def9a795b128cd80ec1d75d0d08a6d5350ff72ecda1b6b58f2f96c71fa3bdcb` |
+| `ios-arm64_x86_64-simulator/libyeyofone-voip.a` | 25241664 bytes | `1a66efc0591bd508f227dcac71bcbe75c63ac974c7c49a6137ead34ebb777706` |
 
 ## Account routing and NAT
 

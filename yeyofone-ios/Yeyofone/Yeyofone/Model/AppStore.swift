@@ -55,7 +55,10 @@ final class AppStore {
     }
     var registration: [UUID: RegistrationState] = [:]
     var preferences: [UUID: AccountPreferences] = [:] {
-        didSet { save(preferences, to: "preferences") }
+        didSet {
+            save(preferences, to: "preferences")
+            applyCallWaiting()
+        }
     }
     var contacts: [Contact] = [] {
         didSet { save(contacts, to: "contacts") }
@@ -97,6 +100,8 @@ final class AppStore {
     /// A call on another device of the account that can be continued here ("Continue call on this device?").
     var handoffOffer: HandoffOffer?
     var incomingCall: CallSession?
+    /// Call waiting: the call put on hold when a waiting call was answered. Swap brings it back.
+    var heldCall: CallSession?
     var consultationCall: CallSession? {
         // The conference is over once the second leg is gone.
         didSet {
@@ -247,7 +252,7 @@ final class AppStore {
         } else {
             retries.removeValue(forKey: id)?.cancel()
             if let token = accountTokens[id] {
-                if [activeCall, consultationCall, incomingCall].contains(where: { $0?.accountToken == token }) {
+                if [activeCall, heldCall, consultationCall, incomingCall].contains(where: { $0?.accountToken == token }) {
                     engine?.register(token: token, renew: false)
                 } else {
                     removeFromEngine(id)
@@ -522,6 +527,13 @@ final class AppStore {
             incomingCall = nil
             var answered = call
             answered.state = .connecting
+            // Call waiting: the current call goes on hold (unless it is already ending) and waits in heldCall.
+            if let current = activeCall {
+                if !current.held, !endingAllCalls { requestHold(current, true) }
+                heldCall = activeCall
+                endingAllCalls = false
+                callPage = .main
+            }
             activeCall = answered
             callPage = .main
             if !viaCallKit {
@@ -559,6 +571,8 @@ final class AppStore {
             rejectIncoming(call)
         } else if activeCall?.id == id {
             hangUpActive()
+        } else if let held = heldCall, held.id == id {
+            engine?.hangup(token: held.token)
         }
     }
 
@@ -569,6 +583,20 @@ final class AppStore {
     }
 
     private func applyHold(id: UUID, _ held: Bool, completion: @escaping (Bool) -> Void) {
+        if var waiting = heldCall, waiting.id == id {
+            waiting.held = held
+            if waiting.connectedAt != nil { waiting.state = held ? .held : .connected }
+            if !held, let current = activeCall {
+                // Taking the held call off hold brings it to the front (the current call is held by now).
+                heldCall = current
+                activeCall = waiting
+            } else {
+                heldCall = waiting
+            }
+            guard let engine else { return completion(true) }
+            engine.hold(token: waiting.token, held: held) { code in completion(code == 0) }
+            return
+        }
         guard var call = activeCall, call.id == id else {
             completion(false)
             return
@@ -820,6 +848,36 @@ final class AppStore {
         callPage = .main
     }
 
+    /// Whether a call arriving now may wait: call waiting is on, and there is room (no held or second call,
+    /// and not in a conference, where only people rejoining get through).
+    private var waitingAllowed: Bool {
+        guard let account = callingAccount, preferences(for: account.id).callWaiting else { return false }
+        return heldCall == nil && consultationCall == nil && !inConference && !addingPerson
+    }
+
+    /// Tells the engine whether to let a waiting call ring.
+    private func applyCallWaiting() {
+        guard let account = callingAccount else { return }
+        engine?.setCallWaiting(preferences(for: account.id).callWaiting)
+    }
+
+    /// Swaps the current call and the held one: the current call goes on hold and the held call resumes.
+    func swapCalls() {
+        guard let current = activeCall, let waiting = heldCall else { return }
+        requestHold(current, true)
+        requestHold(waiting, false)
+    }
+
+    /// Ends the call that is on hold; the current call carries on.
+    func endHeldCall() {
+        guard let held = heldCall else { return }
+        if let callKit, callKit.isManaged(held.id) { callKit.requestEnd(held.id) } else { engine?.hangup(token: held.token) }
+    }
+
+    private func requestHold(_ session: CallSession, _ held: Bool) {
+        if let callKit, callKit.isManaged(session.id) { callKit.requestHold(session.id, held) } else { applyHold(id: session.id, held) { _ in } }
+    }
+
     /// Calls someone who left back into the conference; they are merged in as soon as they answer.
     func callBack(_ ext: String) {
         guard activeCall != nil, consultationCall == nil, !conferenceMerged else { return }
@@ -953,16 +1011,18 @@ final class AppStore {
     /// `elsewhere`: the PBX moved the call to another device of the account, or that device answered it.
     private func finish(_ call: CallSession, elsewhere: Bool = false) {
         let answered = call.connectedAt != nil
-        if activeCall == nil, incomingCall == nil, consultationCall == nil {
+        if activeCall == nil, incomingCall == nil, consultationCall == nil, heldCall == nil {
             AudioController.resetRoute()
         }
         callKit?.reportEnded(id: call.id, answered: answered, elsewhere: elsewhere)
-        if ownsAudioSession, activeCall == nil, incomingCall == nil {
+        if ownsAudioSession, activeCall == nil, incomingCall == nil, heldCall == nil {
             ownsAudioSession = false
             AudioController.deactivateSession()
         }
         let duration = call.connectedAt.map { Date().timeIntervalSince($0) } ?? 0
         logHistory(call, elsewhere: elsewhere)
+        // A waiting call that was declined or missed while another call carries on: no summary screen.
+        guard activeCall == nil, heldCall == nil else { return }
         guard !elsewhere else {
             notice = String(localized: "Call continued on another device")
             return
@@ -1155,6 +1215,7 @@ final class AppStore {
         let savedVolume = UserDefaults.standard.object(forKey: "speakerVolume") == nil
             ? 0.7 : UserDefaults.standard.double(forKey: "speakerVolume")
         engine.setCallReceiveGain(Float(0.5 + min(max(savedVolume, 0), 1)))
+        applyCallWaiting()
         #if !targetEnvironment(simulator)
         // CallKit rings for incoming calls; the Simulator has no CallKit ringing, so keep the bridge's tone there.
         engine.setRingtone(false)
@@ -1177,6 +1238,13 @@ final class AppStore {
                     guard code != 0 else { return }
                     log.error("Call audio device failed: \(code)")
                     self?.notice = String(localized: "Call audio could not start. Check your audio device.")
+                }
+                // A CallKit call (say a waiting call) ended while a call CallKit doesn't manage carries on:
+                // iOS turned the audio session off, so turn it back on for that call.
+                if !active, let self, let call = activeCall, callKit?.isManaged(call.id) != true {
+                    try? AudioController.activateSession()
+                    ownsAudioSession = true
+                    self.engine?.audioDevice(open: true)
                 }
                 self?.refreshAudioRoutes()
             },
@@ -1243,9 +1311,30 @@ final class AppStore {
                 consultationCall = updated
                 if addingPerson, updated.state == .connected { mergeCalls() }
             }
+        } else if let current = heldCall, current.token == call.token {
+            let updated = Self.merge(current, call)
+            if updated != current { heldCall = updated }
         } else if let current = incomingCall, current.token == call.token {
             let updated = Self.merge(current, call)
             if updated != current { incomingCall = updated }
+        } else if call.incoming, incomingCall == nil, activeCall != nil, !finishedCalls.contains(call.token),
+                  call.state == InviteState.incoming || call.state == InviteState.early,
+                  !(inConference && conferenceLeft.contains { $0.ext == call.caller }) {
+            // Call waiting (people rejoining my conference are handled below instead): ring through CallKit (Hold & Accept / End & Accept) when there is room for it.
+            let number = call.caller.isEmpty ? String(localized: "Unknown caller") : call.caller
+            guard waitingAllowed else {
+                finishedCalls.insert(call.token)
+                engine?.reject(token: call.token, status: 486)
+                return
+            }
+            let session = CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
+                                      remoteNumber: number, direction: .incoming, state: .ringing)
+            incomingCall = session
+            callKit?.reportIncoming(id: session.id, number: number, name: session.remoteName) { [weak self] outcome in
+                log.info("Waiting call \(call.token) reported to CallKit: \(String(describing: outcome))")
+                guard let self, outcome == .declined, let current = incomingCall, current.id == session.id else { return }
+                rejectIncoming(current)
+            }
         } else if call.incoming, inConference, consultationCall == nil, !conferenceMerged, !finishedCalls.contains(call.token),
                   call.state == InviteState.incoming || call.state == InviteState.early,
                   conferenceLeft.contains(where: { $0.ext == call.caller }) {
@@ -1276,6 +1365,22 @@ final class AppStore {
     private func callEnded(_ call: EngineCall) {
         pendingTransfers.remove(call.token)
         stopAnnouncing(call.token)
+        if let held = heldCall, held.token == call.token {
+            heldCall = nil
+            callKit?.reportEnded(id: held.id, answered: held.connectedAt != nil)
+            logHistory(held)
+            return
+        }
+        if let session = activeCall, session.token == call.token, consultationCall == nil, let held = heldCall {
+            // Call waiting: the current call ended, so the held call comes to the front (still on hold until resumed).
+            callKit?.reportEnded(id: session.id, answered: session.connectedAt != nil)
+            logHistory(session)
+            heldCall = nil
+            activeCall = held
+            endingAllCalls = false
+            callPage = .main
+            return
+        }
         if let consultation = consultationCall, consultation.token == call.token {
             // In a conference, someone who hangs up stays on the screen as "Left" and can rejoin.
             if conferenceMerged, !endingAllCalls { markLeft(consultation) }
