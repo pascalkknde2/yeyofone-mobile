@@ -19,5 +19,10 @@
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<false/>
 	</dict>
+	<!-- yeyofone-push-relay base URL (HTTPS), from the PUSH_RELAY_URL build setting, e.g.
+	     xcodebuild PUSH_RELAY_URL=https://relay.example.com. Empty (the default) hides call forwarding,
+	     the same as Android's pushRelayUrl Gradle property. -->
+	<key>YFPushRelayURL</key>
+	<string>$(PUSH_RELAY_URL)</string>
 </dict>
 </plist>
