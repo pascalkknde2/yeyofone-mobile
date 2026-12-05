@@ -15,18 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.ui.platform.LocalContext
-import android.widget.Toast
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import com.yeyofone.app.ScannedSipAccount
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -57,14 +54,16 @@ fun AccountsScreen(
     onEnabledChange: (SipAccount, Boolean) -> Unit,
     onNavigationItemSelected: (Int) -> Unit,
 ) {
-    val context = LocalContext.current
-    val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
-        result.contents?.let { text ->
-            val draft = ScannedSipAccount.parse(text)
-            if (draft != null) onScan(draft)
-            else Toast.makeText(context, R.string.invalid_account_qr, Toast.LENGTH_LONG).show()
-        }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    if (scanning) {
+        AccountScannerScreen(
+            onClose = { scanning = false },
+            onManual = { scanning = false; onAdd() },
+            onScan = { draft -> scanning = false; onScan(draft) },
+        )
+        return
     }
+
     // Only SIP accounts can be created and registered. IAX and WebRTC were listed as empty
     // choices; they come back only with a concrete provider and an interoperability test (M17).
 
@@ -87,11 +86,7 @@ fun AccountsScreen(
                         letterSpacing = (-0.5).sp,
                     )
                     Row {
-                        IconButton(onClick = {
-                            scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                .setBeepEnabled(false).setBarcodeImageEnabled(false)
-                                .setPrompt(context.getString(R.string.scan_account_qr)))
-                        }) {
+                        IconButton(onClick = { scanning = true }) {
                             Icon(Icons.Default.QrCodeScanner, stringResource(R.string.scan_account_qr), tint = TextPrimary)
                         }
                         IconButton(onClick = onAdd) {

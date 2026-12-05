@@ -1,0 +1,10 @@
+<resources>
+    <string name="scanner_title">Scan account QR code</string>
+    <string name="scanner_aim">Center the QR code from your SIP provider inside the frame.</string>
+    <string name="scanner_manual">Enter details manually</string>
+    <string name="scanner_invalid">This QR code does not contain a supported SIP account.</string>
+    <string name="scanner_retry">Scan again</string>
+    <string name="scanner_permission">Allow camera access to scan your account QR code.</string>
+    <string name="scanner_settings">Open settings</string>
+    <string name="scanner_unavailable">The camera is unavailable.</string>
+</resources>

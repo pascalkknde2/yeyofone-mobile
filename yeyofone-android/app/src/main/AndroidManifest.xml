@@ -27,12 +27,7 @@
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.YeyoFone">
-        <activity
-            android:name="com.journeyapps.barcodescanner.CaptureActivity"
-            android:screenOrientation="portrait"
-            android:exported="false"
-            tools:replace="android:screenOrientation"
-            tools:ignore="DiscouragedApi,LockedOrientationActivity" />
+        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" tools:node="remove" />
         <!-- Portrait only, like the iOS app: the screens are laid out for a phone held upright.
              Phones honour this; from Android 16, large screens (tablets, foldables) ignore it. -->
         <activity

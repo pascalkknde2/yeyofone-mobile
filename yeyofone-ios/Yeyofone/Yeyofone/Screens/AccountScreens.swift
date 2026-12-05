@@ -13,6 +13,7 @@ import SwiftUI
 struct AccountsScreen: View {
     @Environment(AppStore.self) private var store
     @State private var scanning = false
+    @State private var manualEntry = false
     @State private var draft: ScannedSipAccount?
 
     var body: some View {
@@ -58,9 +59,15 @@ struct AccountsScreen: View {
             if let draft {
                 self.draft = nil
                 store.screen = .accountEditor(nil, scanned: draft)
+            } else if manualEntry {
+                manualEntry = false
+                store.screen = .accountEditor(nil)
             }
         }) {
-            AccountScanner { result in
+            AccountScanner(onManual: {
+                manualEntry = true
+                scanning = false
+            }) { result in
                 draft = result
                 scanning = false
             }
