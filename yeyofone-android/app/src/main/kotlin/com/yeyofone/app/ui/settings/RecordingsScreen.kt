@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yeyofone.app.R
@@ -288,9 +289,17 @@ private fun RecordingRow(recording: RecordingFile, playing: Boolean, enabled: Bo
                 Icon(Icons.Default.AccessTime, null, tint = TextSecondary, modifier = Modifier.size(14.dp))
                 Text(recording.durationText, fontSize = 12.sp, color = TextSecondary)
                 Text("·", color = InactiveGray)
-                Text(DateUtils.getRelativeTimeSpanString(recording.modifiedAt).toString(), fontSize = 12.sp, color = TextSecondary, maxLines = 1)
+                // The relative time gives way on narrow screens so the size never wraps letter by letter.
+                Text(
+                    DateUtils.getRelativeTimeSpanString(recording.modifiedAt).toString(),
+                    Modifier.weight(1f, fill = false),
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text("·", color = InactiveGray)
-                Text(formatBytes(recording.file.length()), fontSize = 12.sp, color = TextSecondary)
+                Text(formatBytes(recording.file.length()), fontSize = 12.sp, color = TextSecondary, maxLines = 1, softWrap = false)
             }
         }
         IconButton(
