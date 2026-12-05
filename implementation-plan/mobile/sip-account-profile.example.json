@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "displayName": "Office",
+  "username": "1001",
+  "domain": "pbx.example",
+  "registrar": "sips:pbx.example",
+  "transport": "TLS",
+  "port": 5061,
+  "srtp": "REQUIRED"
+}
