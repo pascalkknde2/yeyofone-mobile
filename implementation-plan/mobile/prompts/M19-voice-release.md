@@ -9,3 +9,59 @@ Run the release smoke matrix on real phones. Cover locking, headset routing, inc
 ## Handoff
 
 Capture the baseline first. Where a required device, account or service is unavailable, record the exact prerequisite and the checks still pending. Update M19 in the [tracker](../../TRACKER.md) with the outcome, commands or device evidence, and remaining work.
+
+## Verification
+
+Run 5 December 2026.
+
+**Builds**
+- Matrix: the release variant (R8, not debuggable) of commit `34e8be1` (the M08 branch tip), signed with the local debug key. The upload keystore variables (`YEYOFONE_UPLOAD_*`) aren't set on this Mac, so a store-signed build wasn't possible.
+- Fix checks: a debug build of the same tree plus the two fixes below.
+
+**Phones**
+
+| Phone | OS | Extension | Role |
+|---|---|---|---|
+| Moto G Pure `ZY22GBNGM9` | Android 12 (SDK 31), secure lock screen | 1005 | Phone under test |
+| Samsung A17 `RZGL61GDE2X` | Android 17 (SDK 37) | 1001 | Caller; phone under test for call waiting |
+| iPhone | iOS (your phone) | 1008 | Second caller for call waiting (you dialled) |
+
+PBX: sysinfos.co.uk FreeSWITCH, over UDP.
+
+**Android matrix (release variant)**
+
+| # | Check | Observed | Result |
+|---|---|---|---|
+| A1 | Incoming with the app in the background, answer from the notification, remote hangup | Rang in under 1 s with notification Accept/Decline. Connected (state 5). Ended on the Moto when the Samsung hung up. Summary showed Incoming 00:07. | Pass |
+| A2 | Decline from the notification | The Moto sent 603 and the ringing and notification stopped. The PBX then sent the caller to voicemail (connected 1.5 s later); that's PBX routing. | Pass |
+| A3 | Caller cancels while ringing | 487 received. Ring and incoming notification stopped. A "Missed call · Pascal Kankonde · Ext. 1001" notification appeared. | Pass |
+| A4 | Locked screen (dozing) | The screen woke to the full-screen incoming UI. Answered over the keyguard and connected. Remote hangup ended the call. | Pass, but see fix F1 |
+| A5a | Call waiting, hold & accept (Samsung under test: echo `*9196` active, iPhone 1008 calls 1001) | A "Call waiting · Dany Kankonde · Ext. 1008" banner appeared over the active call. Accept connected 1008 and put `*9196` on hold; the banner showed "*9196 · On hold" with a swap button. | Pass |
+| A5b | Swap, both ways | The first swap made `*9196` active (timer running) with 1008 on hold; the second swap brought 1008 back. | Pass |
+| A5c | Remote hangup of the active leg (iPhone hangs up) | The 1008 leg ended (21:44:15). The held `*9196` call stayed connected and came to the front as "On hold". Resume (▶) made it active again. | Pass |
+| A5d | Decline a waiting call | During the active echo call the banner appeared. Decline sent 603. The banner disappeared and the echo call carried on without interruption. | Pass |
+| A6 | Headset routing (wired and Bluetooth) | Not run; needs a headset plugged in or paired on the phone. | Pending |
+| A7 | Screen lock during an active call | Not run as a separate check. A4's call stayed up with the keyguard showing. | Pending |
+
+**Found and fixed**
+
+- **F1 (privacy, release blocker).** `MainActivity` called `setShowWhenLocked(true)` unconditionally. After a call on a locked phone, the whole app stayed on top of the secure keyguard (`deviceLocked=1`, `mKeyguardOccluded=true`), so the keypad, call history and contacts were usable without unlocking.
+  - **Fix:** show over the lock screen only while a call is ringing or in progress, by following `callManager.sessions`.
+  - **Verified on the Moto:** during the call `mKeyguardOccluded=true`; after the remote hangup `mKeyguardOccluded=false`, `isKeyguardShowing=true`, and the lock screen was shown.
+- **F2 (missed calls after updates).** Installing an update kills the process, and nothing restarted the incoming-call service until the user opened the app. A test call after an update went to voicemail and the Moto logged nothing.
+  - **Fix:** `BootReceiver` also handles `MY_PACKAGE_REPLACED`, which is exempt from Android 12's background foreground-service limits.
+  - **Verified:** after `install -r`, the service started on its own ("Background started FGS: Allowed") and registered 200 about 16 s later.
+
+**Also observed**
+- **Unexplained hang-up.** In the first call-waiting attempt, the Samsung's app ended the echo call by itself at 21:41:37 (`localHangupRequested=true`), 19 s after it connected and before the second call arrived. No adb input was sent then. If nobody touched the phone, this is an app-side hang-up to investigate; it didn't happen again over the 2 min 15 s of the next echo call.
+- **Wording.** The call-waiting banner keeps the heading "Call waiting" when it shows the held call ("*9196 · On hold"). "On hold" would be clearer.
+- **Real process reclamation (for M05).** Right after that update, the low-memory killer reclaimed the app (`ApplicationExitInfo reason=3 LOW_MEMORY`) while the phone optimised the new APK. Android restarted the sticky service after 75 s, and it re-registered 80 s after the kill. Calls in that window can't reach the phone without push.
+- **Minor.** A call the user declined is notified as "Missed call". Most phone apps don't do that.
+- **Known, separate.** Calls placed by the Samsung over UDP drop on the receiving side after about 32 s (HANDOFF.md), so checks were kept under 30 s.
+
+**Checks run:** `:app:testDebugUnitTest` (85 tests) passed with both fixes.
+
+**Pending**
+- **A6–A7:** plug in or pair a headset for routing; run a screen lock during an active call as its own check.
+- **iOS:** the same matrix on the iPhone (extension 1008). You'd need to do the taps; covers CallKit lock screen, decline, cancel, waiting, swap and headset.
+- **Store-signed release:** repeat on a build signed with the upload key once the `YEYOFONE_UPLOAD_*` variables are available.

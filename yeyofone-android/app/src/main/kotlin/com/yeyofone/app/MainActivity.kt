@@ -2,6 +2,10 @@
 
 package com.yeyofone.app
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.lifecycle.lifecycleScope
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
@@ -201,23 +205,35 @@ class MainActivity : ComponentActivity() {
         window.setBackgroundDrawable(ColorDrawable(if (dark) WINDOW_BACKGROUND_DARK else WINDOW_BACKGROUND_LIGHT))
     }
 
+    private fun showOverLockScreen(show: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(show)
+            setTurnScreenOn(show)
+        } else {
+            val flags = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            @Suppress("DEPRECATION")
+            if (show) window.addFlags(flags) else window.clearFlags(flags)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         AppearancePreferences.load(this)
         applySystemBars(dark = startsDark())
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
-            )
+        val app = application as YeyoFoneApplication
+        // Over the lock screen only while a call rings or is in progress: the incoming-call and
+        // in-call screens must show on a locked phone, but contacts, history and the dialler must
+        // not stay usable there once the call ends (M19).
+        showOverLockScreen(app.callManager.sessions.value.any { !it.state.isTerminal() } || NotificationAccept.callIdFrom(intent) != null)
+        lifecycleScope.launch {
+            app.callManager.sessions
+                .map { sessions -> sessions.any { !it.state.isTerminal() } }
+                .distinctUntilChanged()
+                .collect(::showOverLockScreen)
         }
         IncomingCallService.start(this)
         NotificationAccept.callIdFrom(intent)?.let { acceptRequest.value = it }
-        val app = application as YeyoFoneApplication
         val startWithSplash = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN &&
             NotificationAccept.callIdFrom(intent) == null
         setContent {
