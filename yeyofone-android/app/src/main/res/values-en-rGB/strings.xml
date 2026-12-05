@@ -211,7 +211,7 @@
     <string name="iax_accounts_tab">IAX</string>
     <string name="webrtc_accounts_tab">WebRTC</string>
     <string name="no_accounts_for_type">No %1$s accounts found</string>
-    <string name="tap_add_sip_account">Tap the + button to add a SIP account</string>
+    <string name="tap_add_sip_account">Tap + to enter account details or scan a SIP account QR code.</string>
     <string name="account_type_not_supported">This account type is not supported yet</string>
     <string name="voice_call">Voice call</string>
     <string name="video_call">Video call</string>

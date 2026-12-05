@@ -77,7 +77,7 @@ struct RootView: View {
                 case .settings: SettingsScreen()
                 case .accounts: AccountsScreen()
                 case .accountDetail(let id): AccountDetailScreen(accountId: id)
-                case .accountEditor(let id): AccountEditorScreen(existing: store.accounts.first { $0.id == id })
+                case .accountEditor(let id, let scanned): AccountEditorScreen(existing: store.accounts.first { $0.id == id }, scanned: scanned)
                 case .audioSettings: AudioSettingsScreen()
                 case .videoSettings: VideoSettingsScreen()
                 case .incomingCallsSettings: IncomingCallsSettingsScreen()

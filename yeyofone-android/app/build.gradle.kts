@@ -74,6 +74,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 dependencies {
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation(project(":core:account-data"))
     implementation(project(":core:model"))
     implementation(project(":core:registration"))

@@ -17,6 +17,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.yeyofone.app.ScannedSipAccount
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,11 +60,20 @@ import com.yeyofone.core.model.SipAccount
 fun AccountsScreen(
     accounts: List<SipAccount>,
     onAdd: () -> Unit,
+    onScan: (ScannedSipAccount) -> Unit,
     onOpen: (SipAccount) -> Unit,
     onEnabledChange: (SipAccount, Boolean) -> Unit,
     onNavigationItemSelected: (Int) -> Unit,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let { text ->
+            val draft = ScannedSipAccount.parse(text)
+            if (draft != null) onScan(draft)
+            else Toast.makeText(context, R.string.invalid_account_qr, Toast.LENGTH_LONG).show()
+        }
+    }
     val tabs = listOf(
         stringResource(R.string.sip_accounts_tab),
         stringResource(R.string.iax_accounts_tab),
@@ -82,8 +98,19 @@ fun AccountsScreen(
                         color = TextPrimary,
                         letterSpacing = (-0.5).sp,
                     )
-                    IconButton(onClick = onAdd) {
-                        Icon(Icons.Default.Add, stringResource(R.string.add_account), tint = TextPrimary)
+                    Row {
+                        if (selectedTab == 0) {
+                            IconButton(onClick = {
+                                scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                    .setBeepEnabled(false).setBarcodeImageEnabled(false)
+                                    .setPrompt(context.getString(R.string.scan_account_qr)))
+                            }) {
+                                Icon(Icons.Default.QrCodeScanner, stringResource(R.string.scan_account_qr), tint = TextPrimary)
+                            }
+                        }
+                        IconButton(onClick = onAdd) {
+                            Icon(Icons.Default.Add, stringResource(R.string.add_account), tint = TextPrimary)
+                        }
                     }
                 }
                 Row(

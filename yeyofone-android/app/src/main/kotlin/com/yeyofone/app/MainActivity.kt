@@ -460,6 +460,7 @@ private fun AccountsApp(
         AppScreen.Accounts -> AccountsScreen(
             accounts = state.accounts,
             onAdd = { viewModel.editAccount(null) },
+            onScan = { viewModel.editAccount(null, it) },
             onOpen = { viewModel.showAccount(it.id) },
             onEnabledChange = { account, enabled -> viewModel.setAccountEnabled(account.id, enabled) },
             onNavigationItemSelected = navigateFromMenu,
@@ -476,6 +477,7 @@ private fun AccountsApp(
             AccountDetail(account, viewModel)
         }
         is AppScreen.Edit -> AccountEditor(
+            current.scanned,
             state.accounts.firstOrNull { it.id == current.accountId },
             viewModel,
             viewModel::showAccounts,
@@ -1308,21 +1310,21 @@ internal fun CallState.statusLabel(): Int = when (this) {
 private fun CallState.isTerminal(): Boolean = this is CallState.Disconnected || this is CallState.Failed
 
 @Composable
-private fun AccountEditor(existing: SipAccount?, viewModel: YeyoFoneViewModel, onDone: () -> Unit) {
-    var displayName by remember { mutableStateOf(existing?.displayName.orEmpty()) }
-    var username by remember { mutableStateOf(existing?.username.orEmpty()) }
-    var authUsername by remember { mutableStateOf(existing?.authenticationUsername.orEmpty()) }
+private fun AccountEditor(scanned: ScannedSipAccount?, existing: SipAccount?, viewModel: YeyoFoneViewModel, onDone: () -> Unit) {
+    var displayName by remember { mutableStateOf(scanned?.displayName ?: existing?.displayName.orEmpty()) }
+    var username by remember { mutableStateOf(scanned?.username ?: existing?.username.orEmpty()) }
+    var authUsername by remember { mutableStateOf(scanned?.username ?: existing?.authenticationUsername.orEmpty()) }
     var password by remember { mutableStateOf("") }
-    var domain by remember { mutableStateOf(existing?.server?.domain.orEmpty()) }
-    var registrar by remember { mutableStateOf(existing?.server?.registrarUri.orEmpty()) }
+    var domain by remember { mutableStateOf(scanned?.domain ?: existing?.server?.domain.orEmpty()) }
+    var registrar by remember { mutableStateOf(scanned?.registrar ?: existing?.server?.registrarUri.orEmpty()) }
     var proxy by remember { mutableStateOf(existing?.server?.outboundProxyUri.orEmpty()) }
-    var port by remember { mutableStateOf(existing?.server?.port?.toString() ?: "5060") }
-    var transport by remember { mutableStateOf(existing?.server?.transport ?: TransportProtocol.UDP) }
+    var port by remember { mutableStateOf(scanned?.port?.toString() ?: existing?.server?.port?.toString() ?: "5060") }
+    var transport by remember { mutableStateOf(scanned?.transport ?: existing?.server?.transport ?: TransportProtocol.UDP) }
     var stun by remember { mutableStateOf(existing?.nat?.stunServer.orEmpty()) }
     var turn by remember { mutableStateOf(existing?.nat?.turnServer.orEmpty()) }
     var turnUsername by remember { mutableStateOf(existing?.nat?.turnUsername.orEmpty()) }
     var ice by remember { mutableStateOf(existing?.nat?.iceEnabled ?: false) }
-    var srtp by remember { mutableStateOf(existing?.nat?.srtpEnabled ?: false) }
+    var srtp by remember { mutableStateOf(scanned?.requiredSRTP ?: existing?.nat?.srtpEnabled ?: false) }
     var expiry by remember { mutableStateOf(existing?.registrationExpirySeconds?.toString() ?: "300") }
     var voicemail by remember { mutableStateOf(existing?.voicemailNumber.orEmpty()) }
     var callerId by remember { mutableStateOf(existing?.callerId.orEmpty()) }

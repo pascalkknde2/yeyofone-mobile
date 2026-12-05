@@ -13,12 +13,21 @@ import SwiftUI
 struct AccountsScreen: View {
     @Environment(AppStore.self) private var store
     @State private var selectedTab = 0
+    @State private var scanning = false
+    @State private var draft: ScannedSipAccount?
     private let tabs = ["SIP", "IAX", "WebRTC"]
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
                 TabHeader(title: "SIP accounts") {
+                    if selectedTab == 0 {
+                        Button { scanning = true } label: {
+                            Image(systemName: "qrcode.viewfinder")
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Scan SIP account QR code")
+                    }
                     Button { store.screen = .accountEditor(nil) } label: {
                         Image(systemName: "plus")
                             .appFont(size: 20, weight: .medium)
@@ -46,8 +55,19 @@ struct AccountsScreen: View {
             } else {
                 EmptyStateView(
                     title: "No \(tabs[selectedTab]) accounts found",
-                    subtitle: selectedTab == 0 ? "Tap the + button to add a SIP account" : "This account type is not supported yet"
+                    subtitle: selectedTab == 0 ? "Tap + to enter account details or scan a SIP account QR code." : "This account type is not supported yet"
                 )
+            }
+        }
+        .sheet(isPresented: $scanning, onDismiss: {
+            if let draft {
+                self.draft = nil
+                store.screen = .accountEditor(nil, scanned: draft)
+            }
+        }) {
+            AccountScanner { result in
+                draft = result
+                scanning = false
             }
         }
     }
@@ -325,6 +345,7 @@ private struct SwitchRow: View {
 struct AccountEditorScreen: View {
     @Environment(AppStore.self) private var store
     let existing: SipAccount?
+    var scanned: ScannedSipAccount? = nil
 
     @State private var displayName = ""
     @State private var username = ""
@@ -448,6 +469,17 @@ struct AccountEditorScreen: View {
     }
 
     private func load() {
+        if let scanned {
+            displayName = scanned.displayName
+            username = scanned.username
+            authUsername = scanned.username
+            domain = scanned.domain
+            registrar = scanned.registrar
+            port = String(scanned.port)
+            transport = scanned.transport
+            srtp = scanned.requiredSRTP
+            return
+        }
         guard let existing else { return }
         displayName = existing.displayName
         username = existing.username

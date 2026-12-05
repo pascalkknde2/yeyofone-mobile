@@ -22,7 +22,7 @@ enum AppScreen: Equatable {
     case dial(destination: String)
     case accounts
     case accountDetail(UUID)
-    case accountEditor(UUID?)
+    case accountEditor(UUID?, scanned: ScannedSipAccount? = nil)
     case audioSettings, videoSettings, incomingCallsSettings, languageSettings, recordings
     case advancedSettings, socialSettings, about, licenses
     case appearanceSettings, premium, enterprise, translate

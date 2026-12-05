@@ -75,7 +75,7 @@ sealed interface AppScreen {
     /** A setting release builds don't offer yet; [title] is its string resource. */
     data class Unavailable(val title: Int) : AppScreen
     data class Detail(val accountId: SipAccountId) : AppScreen
-    data class Edit(val accountId: SipAccountId?) : AppScreen
+    data class Edit(val accountId: SipAccountId?, val scanned: ScannedSipAccount? = null) : AppScreen
     data class Dial(val accountId: SipAccountId, val destination: String = "") : AppScreen
 }
 
@@ -538,7 +538,7 @@ class YeyoFoneViewModel(
     fun showTranslate() { screen.value = AppScreen.Translate }
     fun showUnavailable(title: Int) { screen.value = AppScreen.Unavailable(title) }
     fun showAccount(accountId: SipAccountId) { screen.value = AppScreen.Detail(accountId) }
-    fun editAccount(accountId: SipAccountId?) { screen.value = AppScreen.Edit(accountId) }
+    fun editAccount(accountId: SipAccountId?, scanned: ScannedSipAccount? = null) { screen.value = AppScreen.Edit(accountId, scanned) }
     fun dial(accountId: SipAccountId, destination: String = "") {
         activeCallId.value = null
         screen.value = AppScreen.Dial(accountId, destination)

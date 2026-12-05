@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- The Team room shows your camera on this device only; it is never sent. -->
+    <!-- Camera access supports SIP account QR scanning and the Team room preview. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -26,6 +26,12 @@
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.YeyoFone">
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            tools:replace="android:screenOrientation"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity" />
         <!-- Portrait only, like the iOS app: the screens are laid out for a phone held upright.
              Phones honour this; from Android 16, large screens (tablets, foldables) ignore it. -->
         <activity
