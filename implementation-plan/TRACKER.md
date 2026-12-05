@@ -13,7 +13,7 @@ Initial triage from the 1 December 2026 audits. Each ID links to one assignment.
 | [M03 iOS advanced account settings and NAT traversal](mobile/prompts/M03-ios-account-network-settings.md) | P0 | Done | iOS + shared bridge | Codex | 2026-12-03 · [Registrar, proxy and relay-only audio checks](mobile/prompts/M03-ios-account-network-settings.md#verification) |
 | [M04 iOS incoming calls after suspension or process reclamation](mobile/prompts/M04-ios-push.md) | P0 | Ready | iOS + relay | — | — |
 | [M05 Android incoming calls after process reclamation](mobile/prompts/M05-android-push.md) | P0 | Verify | Android + relay | — | — |
-| [M06 iOS incoming-call preferences](mobile/prompts/M06-incoming-policy.md) | P0 | Ready | iOS + Android | — | — |
+| [M06 iOS incoming-call preferences](mobile/prompts/M06-incoming-policy.md) | P0 | In progress | iOS + Android | Claude | 2026-12-05 · Policy and alert controls implemented; unit tests and iOS simulator build pass. [Real-call checks after restart outstanding](mobile/prompts/M06-incoming-policy.md#verification) |
 | [M07 Call forwarding](mobile/prompts/M07-forwarding.md) | P1 | Ready | iOS + Android | — | — |
 | [M08 Network changes during a call](mobile/prompts/M08-network-recovery.md) | P1 | Verify | iOS + Android | — | — |
 | [M09 Opus](mobile/prompts/M09-opus.md) | P2 | Decision | Both mobile clients | — | — |

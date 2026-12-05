@@ -8,6 +8,10 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
@@ -16,6 +20,11 @@ import android.media.ToneGenerator
 import android.net.Uri
 import android.os.IBinder
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.yeyofone.core.model.CallDirection
@@ -34,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 
@@ -42,6 +52,11 @@ class IncomingCallService : Service() {
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private var ringtone: Ringtone? = null
     private var fallbackToneJob: Job? = null
+    // The call the alerts below belong to, so they start once per ringing call.
+    private var ringingCallId: CallId? = null
+    private var vibrator: Vibrator? = null
+    private var flipListener: SensorEventListener? = null
+    @Volatile private var announcer: TextToSpeech? = null
     private val notifiedMissedCalls = mutableSetOf<CallId>()
     // Calls that have survived RING_SETTLE_DELAY_MS as a genuine ring - see updateCallNotification.
     private val confirmedRingingCalls = mutableSetOf<CallId>()
@@ -73,6 +88,9 @@ class IncomingCallService : Service() {
     }
 
     private fun createChannels() {
+        // The previous incoming-call channel vibrated on every notification; a channel's vibration
+        // can't be changed once created, so it is replaced.
+        notifications.deleteNotificationChannel(OLD_CALL_CHANNEL_ID)
         notifications.createNotificationChannels(
             listOf(
                 NotificationChannel(
@@ -86,8 +104,10 @@ class IncomingCallService : Service() {
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    // The service plays the ringtone and vibration itself, following the receiving
+                    // account's Vibrate setting and Flip to Mute.
                     setSound(null, null)
-                    enableVibration(true)
+                    enableVibration(false)
                 },
                 NotificationChannel(
                     MISSED_CHANNEL_ID,
@@ -130,7 +150,7 @@ class IncomingCallService : Service() {
             delay(RING_SETTLE_DELAY_MS)
             confirmedRingingCalls += active.id
         }
-        if (incoming) startRinging() else stopRinging()
+        if (incoming) startRinging(active) else stopRinging()
         if (AppVisibility.isForeground) {
             notifications.cancel(CALL_NOTIFICATION_ID)
             return
@@ -192,7 +212,94 @@ class IncomingCallService : Service() {
         )
     }
 
-    private fun startRinging() {
+    /**
+     * Rings for [session] with the receiving account's alerts: ringtone, Vibrate, Call Announce
+     * and Flip to Mute. Called on every session update while the call rings; starts once per call.
+     */
+    private suspend fun startRinging(session: CallSession) {
+        if (ringingCallId == session.id) return
+        val app = application as YeyoFoneApplication
+        val preferences = app.accountPreferences.observe(session.accountId).first()
+        val alerts = RingAlerts.from(preferences, ringerMode())
+        Log.i(TAG, "Ringing with $alerts")
+        // The flip sensor and the announcer call back on the main thread; this runs on Default.
+        synchronized(this) {
+            stopRinging()
+            ringingCallId = session.id
+            playRingtone()
+            if (alerts.vibrate) startVibrating()
+            if (alerts.flipToMute) watchForFlip()
+            if (alerts.announce) announce(session.remoteUri.toSipIdentity().displayName)
+        }
+    }
+
+    private fun ringerMode(): RingAlerts.RingerMode = when (getSystemService(AudioManager::class.java)?.ringerMode) {
+        AudioManager.RINGER_MODE_SILENT -> RingAlerts.RingerMode.SILENT
+        AudioManager.RINGER_MODE_VIBRATE -> RingAlerts.RingerMode.VIBRATE
+        else -> RingAlerts.RingerMode.NORMAL
+    }
+
+    private fun startVibrating() {
+        val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Vibrator::class.java)
+        }
+        if (device?.hasVibrator() != true) return
+        vibrator = device
+        val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build()
+        @Suppress("DEPRECATION")
+        device.vibrate(VibrationEffect.createWaveform(VIBRATION_PATTERN, 0), attributes)
+    }
+
+    private fun watchForFlip() {
+        val sensors = getSystemService(SensorManager::class.java) ?: return
+        val accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+        val detector = FlipDetector()
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                if (!detector.onAcceleration(event.values[2])) return
+                Log.i(TAG, "Phone turned face down: ringing muted")
+                // The call keeps ringing silently; it can still be answered or declined.
+                silence()
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+        }
+        flipListener = listener
+        sensors.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    /** Speaks the caller's name once, with the ringtone turned down while it does. */
+    private fun announce(caller: String) {
+        val text = getString(R.string.call_announcement, caller)
+        var engine: TextToSpeech? = null
+        engine = TextToSpeech(this) { status ->
+            val speaker = engine ?: return@TextToSpeech
+            if (status != TextToSpeech.SUCCESS || announcer !== speaker) return@TextToSpeech
+            speaker.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            speaker.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = setRingtoneVolume(ANNOUNCE_DUCK_VOLUME)
+                override fun onDone(utteranceId: String?) = setRingtoneVolume(1f)
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) = setRingtoneVolume(1f)
+            })
+            speaker.speak(text, TextToSpeech.QUEUE_FLUSH, null, ANNOUNCEMENT_ID)
+        }
+        announcer = engine
+    }
+
+    private fun setRingtoneVolume(volume: Float) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) runCatching { ringtone?.volume = volume }
+    }
+
+    private fun playRingtone() {
         if (ringtone?.isPlaying == true || fallbackToneJob?.isActive == true) return
         val selection = RingtonePreference.selection(this)
         if (selection is RingtonePreference.Selection.Silent) return
@@ -239,11 +346,25 @@ class IncomingCallService : Service() {
         }
     }
 
-    private fun stopRinging() {
+    /** Stops every ringing alert but leaves the call ringing (Flip to Mute). */
+    @Synchronized
+    private fun silence() {
         runCatching { ringtone?.stop() }
         ringtone = null
         fallbackToneJob?.cancel()
         fallbackToneJob = null
+        vibrator?.cancel()
+        vibrator = null
+        announcer?.let { runCatching { it.stop(); it.shutdown() } }
+        announcer = null
+        flipListener?.let { getSystemService(SensorManager::class.java)?.unregisterListener(it) }
+        flipListener = null
+    }
+
+    @Synchronized
+    private fun stopRinging() {
+        silence()
+        ringingCallId = null
     }
 
     private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
@@ -282,7 +403,11 @@ class IncomingCallService : Service() {
 
         private const val TAG = "IncomingCallService"
         private const val SERVICE_CHANNEL_ID = "yeyofone_service"
-        private const val CALL_CHANNEL_ID = "incoming_calls_v2"
+        private const val CALL_CHANNEL_ID = "incoming_calls_v3"
+        private const val OLD_CALL_CHANNEL_ID = "incoming_calls_v2"
+        private val VIBRATION_PATTERN = longArrayOf(0, 1_000, 1_000)
+        private const val ANNOUNCEMENT_ID = "caller"
+        private const val ANNOUNCE_DUCK_VOLUME = 0.2f
         private const val MISSED_CHANNEL_ID = "missed_calls"
         private const val SERVICE_NOTIFICATION_ID = 1001
         private const val CALL_NOTIFICATION_ID = 1002
