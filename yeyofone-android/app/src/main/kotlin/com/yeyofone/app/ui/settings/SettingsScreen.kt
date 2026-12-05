@@ -137,15 +137,15 @@ fun SettingsScreen(
         ),
         stringResource(R.string.settings_section_audio_video) to listOf(
             SettingEntry(Icons.Default.MusicNote, AccentOrange, stringResource(R.string.settings_audio), stringResource(R.string.settings_audio_subtitle), action = onAudioClick),
-            // VIDEO-02/CHAT-02/REC-02: video, chat and recording aren't implemented (CALL-FEATURES-AUDIT.md
-            // Phase E) - gated behind BuildConfig.DEBUG like Translate/Enterprise below so a release
-            // build never advertises a capability it doesn't have.
+            // VIDEO-02: video isn't implemented (CALL-FEATURES-AUDIT.md Phase E) - gated behind
+            // BuildConfig.DEBUG so a release build never advertises a capability it doesn't have.
+            // Recording ships in release (M10): the in-call action and this library go together.
             SettingEntry(Icons.Default.Videocam, AccentRed, stringResource(R.string.settings_video), stringResource(R.string.settings_video_subtitle), action = if (BuildConfig.DEBUG) onVideoClick else ({ onUnavailable(R.string.settings_video) })),
             SettingEntry(Icons.Default.Translate, AccentRed, stringResource(R.string.settings_translate), stringResource(R.string.settings_translate_subtitle), action = onTranslateClick),
         ),
         stringResource(R.string.settings_section_calls) to listOf(
             SettingEntry(Icons.AutoMirrored.Filled.PhoneCallback, AccentGreen, stringResource(R.string.settings_incoming), stringResource(R.string.settings_incoming_subtitle), action = onIncomingCallsClick),
-            SettingEntry(Icons.Default.FiberManualRecord, AccentBlue, stringResource(R.string.settings_recording), stringResource(R.string.settings_recording_subtitle), action = if (BuildConfig.DEBUG) onRecordingsClick else ({ onUnavailable(R.string.settings_recording) })),
+            SettingEntry(Icons.Default.FiberManualRecord, AccentBlue, stringResource(R.string.settings_recording), stringResource(R.string.settings_recording_subtitle), action = onRecordingsClick),
         ),
         stringResource(R.string.settings_section_more) to listOf(
             SettingEntry(Icons.Default.Contrast, Purple, stringResource(R.string.settings_appearance), stringResource(AppearancePreferences.current.label), action = onAppearanceClick),

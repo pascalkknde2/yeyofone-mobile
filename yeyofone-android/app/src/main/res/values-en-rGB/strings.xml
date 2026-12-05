@@ -199,7 +199,7 @@
     <string name="settings_incoming">Incoming Calls</string>
     <string name="settings_incoming_subtitle">Ringtone, Call Waiting, Forwarding</string>
     <string name="settings_recording">Recording Calls</string>
-    <string name="settings_recording_subtitle">Auto-record, Storage, Format</string>
+    <string name="settings_recording_subtitle">Saved recordings, Storage</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_subtitle">Network, Codecs, Debugging</string>
     <string name="settings_social">Social</string>
@@ -344,6 +344,11 @@
     <string name="recording_play">Play recording</string>
     <string name="recording_pause">Pause recording</string>
     <string name="recording_playback_failed">This recording could not be played.</string>
+    <string name="recording_delete">Delete</string>
+    <string name="recording_delete_confirm">Delete the recording of %1$s? This can\'t be undone.</string>
+    <string name="recording_delete_failed">This recording could not be deleted.</string>
+    <string name="recording_in_call">Recordings can be played after the call ends.</string>
+    <string name="recording_privacy_note">Recordings are saved only on this phone. The other person isn\'t told when you record, so check the rules where you and they are before recording.</string>
     <string name="contacts_title">Contacts</string>
     <string name="edit_contact_title">Edit Contact</string>
     <string name="add_contact_title">Add Contact</string>

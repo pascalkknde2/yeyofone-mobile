@@ -39,7 +39,7 @@ struct SettingsScreen: View {
             (String(localized: "Audio & Video"), [
                 SettingEntry(icon: "music.note", color: Palette.accentOrange, title: String(localized: "Audio"),
                              subtitle: String(localized: "Speaker, Microphone, Ringtones")) { store.screen = .audioSettings },
-                // Video, chat and recording aren't implemented; debug builds only, as on Android.
+                // Video isn't implemented; debug builds only, as on Android.
                 SettingEntry(icon: "video.fill", color: Palette.accentRed, title: String(localized: "Video"), subtitle: String(localized: "Camera, Resolution, Layout"),
                              action: debugOnly(String(localized: "Video")) { store.screen = .videoSettings }),
                 SettingEntry(icon: "character.bubble.fill", color: Palette.accentRed, title: String(localized: "Translate"),
@@ -48,8 +48,9 @@ struct SettingsScreen: View {
             (String(localized: "Call Settings"), [
                 SettingEntry(icon: "phone.arrow.down.left.fill", color: Palette.accentGreen, title: String(localized: "Incoming Calls"),
                              subtitle: String(localized: "Do Not Disturb, Call Waiting, Forwarding")) { store.screen = .incomingCallsSettings },
-                SettingEntry(icon: "record.circle", color: Palette.accentBlue, title: String(localized: "Recording Calls"), subtitle: String(localized: "Auto-record, Storage, Format"),
-                             action: debugOnly(String(localized: "Recording Calls")) { store.screen = .recordings }),
+                // Recording ships in release: the in-call Record action and this library go together.
+                SettingEntry(icon: "record.circle", color: Palette.accentBlue, title: String(localized: "Recording Calls"),
+                             subtitle: String(localized: "Saved recordings, Storage")) { store.screen = .recordings },
             ]),
             (String(localized: "More"), [
                 SettingEntry(icon: "circle.lefthalf.filled", color: Palette.purple, title: String(localized: "Appearance"),
@@ -755,6 +756,11 @@ struct RecordingsScreen: View {
     @State private var recordings: [SavedRecording] = []
     @State private var player: AVAudioPlayer?
     @State private var playingID: URL?
+    @State private var pendingDelete: SavedRecording?
+    @State private var problem: String?
+
+    /// Playing a file would take over the call's audio, and deleting could hit the file being recorded.
+    private var inCall: Bool { store.activeCall != nil || store.incomingCall != nil }
 
     private var filtered: [SavedRecording] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -766,25 +772,14 @@ struct RecordingsScreen: View {
             BackHeader(title: "Recordings") { stopPlayback(); store.screen = .settings }
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    GroupSection(title: "Storage") {
-                        VStack(alignment: .leading, spacing: 0) {
-                            HStack {
-                                Text("Storage Used")
-                                    .appFont(size: 14, weight: .semibold)
-                                    .foregroundStyle(Palette.textPrimary)
-                                Spacer()
-                                Text(verbatim: "\(ByteCountFormatter.string(fromByteCount: recordings.reduce(0) { $0 + $1.bytes }, countStyle: .file)) / \(totalStorage)")
-                                    .appFont(size: 13)
-                                    .foregroundStyle(Palette.textSecondary)
-                            }
-                            Capsule().fill(Palette.borderLight).frame(height: 8).padding(.top, 12)
-                            Text("\(recordings.count) recordings saved")
-                                .appFont(size: 12)
-                                .foregroundStyle(Palette.inactiveGray)
-                                .padding(.top, 8)
-                        }
-                        .padding(20)
+                    if inCall {
+                        banner(String(localized: "Recordings can be played after the call ends."), color: Palette.accentBlue)
                     }
+                    if let problem {
+                        banner(problem, color: Palette.accentRed).onTapGesture { self.problem = nil }
+                    }
+                    storage
+                    PageNote(text: "Recordings are saved only on this phone. The other person isn’t told when you record, so check the rules where you and they are before recording.")
                     SearchField(placeholder: "Search recordings…", text: $query, background: Palette.glass)
                         .clipShape(Capsule())
                     Text("Recent Recordings").sectionLabelStyle().padding(.leading, 4)
@@ -803,6 +798,54 @@ struct RecordingsScreen: View {
         }
         .onAppear(perform: load)
         .onDisappear(perform: stopPlayback)
+        .onChange(of: inCall) { _, calling in if calling { stopPlayback() } }
+        .confirmationDialog("Delete recording?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible, presenting: pendingDelete) { recording in
+            Button("Delete", role: .destructive) { delete(recording) }
+        } message: { recording in
+            Text("Delete the recording of \(recording.title)? This can’t be undone.")
+        }
+    }
+
+    private var storage: some View {
+        let used = recordings.reduce(0) { $0 + $1.bytes }
+        let total = totalCapacity
+        return GroupSection(title: "Storage") {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Storage Used")
+                        .appFont(size: 14, weight: .semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                    Spacer()
+                    Text(verbatim: "\(ByteCountFormatter.string(fromByteCount: used, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))")
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                GeometryReader { geometry in
+                    let fraction = total > 0 ? min(max(Double(used) / Double(total), 0), 1) : 0
+                    Capsule().fill(Palette.borderLight)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Palette.accentBlue).frame(width: geometry.size.width * fraction)
+                        }
+                }
+                .frame(height: 8)
+                .padding(.top, 12)
+                Text("\(recordings.count) recordings saved")
+                    .appFont(size: 12)
+                    .foregroundStyle(Palette.inactiveGray)
+                    .padding(.top, 8)
+            }
+            .padding(20)
+        }
+    }
+
+    private func banner(_ text: String, color: Color) -> some View {
+        Text(verbatim: text)
+            .appFont(size: 14)
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 14).fill(color.opacity(0.12)))
     }
 
     private var emptyState: some View {
@@ -826,25 +869,40 @@ struct RecordingsScreen: View {
 
     private func row(_ recording: SavedRecording) -> some View {
         let playing = playingID == recording.url
-        return Button { toggle(recording) } label: {
-            HStack(spacing: 14) {
-                IconTile(icon: playing ? "pause.fill" : "play.fill", tint: Palette.accentBlue, background: Palette.primaryLight)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: recording.title)
-                        .appFont(size: 15, weight: .semibold)
-                        .foregroundStyle(Palette.textPrimary)
-                    Text(verbatim: "\(recording.durationText) · \(recording.date.formatted(date: .abbreviated, time: .shortened))")
-                        .appFont(size: 13)
-                        .foregroundStyle(Palette.textSecondary)
+        return HStack(spacing: 14) {
+            Button { toggle(recording) } label: {
+                HStack(spacing: 14) {
+                    IconTile(icon: playing ? "pause.fill" : "play.fill", tint: inCall ? Palette.inactiveGray : Palette.accentBlue,
+                             background: Palette.primaryLight)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: recording.title)
+                            .appFont(size: 15, weight: .semibold)
+                            .foregroundStyle(Palette.textPrimary)
+                            .lineLimit(1)
+                        Text(verbatim: "\(recording.durationText) · \(recording.date.formatted(date: .abbreviated, time: .shortened)) · \(ByteCountFormatter.string(fromByteCount: recording.bytes, countStyle: .file))")
+                            .appFont(size: 13)
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
                 }
-                Spacer(minLength: 8)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
-            .background(RoundedRectangle(cornerRadius: 20).fill(Palette.glass))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(playing ? Text("Pause \(recording.title)") : Text("Play \(recording.title)"))
+            Button { pendingDelete = recording } label: {
+                Image(systemName: "trash")
+                    .appFont(size: 16)
+                    .foregroundStyle(inCall ? Palette.inactiveGray : Palette.textSecondary)
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Delete \(recording.title)"))
         }
-        .buttonStyle(.plain)
+        .disabled(inCall)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Palette.glass))
     }
 
     private func load() { recordings = SavedRecording.all() }
@@ -852,12 +910,24 @@ struct RecordingsScreen: View {
     private func toggle(_ recording: SavedRecording) {
         if playingID == recording.url { stopPlayback(); return }
         stopPlayback()
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-        if let next = try? AVAudioPlayer(contentsOf: recording.url) {
+        guard !inCall else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let next = try AVAudioPlayer(contentsOf: recording.url)
+            guard next.play() else { throw CocoaError(.fileReadCorruptFile) }
             player = next
             playingID = recording.url
-            next.play()
+            problem = nil
+        } catch {
+            problem = String(localized: "This recording could not be played.")
         }
+    }
+
+    private func delete(_ recording: SavedRecording) {
+        if playingID == recording.url { stopPlayback() }
+        if !recording.delete() { problem = String(localized: "This recording could not be deleted.") }
+        load()
     }
 
     private func stopPlayback() {
@@ -866,35 +936,7 @@ struct RecordingsScreen: View {
         playingID = nil
     }
 
-    private var totalStorage: String {
-        let bytes = (try? URL.documentsDirectory.resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity) ?? 0
-        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-    }
-}
-
-/// A call recording saved in Documents/recordings.
-struct SavedRecording: Identifiable {
-    let url: URL
-    let bytes: Int64
-    let date: Date
-    let duration: TimeInterval
-
-    var id: URL { url }
-    var title: String { url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-", with: " ") }
-    var durationText: String { String(format: "%02d:%02d", Int(duration) / 60, Int(duration) % 60) }
-
-    static func all() -> [SavedRecording] {
-        let folder = URL.documentsDirectory.appending(path: "recordings", directoryHint: .isDirectory)
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
-        return files
-            .filter { ["wav", "m4a", "mp3"].contains($0.pathExtension.lowercased()) }
-            .map { url in
-                let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                let duration = (try? AVAudioPlayer(contentsOf: url))?.duration ?? 0
-                return SavedRecording(url: url, bytes: Int64(values?.fileSize ?? 0),
-                                      date: values?.contentModificationDate ?? .distantPast, duration: duration)
-            }
-            .sorted { $0.date > $1.date }
+    private var totalCapacity: Int64 {
+        Int64((try? URL.documentsDirectory.resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity) ?? 0)
     }
 }

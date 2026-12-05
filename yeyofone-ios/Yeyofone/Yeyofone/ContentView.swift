@@ -7,6 +7,8 @@
 
 import SwiftUI
 
+// Previews use the demo store and openForDebugging, which exist only in debug builds.
+#if DEBUG
 #Preview("Home") {
     RootView().environment(AppStore(demo: true))
 }
@@ -16,3 +18,4 @@ import SwiftUI
     store.openForDebugging("incoming")
     return RootView().environment(store)
 }
+#endif
