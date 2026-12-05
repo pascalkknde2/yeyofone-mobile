@@ -39,6 +39,6 @@ Implemented 5 December 2026. The first GitHub-hosted run is outstanding.
 | Push wake after process reclamation | Physical phones; FCM/APNs; relay; PBX retry | M04, M05 |
 | Network changes during a call | Physical phones on Wi-Fi and cellular | M08 |
 
-**Outstanding**
-- Push the branch and confirm both jobs pass on GitHub-hosted runners, in particular the `macos-26` image and the R8 release build.
-- Then make "Mobile CI" a required check on `main`.
+**GitHub-hosted runs (5 December 2026).** Both jobs passed on [#121](https://github.com/pascalkknde2/yeyofone-mobile/pull/121) (run 47563967306), [#122](https://github.com/pascalkknde2/yeyofone-mobile/pull/122) (run 47563972759) and [#125](https://github.com/pascalkknde2/yeyofone-mobile/pull/125) (run 47568756538). That covers the `macos-26` image and the R8 release build. #125 included a rebuilt iOS framework.
+
+**Remaining repository setting:** make "Mobile CI" a required check on `main` in the branch protection rules.
