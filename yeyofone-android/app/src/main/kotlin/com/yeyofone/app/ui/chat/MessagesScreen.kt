@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,6 +59,7 @@ import com.yeyofone.core.model.Contact
 fun MessagesScreen(
     contacts: List<Contact>,
     conversations: Map<String, List<ChatMessage>>,
+    unread: Map<String, Int> = emptyMap(),
     onOpen: (Contact) -> Unit,
     onNavigationItemSelected: (Int) -> Unit,
 ) {
@@ -102,7 +104,7 @@ fun MessagesScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(filtered, key = { it.id.value }) { contact ->
-                        ConversationRow(contact, conversations[contact.number.trim()]?.lastOrNull()) { onOpen(contact) }
+                        ConversationRow(contact, conversations[contact.number.trim()]?.lastOrNull(), unread[contact.number.trim()] ?: 0) { onOpen(contact) }
                     }
                 }
             }
@@ -111,7 +113,7 @@ fun MessagesScreen(
 }
 
 @Composable
-private fun ConversationRow(contact: Contact, lastMessage: ChatMessage?, onClick: () -> Unit) {
+private fun ConversationRow(contact: Contact, lastMessage: ChatMessage?, unread: Int, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp)).background(GlassCard)
@@ -132,7 +134,14 @@ private fun ConversationRow(contact: Contact, lastMessage: ChatMessage?, onClick
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (lastMessage != null) {
+        if (unread > 0) {
+            Box(
+                Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp).clip(CircleShape).background(AccentBlue).padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(unread.toString(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        } else if (lastMessage != null) {
             Text(lastMessage.timestamp, fontSize = 12.sp, color = InactiveGray)
         } else {
             Icon(Icons.AutoMirrored.Filled.Chat, stringResource(R.string.cd_message_contact), tint = AccentBlue, modifier = Modifier.size(20.dp))

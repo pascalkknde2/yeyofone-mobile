@@ -15,7 +15,10 @@ import com.yeyofone.core.model.TransportProtocol
 import com.yeyofone.core.model.signalingPolicyViolation
 import com.yeyofone.core.voip.CallDialog
 import com.yeyofone.core.voip.HandoffMessage
+import com.yeyofone.core.voip.IncomingText
 import com.yeyofone.core.voip.PeerMessage
+import com.yeyofone.core.voip.TextDelivery
+import com.yeyofone.core.voip.TextReceipt
 import com.yeyofone.core.voip.NativeCallEvent
 import com.yeyofone.core.voip.NativeMediaEvent
 import com.yeyofone.core.voip.NativeRegistrationEvent
@@ -29,6 +32,7 @@ import org.pjsip.pjsua2.CallSendDtmfParam
 import org.pjsip.pjsua2.OnCallMediaStateParam
 import org.pjsip.pjsua2.OnCallStateParam
 import org.pjsip.pjsua2.OnInstantMessageParam
+import org.pjsip.pjsua2.OnInstantMessageStatusParam
 import org.pjsip.pjsua2.Buddy
 import org.pjsip.pjsua2.BuddyConfig
 import org.pjsip.pjsua2.SendInstantMessageParam
@@ -88,6 +92,34 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
 
     override fun setPeerMessageListener(callback: (PeerMessage) -> Unit) {
         peerMessageCallback = callback
+    }
+
+    private var textCallback: ((IncomingText) -> Unit)? = null
+    private var textDeliveryCallback: ((TextDelivery) -> Unit)? = null
+    private var textReceiptCallback: ((TextReceipt) -> Unit)? = null
+
+    override fun setTextReceiptListener(callback: (TextReceipt) -> Unit) {
+        textReceiptCallback = callback
+    }
+
+    override fun sendTextReceipt(accountId: SipAccountId, toUser: String, body: String) {
+        require(body.isNotEmpty() && body.toByteArray().size <= TEXT_MAX_BYTES) { "Text message too large" }
+        require(Regex("[A-Za-z0-9._+-]{1,32}").matches(toUser)) { "Invalid recipient" }
+        checkNotNull(accounts[accountId]) { "Native account does not exist" }.sendTo(toUser, RECEIPT_CONTENT_TYPE, body)
+    }
+
+    override fun setTextListener(callback: (IncomingText) -> Unit) {
+        textCallback = callback
+    }
+
+    override fun setTextDeliveryListener(callback: (TextDelivery) -> Unit) {
+        textDeliveryCallback = callback
+    }
+
+    override fun sendText(accountId: SipAccountId, toUser: String, body: String) {
+        require(body.isNotEmpty() && body.toByteArray().size <= TEXT_MAX_BYTES) { "Text message too large" }
+        require(Regex("[A-Za-z0-9._+-]{1,32}").matches(toUser)) { "Invalid recipient" }
+        checkNotNull(accounts[accountId]) { "Native account does not exist" }.sendText(toUser, body)
     }
 
     override fun sendPeerMessage(accountId: SipAccountId, toUser: String, body: String) {
@@ -716,7 +748,29 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
         // One buddy per recipient extension, reused for later messages.
         private val peerBuddies = HashMap<String, Buddy>()
 
-        fun sendPeerMessage(toUser: String, body: String) {
+        fun sendPeerMessage(toUser: String, body: String) = sendTo(toUser, CONFERENCE_CONTENT_TYPE, body)
+
+        /** Texts waiting for the PBX's answer, counted per recipient and body. */
+        private val pendingTexts = HashMap<String, Int>()
+
+        private fun takePending(key: String): Boolean = synchronized(pendingTexts) {
+            val count = pendingTexts[key] ?: return false
+            if (count <= 1) pendingTexts.remove(key) else pendingTexts[key] = count - 1
+            true
+        }
+
+        fun sendText(toUser: String, body: String) {
+            val key = "$toUser\n$body"
+            synchronized(pendingTexts) { pendingTexts[key] = (pendingTexts[key] ?: 0) + 1 }
+            try {
+                sendTo(toUser, TEXT_CONTENT_TYPE, body)
+            } catch (error: Throwable) {
+                takePending(key)
+                throw error
+            }
+        }
+
+        fun sendTo(toUser: String, contentType: String, body: String) {
             val buddy = peerBuddies.getOrPut(toUser) {
                 Buddy().also { buddy ->
                     val config = BuddyConfig().apply { uri = "sip:$toUser@$domain"; subscribe = false }
@@ -728,7 +782,7 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
                 }
             }
             val prm = SendInstantMessageParam().apply {
-                contentType = CONFERENCE_CONTENT_TYPE
+                this.contentType = contentType
                 content = body
             }
             try {
@@ -736,6 +790,16 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
             } finally {
                 prm.delete()
             }
+        }
+
+        override fun onInstantMessageStatus(prm: OnInstantMessageStatusParam) {
+            val to = Regex("sips?:([^@;>\\s]+)@", RegexOption.IGNORE_CASE).find(prm.toUri.orEmpty())?.groupValues?.get(1) ?: return
+            val body = prm.msgBody ?: return
+            val key = "$to\n$body"
+            // Only texts this app sent; roster and handoff messages share this callback.
+            if (!takePending(key)) return
+            Log.i(SIP_LOG_TAG, "text answered: ${prm.code} ${prm.reason}")
+            textDeliveryCallback?.invoke(TextDelivery(id, to, body, prm.code in 200..299, prm.code))
         }
 
         fun releaseBuddy() {
@@ -747,6 +811,23 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
 
         // Keeps call-handoff messages from this account's own address; other messages are ignored.
         override fun onInstantMessage(prm: OnInstantMessageParam) {
+            if (prm.contentType.equals(RECEIPT_CONTENT_TYPE, ignoreCase = true)) {
+                val body = prm.msgBody ?: return
+                if (body.isEmpty() || body.toByteArray().size > TEXT_MAX_BYTES) return
+                val from = Regex("sips?:([^@;>\\s]+)@([^;>:\\s]+)", RegexOption.IGNORE_CASE).find(prm.fromUri.orEmpty()) ?: return
+                if (!from.groupValues[2].equals(domain, ignoreCase = true)) return
+                textReceiptCallback?.invoke(TextReceipt(id, from.groupValues[1], body))
+                return
+            }
+            if (prm.contentType.orEmpty().startsWith(TEXT_CONTENT_TYPE, ignoreCase = true)) {
+                val body = prm.msgBody ?: return
+                if (body.isEmpty() || body.toByteArray().size > TEXT_MAX_BYTES) return
+                val from = Regex("sips?:([^@;>\\s]+)@([^;>:\\s]+)", RegexOption.IGNORE_CASE).find(prm.fromUri.orEmpty()) ?: return
+                // Only people on this account's own domain can message it.
+                if (!from.groupValues[2].equals(domain, ignoreCase = true)) return
+                textCallback?.invoke(IncomingText(id, from.groupValues[1], body))
+                return
+            }
             if (prm.contentType.equals(CONFERENCE_CONTENT_TYPE, ignoreCase = true)) {
                 val body = prm.msgBody ?: return
                 if (body.isEmpty() || body.toByteArray().size > HANDOFF_MAX_BYTES) return

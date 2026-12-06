@@ -536,4 +536,6 @@
     <string name="home_available">Disponible</string>
     <string name="dnd_short">NPD</string>
     <string name="call_could_not_be_placed">Impossible de passer l’appel. Vérifiez que le compte est connecté.</string>
+    <string name="chat_sending">Envoi…</string>
+    <string name="chat_not_sent_retry">Non remis · Touchez pour réessayer</string>
 </resources>

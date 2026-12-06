@@ -56,6 +56,15 @@ class YeyoFoneApplication : Application() {
     }
     /** Messages between this app and apps on other extensions (conference rosters). */
     val peerMessages: com.yeyofone.core.voip.SipPeerMessageGateway get() = engine
+    /** Text chat with other extensions, kept on this device. Started with the application so texts arrive while a screen is closed. */
+    val chat by lazy {
+        com.yeyofone.app.chat.ChatCoordinator(
+            applicationScope,
+            com.yeyofone.app.chat.ChatStore(java.io.File(filesDir, "chat.json")),
+            engine,
+            senderAccount = { accountRepository.observeAccounts().first().firstOrNull { it.enabled }?.id },
+        )
+    }
     val registration by lazy {
         RegistrationCoordinator(
             accountRepository,
@@ -90,6 +99,7 @@ class YeyoFoneApplication : Application() {
         pushRegistrar.resumePendingRevocations()
         relayPushHandler.start()
         handoff.start()
+        chat.start()
         // onNewToken is only guaranteed when Firebase creates or rotates a token. Fetch the
         // existing token too, so accounts added after the initial FCM registration can enroll.
         runCatching { FirebaseMessaging.getInstance().token }
