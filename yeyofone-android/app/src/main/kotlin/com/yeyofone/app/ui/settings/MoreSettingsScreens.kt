@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
@@ -98,6 +99,8 @@ import com.yeyofone.app.diagnostics.ReportAccount
 import com.yeyofone.app.diagnostics.buildDiagnosticsReport
 import com.yeyofone.app.diagnostics.diagnose
 import com.yeyofone.core.model.RegistrationState
+import com.yeyofone.core.model.AudioRoute
+import com.yeyofone.app.label
 import com.yeyofone.core.model.SecurityMode
 import com.yeyofone.core.model.SipAccount
 import com.yeyofone.core.model.SipAccountId
@@ -136,6 +139,7 @@ fun AdvancedSettingsScreen(
             }
         }
         item { MicrophoneSection() }
+        item { AudioOutputSection(app) }
         item {
             MoreSection(stringResource(R.string.settings_accounts)) {
                 if (accounts.isEmpty()) {
@@ -199,6 +203,8 @@ fun AdvancedSettingsScreen(
                                 else -> "connected"
                             },
                             microphone = if (micAllowed) "allowed" else "not allowed",
+                            audioOutput = (app.audioRouteManager.selectedRoute.value?.reportWord() ?: "not chosen") +
+                                " (available: ${app.audioRouteManager.availableRoutes.value.joinToString(", ") { it.reportWord() }.ifEmpty { "none" }})",
                             accounts = accounts.map { account ->
                                 ReportAccount(
                                     identity = "${account.username}@${account.server.domain}",
@@ -313,6 +319,21 @@ private fun codecDetail(id: String): String {
     val kHz = rate / 1000
     // G.722 advertises 8000 in SDP for historical reasons but samples at 16 kHz; PJSIP reports 16000.
     return stringResource(if (rate >= 16_000) R.string.codec_wideband else R.string.codec_narrowband, kHz)
+}
+
+/** Where call audio goes now, and what else is available. */
+@Composable
+private fun AudioOutputSection(app: YeyoFoneApplication) {
+    val available by app.audioRouteManager.availableRoutes.collectAsState()
+    val selected by app.audioRouteManager.selectedRoute.collectAsState()
+    MoreSection(stringResource(R.string.diag_audio_output_section)) {
+        MoreRow(
+            Icons.AutoMirrored.Filled.VolumeUp, AccentBlue, PrimaryLight,
+            selected?.label() ?: stringResource(R.string.diag_audio_output_chosen_at_call),
+            if (available.isEmpty()) stringResource(R.string.diag_audio_none_found)
+            else stringResource(R.string.diag_audio_available, available.map { it.label() }.joinToString(", ")),
+        )
+    }
 }
 
 /** Whether the microphone is allowed, with a way to the system setting when it isn't. */
@@ -656,4 +677,11 @@ internal fun PageButton(text: String, enabled: Boolean = true, color: Color = Ac
         shape = RoundedCornerShape(16.dp),
         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
     ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+private fun AudioRoute.reportWord(): String = when (this) {
+    AudioRoute.Earpiece -> "earpiece"
+    AudioRoute.Speaker -> "speaker"
+    is AudioRoute.WiredHeadset -> "wired headset"
+    is AudioRoute.Bluetooth -> "bluetooth"
 }

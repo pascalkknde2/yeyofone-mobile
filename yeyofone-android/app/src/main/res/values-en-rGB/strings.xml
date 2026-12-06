@@ -572,4 +572,8 @@
     <string name="diag_support_section">Support</string>
     <string name="diag_share_summary">Share diagnostics</string>
     <string name="diag_share_summary_hint">Your extension and server address, no passwords.</string>
+    <string name="diag_audio_output_section">Audio output</string>
+    <string name="diag_audio_output_chosen_at_call">Chosen when a call starts</string>
+    <string name="diag_audio_available">Available: %1$s</string>
+    <string name="diag_audio_none_found">No output devices found</string>
 </resources>

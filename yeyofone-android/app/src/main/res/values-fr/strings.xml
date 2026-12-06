@@ -574,4 +574,8 @@
     <string name="diag_support_section">Assistance</string>
     <string name="diag_share_summary">Partager le diagnostic</string>
     <string name="diag_share_summary_hint">Votre poste et l\'adresse du serveur, sans mot de passe.</string>
+    <string name="diag_audio_output_section">Sortie audio</string>
+    <string name="diag_audio_output_chosen_at_call">Choisie au début d\'un appel</string>
+    <string name="diag_audio_available">Disponible : %1$s</string>
+    <string name="diag_audio_none_found">Aucune sortie trouvée</string>
 </resources>

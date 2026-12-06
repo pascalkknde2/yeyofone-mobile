@@ -14,7 +14,7 @@ class DiagnosticsReportTest {
 
     private fun report(accounts: List<ReportAccount>, codecs: List<String> = listOf("G722/16000", "PCMU/8000")) = buildDiagnosticsReport(
         Instant.parse("2026-12-06T18:30:00Z"), "0.1.0 (release)", "Android 17 (API 37)", "samsung SM-S911B",
-        "Wi-Fi", "allowed", accounts, codecs,
+        "Wi-Fi", "allowed", "speaker (available: earpiece, speaker)", accounts, codecs,
     )
 
     @Test
@@ -29,6 +29,7 @@ class DiagnosticsReportTest {
             Device: samsung SM-S911B
             Network: Wi-Fi
             Microphone: allowed
+            Audio output: speaker (available: earpiece, speaker)
             Accounts: 1
             - 1001@sysinfos.co.uk | UDP port 5060 | encryption optional | srtp off | ice off | enabled | registration: working
             Audio codecs: G722/16000, PCMU/8000
