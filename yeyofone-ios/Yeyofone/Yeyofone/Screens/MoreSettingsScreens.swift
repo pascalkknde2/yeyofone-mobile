@@ -5,6 +5,7 @@
 //  Settings › More: Advanced (diagnostics), Social (invite and share) and About (version and licenses).
 //
 
+import AVFoundation
 import Network
 import SwiftUI
 import UIKit
@@ -14,6 +15,8 @@ import UIKit
 struct AdvancedSettingsScreen: View {
     @Environment(AppStore.self) private var store
     @State private var network = NetworkMonitor()
+    @State private var microphone = AVAudioApplication.shared.recordPermission
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(EngineLog.settingKey) private var debugLog = false
     @State private var logSize: Int64 = 0
 
@@ -25,6 +28,9 @@ struct AdvancedSettingsScreen: View {
                     GroupSection(title: "Network") {
                         IconRow(icon: network.icon, tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
                                 title: "Connection", subtitle: network.label) { EmptyView() }
+                    }
+                    GroupSection(title: "Microphone") {
+                        microphoneRow
                     }
                     GroupSection(title: "Accounts") {
                         if store.accounts.isEmpty {
@@ -80,6 +86,10 @@ struct AdvancedSettingsScreen: View {
                 .padding(.bottom, 32)
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            // Back from Settings, the answer may have changed.
+            if phase == .active { microphone = AVAudioApplication.shared.recordPermission }
+        }
         .onChange(of: debugLog) { _, on in
             if on { EngineLog.start() } else { EngineLog.stop() }
             refreshLogSize()
@@ -90,6 +100,28 @@ struct AdvancedSettingsScreen: View {
                 refreshLogSize()
                 try? await Task.sleep(for: .seconds(2))
             }
+        }
+    }
+
+    /// Whether the microphone is allowed, with a way to the system setting when it isn't.
+    @ViewBuilder private var microphoneRow: some View {
+        switch microphone {
+        case .granted:
+            IconRow(icon: "mic.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
+                    title: "Allowed", subtitle: String(localized: "Other people can hear you on calls.")) { EmptyView() }
+        case .denied:
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            } label: {
+                IconRow(icon: "mic.slash.fill", tint: Palette.accentRed, tileBackground: Palette.orangeLight,
+                        title: "Not allowed",
+                        subtitle: String(localized: "Tap to open settings and allow the microphone, or people won't hear you.")) { EmptyView() }
+            }
+            .buttonStyle(.plain)
+        default:
+            IconRow(icon: "mic", tint: Palette.textSecondary, tileBackground: Palette.backgroundGray,
+                    title: "Not asked yet",
+                    subtitle: String(localized: "You'll be asked when you make or answer your first call.")) { EmptyView() }
         }
     }
 
