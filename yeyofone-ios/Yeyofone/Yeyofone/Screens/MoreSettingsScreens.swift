@@ -16,6 +16,7 @@ struct AdvancedSettingsScreen: View {
     @Environment(AppStore.self) private var store
     @State private var network = NetworkMonitor()
     @State private var microphone = AVAudioApplication.shared.recordPermission
+    @State private var currentOutput = AdvancedSettingsScreen.outputName()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(EngineLog.settingKey) private var debugLog = false
     @State private var logSize: Int64 = 0
@@ -31,6 +32,11 @@ struct AdvancedSettingsScreen: View {
                     }
                     GroupSection(title: "Microphone") {
                         microphoneRow
+                    }
+                    GroupSection(title: "Audio output") {
+                        IconRow(icon: "speaker.wave.2.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
+                                title: LocalizedStringKey(currentOutput.isEmpty ? String(localized: "Chosen when a call starts") : currentOutput),
+                                subtitle: String(localized: "Available: \(store.availableRoutes.map(\.label).joined(separator: ", "))")) { EmptyView() }
                     }
                     GroupSection(title: "Accounts") {
                         if store.accounts.isEmpty {
@@ -96,7 +102,7 @@ struct AdvancedSettingsScreen: View {
         }
         .onChange(of: scenePhase) { _, phase in
             // Back from Settings, the answer may have changed.
-            if phase == .active { microphone = AVAudioApplication.shared.recordPermission }
+            if phase == .active { microphone = AVAudioApplication.shared.recordPermission; currentOutput = Self.outputName() }
         }
         .onChange(of: debugLog) { _, on in
             if on { EngineLog.start() } else { EngineLog.stop() }
@@ -109,6 +115,11 @@ struct AdvancedSettingsScreen: View {
                 try? await Task.sleep(for: .seconds(2))
             }
         }
+    }
+
+    /// The name of the output the system is using right now, such as "Speaker" or "AirPods".
+    static func outputName() -> String {
+        AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portName).joined(separator: ", ")
     }
 
     /// The text shared with support: facts about this phone and each account, never a password.
@@ -133,6 +144,7 @@ struct AdvancedSettingsScreen: View {
             system: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)", device: model,
             network: network.reportWord,
             microphone: { switch microphone { case .granted: "allowed"; case .denied: "not allowed"; default: "not asked" } }(),
+            audioOutput: "\(currentOutput.isEmpty ? "not chosen" : currentOutput) (available: \(store.availableRoutes.map { $0.rawValue.lowercased() }.joined(separator: ", ")))",
             accounts: accounts, codecs: Codec.supported.map(\.reportName))
     }
 

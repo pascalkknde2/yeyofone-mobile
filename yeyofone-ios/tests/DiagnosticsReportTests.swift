@@ -12,7 +12,8 @@ enum RegistrationState: Equatable { case notRegistered, registering, registered,
         let date = Date(timeIntervalSince1970: 1_796_581_800) // 2026-12-06T18:30:00Z
         func report(_ accounts: [ReportAccount], codecs: [String] = ["G722/16000", "PCMU/8000"]) -> String {
             DiagnosticsReport.build(generatedAt: date, app: "1.0 (7)", system: "iOS 26.6", device: "iPhone14,3",
-                                    network: "wifi", microphone: "allowed", accounts: accounts, codecs: codecs)
+                                    network: "wifi", microphone: "allowed",
+                                    audioOutput: "speaker (available: earpiece, speaker)", accounts: accounts, codecs: codecs)
         }
 
         precondition(report([working]) == """
@@ -24,6 +25,7 @@ enum RegistrationState: Equatable { case notRegistered, registering, registered,
         Device: iPhone14,3
         Network: wifi
         Microphone: allowed
+        Audio output: speaker (available: earpiece, speaker)
         Accounts: 1
         - 1008@sysinfos.co.uk | UDP port 5060 | encryption optional | srtp off | ice off | enabled | registration: working
         Audio codecs: G722/16000, PCMU/8000
