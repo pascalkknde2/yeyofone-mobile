@@ -189,7 +189,6 @@
     </plurals>
     <string name="settings_enterprise">Enterprise Sign In</string>
     <string name="settings_enterprise_subtitle">Connect with your work account</string>
-    <string name="new_badge">New</string>
     <string name="settings_audio">Audio</string>
     <string name="settings_audio_subtitle">Speaker, Microphone, Ringtones</string>
     <string name="settings_video">Video</string>
