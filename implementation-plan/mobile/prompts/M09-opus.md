@@ -18,3 +18,22 @@ The Android native manifest and iOS build profile both exclude Opus. G.711 and G
 ## Handoff
 
 Record the options, recommendation and outstanding product decision. A deferred feature stays deferred. Once scope is agreed, implement the selected behavior and verify its acceptance checks. Update M09 in the [tracker](../../TRACKER.md) with the outcome, commands or device evidence, and remaining work.
+
+## Verification
+
+**Decision (6 December 2026): no Opus in this voice release.** Opus stays deferred.
+
+**Options considered**
+1. *No Opus (chosen).* Ship what is already built and tested. No native change, so none of the M08/M19 device results are invalidated.
+2. *Opus on both.* Build libopus for `arm64-v8a`, `armeabi-v7a`, `x86_64` and the three iOS slices, rebuild the bridge and xcframework, enable Opus on the PBX (a user-run change), then prove negotiation and listen to both legs on the Samsung, Moto and iPhone.
+3. *Android only.* Rejected: the two platforms would sound different.
+
+**Codec list for this release (both platforms)**
+- G.722 (wideband, 16 kHz), PCMA and PCMU (narrowband, 8 kHz).
+- Neither build includes Opus, iLBC, GSM, Speex, G.722.1, AMR, SILK or Lyra. The Android build sources and iOS build profile list this ([SOURCE.md](../../../yeyofone-android/core/voip-pjsip/third_party/pjproject/SOURCE.md), [pjsip-build.md](../../../yeyofone-ios/docs/pjsip-build.md)).
+- The Android "Audio codecs" screen reads the list from the running engine, so it shows what is built rather than a fixed claim. No app text promises Opus.
+- Calls with G.722 were already heard clearly in the M19 matrix.
+
+**Fixed:** `yeyofone-android/docs/pjsip-build.md` still said TLS was disabled and treated Opus as a candidate feature; it now matches `SOURCE.md`.
+
+**Outstanding product decision:** revisit Opus only if poor-network quality becomes a goal (Opus adds in-band loss concealment and adaptive bitrate). It would need the option 2 work plus Opus enabled on the PBX.
