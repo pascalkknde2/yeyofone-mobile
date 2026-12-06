@@ -1,6 +1,8 @@
 package com.yeyofone.app.ui.contacts
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -230,7 +232,8 @@ private fun ContactEditDialog(
                 )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.contact_favorite_label), Modifier.weight(1f), color = TextPrimary)
-                    Switch(checked = favorite, onCheckedChange = { favorite = it })
+                    val favoriteLabel = stringResource(R.string.contact_favorite_label)
+                    Switch(modifier = Modifier.semantics { contentDescription = favoriteLabel }, checked = favorite, onCheckedChange = { favorite = it })
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
                 if (onDelete != null) {

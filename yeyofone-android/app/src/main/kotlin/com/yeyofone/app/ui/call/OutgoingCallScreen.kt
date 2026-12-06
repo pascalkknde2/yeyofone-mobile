@@ -234,8 +234,8 @@ fun OutgoingCallScreen(
 @Composable
 private fun ProtectionChip(protection: Protection) {
     val color = when (protection) {
-        Protection.ENCRYPTED -> AccentGreen
-        Protection.SETUP_ONLY, Protection.AUDIO_KEYS_EXPOSED -> AccentOrange
+        Protection.ENCRYPTED -> if (Palette.isDark) AccentGreen else Color(0xFF047857)
+        Protection.SETUP_ONLY, Protection.AUDIO_KEYS_EXPOSED -> if (Palette.isDark) AccentOrange else Color(0xFFB45309)
         Protection.NONE -> TextSecondary
     }
     val label = stringResource(
@@ -260,9 +260,9 @@ private fun ProtectionChip(protection: Protection) {
 @Composable
 private fun QualityChip(rating: QualityRating, quality: CallQuality?) {
     val color = when (rating) {
-        QualityRating.GOOD -> AccentGreen
-        QualityRating.FAIR -> AccentOrange
-        QualityRating.POOR -> AccentRed
+        QualityRating.GOOD -> if (Palette.isDark) AccentGreen else Color(0xFF047857)
+        QualityRating.FAIR -> if (Palette.isDark) AccentOrange else Color(0xFFB45309)
+        QualityRating.POOR -> if (Palette.isDark) AccentRed else Color(0xFFB91C1C)
     }
     val label = stringResource(
         when (rating) {
