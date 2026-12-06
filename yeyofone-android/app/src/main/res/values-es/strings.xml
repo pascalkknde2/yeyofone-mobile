@@ -578,4 +578,8 @@
     <string name="diag_audio_output_chosen_at_call">Se elige al empezar una llamada</string>
     <string name="diag_audio_available">Disponible: %1$s</string>
     <string name="diag_audio_none_found">No se encontraron salidas</string>
+    <string name="call_protection_encrypted">Cifrada</string>
+    <string name="call_protection_setup_only">Inicio de llamada cifrado, audio no</string>
+    <string name="call_protection_keys_exposed">Audio cifrado, pero sus claves no están protegidas</string>
+    <string name="call_protection_none">Sin cifrar</string>
 </resources>

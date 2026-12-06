@@ -118,6 +118,8 @@ data class CallQuality(
     /** Packets lost since the call began, as a percentage of those expected. */
     val lossPercent: Double? = null,
     val codec: String? = null,
+    /** Whether the audio is carried over SRTP (encrypted); null until the stream is known. */
+    val srtpActive: Boolean? = null,
 )
 
 interface SipCallGateway {

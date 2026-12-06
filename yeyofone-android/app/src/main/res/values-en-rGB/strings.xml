@@ -576,4 +576,8 @@
     <string name="diag_audio_output_chosen_at_call">Chosen when a call starts</string>
     <string name="diag_audio_available">Available: %1$s</string>
     <string name="diag_audio_none_found">No output devices found</string>
+    <string name="call_protection_encrypted">Encrypted</string>
+    <string name="call_protection_setup_only">Call setup encrypted, audio not</string>
+    <string name="call_protection_keys_exposed">Audio encrypted, but its keys are not protected</string>
+    <string name="call_protection_none">Not encrypted</string>
 </resources>

@@ -523,6 +523,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
                 val conferenceLeft by viewModel.conferenceLeft.collectAsStateWithLifecycle()
                 OutgoingCallHost(
                     session = activeSession,
+                    overTls = state.accounts.firstOrNull { it.id == activeSession.accountId }?.server?.transport == TransportProtocol.TLS,
                     media = media,
                     speakerOn = state.selectedRoute == AudioRoute.Speaker,
                     availableRoutes = state.availableRoutes,
@@ -844,6 +845,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
                 val conferenceLeft by viewModel.conferenceLeft.collectAsStateWithLifecycle()
         OutgoingCallHost(
             session = current,
+            overTls = state.accounts.firstOrNull { it.id == current.accountId }?.server?.transport == TransportProtocol.TLS,
             media = media,
             speakerOn = state.selectedRoute == AudioRoute.Speaker,
             availableRoutes = state.availableRoutes,
@@ -980,6 +982,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
 @Composable
 private fun OutgoingCallHost(
     session: CallSession,
+    overTls: Boolean,
     media: MediaState,
     speakerOn: Boolean,
     availableRoutes: List<AudioRoute>,
@@ -1078,6 +1081,7 @@ private fun OutgoingCallHost(
             recording = recording,
             assistant = assistant,
             loadQuality = { (context.applicationContext as YeyoFoneApplication).callQuality(session.id.value) },
+            overTls = overTls,
             onEndCall = onEndCall,
         )
     }
