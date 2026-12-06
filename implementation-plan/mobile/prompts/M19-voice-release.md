@@ -40,7 +40,10 @@ PBX: sysinfos.co.uk FreeSWITCH, over UDP.
 | A5b | Swap, both ways | The first swap made `*9196` active (timer running) with 1008 on hold; the second swap brought 1008 back. | Pass |
 | A5c | Remote hangup of the active leg (iPhone hangs up) | The 1008 leg ended (21:44:15). The held `*9196` call stayed connected and came to the front as "On hold". Resume (▶) made it active again. | Pass |
 | A5d | Decline a waiting call | During the active echo call the banner appeared. Decline sent 603. The banner disappeared and the echo call carried on without interruption. | Pass |
-| A6 | Headset routing (wired and Bluetooth) | Not run; needs a headset plugged in or paired on the phone. | Pending |
+| A6a | Bluetooth headset routes the call (Samsung, AirPods over HFP; 6 December 2026) | With the AirPods connected, the communication device moved from `bt_a2dp` (media) to `bt_sco` when the echo call connected. Audio mode 3 (in communication) owned by YeyoFone, with a route client on `bt_sco`. | Pass |
+| A6b | In-call output picker | More › Output device listed Earpiece, Speaker and "Pascal's AirPods - Find My" (selected). Speaker → `speaker`, Earpiece → `earpiece`, AirPods → `bt_sco`, each applied by Android. | Pass |
+| A6c | Headset disconnects mid-call | AirPods put in their case at about 00:35. The route moved `bt_sco` → `earpiece` at 00:35:08 with the call still up; you heard the audio from the phone. The output row then read "Earpiece", and the call ended normally after 2:24. | Pass |
+| A6d | Wired headset; headset routing on iOS | Not run. | Pending |
 | A7 | Screen lock during an active call | Not run as a separate check. A4's call stayed up with the keyguard showing. | Pending |
 
 **iOS matrix (Release build of `719a646`, iPhone 13 Pro Max, iOS 26.6.2, extension 1008)**
@@ -97,6 +100,7 @@ Driven by the new device test `YeyofoneUITests/VoiceMatrixDeviceTests` (one meth
 **Checks run:** `:app:testDebugUnitTest` (85 tests) passed with both fixes.
 
 **Pending**
-- **A6–A7:** plug in or pair a headset for routing; run a screen lock during an active call as its own check.
+- **A6d:** a wired headset on Android, and Bluetooth/wired on the iPhone.
+- **A7:** a screen lock during an active call, as its own check.
 - **iOS:** done (I1–I5 above), except headset routing.
 - **Store-signed release:** repeat on a build signed with the upload key once the `YEYOFONE_UPLOAD_*` variables are available.
