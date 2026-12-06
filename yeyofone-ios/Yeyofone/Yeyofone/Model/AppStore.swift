@@ -1777,7 +1777,7 @@ enum SampleData {
             CallLog(id: UUID(), contactName: "Noah Anderson", number: "1001", callType: .incoming,
                     timestamp: now.addingTimeInterval(-1_800), duration: 245),
             CallLog(id: UUID(), contactName: "Reception", number: "1000", callType: .missed,
-                    timestamp: now.addingTimeInterval(-5_400), duration: nil, hasVoicemail: true),
+                    timestamp: now.addingTimeInterval(-5_400), duration: nil),
             CallLog(id: UUID(), contactName: "Amina Diallo", number: "1002", callType: .outgoing,
                     timestamp: now.addingTimeInterval(-9_000), duration: 42),
         ]
