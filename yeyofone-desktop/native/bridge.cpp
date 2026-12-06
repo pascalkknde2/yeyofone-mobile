@@ -748,8 +748,12 @@ extern "C" int32_t yv_account_add_configured(YvHandle* h, const YvAccountConfig*
         const auto requested = h->account_ports.find(c->token);
         if (requested != h->account_ports.end()) {
             tcp.port = requested->second;
-            try { transport = h->endpoint->transportCreate(type, tcp); }
-            catch (const pj::Error&) { tcp.port = 0; transport = PJSUA_INVALID_ID; }
+            // Right after a restart the previous process may still hold the port for a moment.
+            for (int attempt = 0; attempt < 10 && transport == PJSUA_INVALID_ID; ++attempt) {
+                try { transport = h->endpoint->transportCreate(type, tcp); }
+                catch (const pj::Error&) { std::this_thread::sleep_for(std::chrono::milliseconds(200)); }
+            }
+            tcp.port = 0;
         }
         if (transport == PJSUA_INVALID_ID) transport = h->endpoint->transportCreate(type, tcp);
         config.sipConfig.transportId = transport;
