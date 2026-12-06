@@ -51,6 +51,12 @@ class AccountValidatorTest {
     }
 
     @Test
+    fun `isValidPhoneDestination refuses the DTMF letters the relay rejects`() {
+        assertFalse(AccountValidator.isValidPhoneDestination("12A"))
+        assertFalse(AccountValidator.isValidPhoneDestination("d99"))
+    }
+
+    @Test
     fun `new account requires a password`() {
         val failure = assertFailsWith<AccountValidationException.InvalidField> {
             AccountValidator.validate(validDraft(password = null))
