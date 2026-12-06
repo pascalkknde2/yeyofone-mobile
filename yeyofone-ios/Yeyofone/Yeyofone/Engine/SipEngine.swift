@@ -56,6 +56,8 @@ nonisolated struct EngineCall: Equatable, Sendable {
 nonisolated struct EngineSnapshot: Equatable, Sendable {
     var registrations: [UInt64: EngineRegistration] = [:]
     var calls: [EngineCall] = []
+    /// Media quality of connected calls, refreshed every couple of seconds.
+    var qualities: [UInt64: CallQuality] = [:]
 }
 
 /// pjsip_inv_state values reported in YvCall.state.
@@ -92,6 +94,8 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
     private var accountTokens: Set<UInt64> = []
     private var published = EngineSnapshot()
     private var callBuffer = [YvCall](repeating: YvCall(), count: 16)
+    private var qualities: [UInt64: CallQuality] = [:]
+    private var lastQualityPoll = Date.distantPast
 
     init(onSnapshot: @escaping @Sendable (EngineSnapshot) -> Void, onStartFailure: @escaping @Sendable (Int32) -> Void,
          onHandoff: @escaping @Sendable (UInt64, Data) -> Void,
@@ -410,6 +414,18 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
         }
     }
 
+    private static func quality(of raw: YvCallQuality) -> CallQuality {
+        let codec = withUnsafeBytes(of: raw.codec) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return CallQuality(
+            roundTripMs: raw.rtt_ms >= 0 ? Int(raw.rtt_ms) : nil,
+            jitterMs: raw.jitter_ms >= 0 ? Int(raw.jitter_ms) : nil,
+            lossPercent: raw.loss_tenths >= 0 ? Double(raw.loss_tenths) / 10 : nil,
+            codec: codec.isEmpty ? nil : codec
+        )
+    }
+
     private func publish(_ handle: OpaquePointer) {
         var snapshot = EngineSnapshot()
         for token in accountTokens {
@@ -429,7 +445,16 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
             yv_call_list(handle, buffer.baseAddress, UInt32(buffer.count), &count)
         }
         if listed == 0 {
+            // RTCP numbers change slowly; reading them every 2 s is plenty.
+            let pollQuality = Date().timeIntervalSince(lastQualityPoll) >= 2
+            if pollQuality { lastQualityPoll = Date() }
+            let live = Set(callBuffer.prefix(Int(count)).map(\.token))
+            qualities = qualities.filter { live.contains($0.key) }
             for call in callBuffer.prefix(Int(count)) {
+                if pollQuality, call.media_active != 0 {
+                    var raw = YvCallQuality()
+                    if yv_call_quality(handle, call.token, &raw) == 0 { qualities[call.token] = Self.quality(of: raw) }
+                }
                 var controls = YvCallControls()
                 _ = yv_call_controls(handle, call.token, &controls)
                 var dialog = YvCallDialog()
@@ -454,6 +479,7 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
                 ))
             }
         }
+        snapshot.qualities = qualities
         guard snapshot != published else { return }
         published = snapshot
         onSnapshot(snapshot)

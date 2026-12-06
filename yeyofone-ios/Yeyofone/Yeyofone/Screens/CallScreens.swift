@@ -40,6 +40,11 @@ struct OutgoingCallScreen: View {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         CallerIdentity(name: session.remoteName, status: status(at: context.date))
                     }
+                    // The first RTCP reports of a call are unreliable (hundreds of ms of round trip), so wait a few seconds.
+                    if !session.held, let connectedAt = session.connectedAt, Date().timeIntervalSince(connectedAt) > 6,
+                       let quality = store.callQualities[session.token], let rating = quality.rating {
+                        QualityChip(rating: rating, quality: quality)
+                    }
                     if session.recording {
                         HStack(spacing: 8) {
                             Circle().fill(Palette.accentRed).frame(width: 8, height: 8)
@@ -101,6 +106,39 @@ struct OutgoingCallScreen: View {
         if session.held { return CallState.held.label }
         guard let connectedAt = session.connectedAt else { return session.state.label }
         return DurationFormat.clock(date.timeIntervalSince(connectedAt))
+    }
+}
+
+/// A one-line verdict on the call's audio with the numbers behind it.
+private struct QualityChip: View {
+    let rating: CallQuality.Rating
+    let quality: CallQuality
+
+    var body: some View {
+        let color: Color = switch rating {
+        case .good: Palette.accentGreen
+        case .fair: Palette.accentOrange
+        case .poor: Palette.accentRed
+        }
+        let label: String = switch rating {
+        case .good: String(localized: "Good")
+        case .fair: String(localized: "Fair")
+        case .poor: String(localized: "Poor")
+        }
+        let details = [
+            quality.roundTripMs.map { String(localized: "\($0) ms") },
+            quality.jitterMs.map { String(localized: "jitter \($0) ms") },
+            quality.lossPercent.map { String(localized: "\($0.formatted(.number.precision(.fractionLength(1))))% lost") },
+        ].compactMap { $0 }
+        HStack(spacing: 8) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(([label] + details).joined(separator: " · "))
+                .appFont(size: 12, weight: .bold)
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(Capsule().fill(color.opacity(0.12)))
+        .accessibilityElement(children: .combine)
     }
 }
 

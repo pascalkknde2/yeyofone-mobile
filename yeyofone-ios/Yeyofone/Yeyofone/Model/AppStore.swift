@@ -53,6 +53,8 @@ final class AppStore {
     var registration: [UUID: RegistrationState] = [:]
     /// The engine's last registration answer per account (failure kind, SIP status), for Advanced › diagnosis.
     var registrationDetail: [UUID: EngineRegistration] = [:]
+    /// Round trip, jitter and loss of connected calls, by engine call token (refreshed about every 2 s).
+    var callQualities: [UInt64: CallQuality] = [:]
     var preferences: [UUID: AccountPreferences] = [:] {
         didSet {
             save(preferences, to: "preferences")
@@ -1409,6 +1411,7 @@ final class AppStore {
             }
             if state == .failed, account.enabled { scheduleRetry(id) }
         }
+        if callQualities != snapshot.qualities { callQualities = snapshot.qualities }
         engineCalls = Dictionary(snapshot.calls.map { ($0.token, $0) }, uniquingKeysWith: { $1 })
         for call in snapshot.calls { apply(call) }
         finishedCalls.formIntersection(snapshot.calls.map(\.token))
