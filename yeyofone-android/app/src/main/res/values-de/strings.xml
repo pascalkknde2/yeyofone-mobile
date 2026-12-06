@@ -569,4 +569,7 @@
     <string name="diag_mic_allowed_hint">Andere können dich bei Anrufen hören.</string>
     <string name="diag_mic_denied">Nicht erlaubt</string>
     <string name="diag_mic_denied_fix">Tippe, um die Einstellungen zu öffnen und das Mikrofon zu erlauben, sonst hört dich niemand.</string>
+    <string name="diag_support_section">Support</string>
+    <string name="diag_share_summary">Diagnose teilen</string>
+    <string name="diag_share_summary_hint">Deine Nebenstelle und Serveradresse, keine Passwörter.</string>
 </resources>

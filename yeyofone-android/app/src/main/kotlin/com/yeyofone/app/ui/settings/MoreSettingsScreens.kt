@@ -94,8 +94,11 @@ import com.yeyofone.app.ui.theme.SuccessLight
 import com.yeyofone.app.ui.theme.TextPrimary
 import com.yeyofone.app.ui.theme.TextSecondary
 import com.yeyofone.app.diagnostics.Cause
+import com.yeyofone.app.diagnostics.ReportAccount
+import com.yeyofone.app.diagnostics.buildDiagnosticsReport
 import com.yeyofone.app.diagnostics.diagnose
 import com.yeyofone.core.model.RegistrationState
+import com.yeyofone.core.model.SecurityMode
 import com.yeyofone.core.model.SipAccount
 import com.yeyofone.core.model.SipAccountId
 import com.yeyofone.core.voip.pjsip.AudioCodecInfo
@@ -171,6 +174,57 @@ fun AdvancedSettingsScreen(
                     if (index > 0) MoreDivider(start = 20.dp)
                     InfoRow(codecName(codec.id), codecDetail(codec.id))
                 }
+            }
+        }
+        item {
+            MoreSection(stringResource(R.string.diag_support_section)) {
+                MoreRow(
+                    Icons.Default.Share, AccentBlue, PrimaryLight,
+                    stringResource(R.string.diag_share_summary), stringResource(R.string.diag_share_summary_hint),
+                    onClick = {
+                        val online = network.label != R.string.network_offline
+                        val micAllowed = androidx.core.content.ContextCompat.checkSelfPermission(
+                            context, android.Manifest.permission.RECORD_AUDIO,
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        val text = buildDiagnosticsReport(
+                            generatedAt = java.time.Instant.now(),
+                            app = "${BuildConfig.VERSION_NAME} (${if (BuildConfig.DEBUG) "debug" else "release"})",
+                            system = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                            device = "${Build.MANUFACTURER} ${Build.MODEL}",
+                            network = when (network.label) {
+                                R.string.network_wifi -> "wifi"
+                                R.string.network_mobile -> "mobile data"
+                                R.string.network_ethernet -> "ethernet"
+                                R.string.network_offline -> "offline"
+                                else -> "connected"
+                            },
+                            microphone = if (micAllowed) "allowed" else "not allowed",
+                            accounts = accounts.map { account ->
+                                ReportAccount(
+                                    identity = "${account.username}@${account.server.domain}",
+                                    transport = account.server.transport.name,
+                                    port = account.server.port,
+                                    encryption = when (account.server.securityMode) {
+                                        SecurityMode.REQUIRE_SECURE -> "required"
+                                        SecurityMode.PREFER_SECURE -> "preferred"
+                                        SecurityMode.ALLOW_INSECURE -> "optional"
+                                    },
+                                    srtp = account.nat.srtpEnabled,
+                                    ice = account.nat.iceEnabled,
+                                    enabled = account.enabled,
+                                    diagnosis = diagnose(account.enabled, online, observeRegistration(account.id).value),
+                                )
+                            },
+                            codecs = codecs.map { it.id },
+                        )
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "YeyoFone diagnostics")
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        context.startActivity(Intent.createChooser(send, null))
+                    },
+                )
             }
         }
         item {

@@ -571,4 +571,7 @@
     <string name="diag_mic_allowed_hint">Las demás personas pueden oírte en las llamadas.</string>
     <string name="diag_mic_denied">No permitido</string>
     <string name="diag_mic_denied_fix">Toca para abrir los ajustes y permitir el micrófono; si no, nadie te oirá.</string>
+    <string name="diag_support_section">Soporte</string>
+    <string name="diag_share_summary">Compartir diagnóstico</string>
+    <string name="diag_share_summary_hint">Tu extensión y la dirección del servidor, sin contraseñas.</string>
 </resources>
