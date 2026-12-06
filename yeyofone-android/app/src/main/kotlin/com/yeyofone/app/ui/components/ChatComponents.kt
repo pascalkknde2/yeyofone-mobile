@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yeyofone.app.BuildConfig
 import com.yeyofone.app.R
 import com.yeyofone.app.data.model.ChatContact
 import com.yeyofone.app.data.model.ChatMessage
@@ -103,7 +104,8 @@ fun ChatHeader(contact: ChatContact, onBack: () -> Unit, onVoiceCall: () -> Unit
             }
         }
         IconButton(onClick = onVoiceCall) { Icon(Icons.Default.Call, stringResource(R.string.voice_call), tint = TextPrimary) }
-        IconButton(onClick = onVideoCall) { Icon(Icons.Default.Videocam, stringResource(R.string.video_call), tint = TextPrimary) }
+        // The Team room is a preview with sample participants (M12): reachable in debug builds only.
+        if (BuildConfig.DEBUG) IconButton(onClick = onVideoCall) { Icon(Icons.Default.Videocam, stringResource(R.string.video_call), tint = TextPrimary) }
     }
 }
 

@@ -95,10 +95,13 @@ struct ChatScreen: View {
                 Image(systemName: "phone.fill").frame(width: 40, height: 40)
             }
             .accessibilityLabel("Voice call")
+            #if DEBUG
+            // The Team room is a preview with sample participants (M12): reachable in debug builds only.
             Button { store.teamRoomOpen = true } label: {
                 Image(systemName: "video.fill").frame(width: 40, height: 40)
             }
             .accessibilityLabel("Video call")
+            #endif
         }
         .appFont(size: 17, weight: .medium)
         .foregroundStyle(Palette.textPrimary)
