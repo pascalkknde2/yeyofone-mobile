@@ -8,15 +8,13 @@
     <string name="settings_language_subtitle">Idioma de la aplicación y preferencias de voz</string>
     <string name="language_title">Idioma</string>
     <string name="language_app_section">Idioma de la aplicación</string>
-    <string name="language_voice_section">Voz y traducción</string>
+    <string name="language_voice_section">Voz</string>
     <string name="language_english_us">Inglés (EE. UU.)</string>
     <string name="language_english_uk">Inglés (Reino Unido)</string>
     <string name="language_spanish">Español</string>
     <string name="language_french">Francés</string>
     <string name="language_german">Alemán</string>
     <string name="language_default">Predeterminado</string>
-    <string name="language_auto_translate">Traducción automática</string>
-    <string name="language_auto_translate_subtitle">Traducir mensajes entrantes</string>
     <string name="language_voice_accent">Acento de voz</string>
     <string name="language_accent_american">Inglés estadounidense</string>
     <string name="app_name">YeyoFone</string>
@@ -537,4 +535,6 @@
     <string name="chat_sending">Enviando…</string>
     <string name="chat_not_sent_retry">No entregado · Toca para reintentar</string>
     <string name="voicemail_call_mailbox">Llamar al %1$s</string>
+    <string name="language_app_note">Esto solo cambia los textos y menús de YeyoFone. No traduce llamadas ni mensajes; consulta Traducir.</string>
+    <string name="translate_not_same">Es independiente del idioma de la app, que solo cambia los textos de YeyoFone, y de las notas de llamada, que se crean a partir de una grabación y por ahora solo funcionan en inglés.</string>
 </resources>

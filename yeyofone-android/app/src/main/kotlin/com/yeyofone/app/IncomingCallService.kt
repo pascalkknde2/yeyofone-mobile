@@ -278,6 +278,8 @@ class IncomingCallService : Service() {
         engine = TextToSpeech(this) { status ->
             val speaker = engine ?: return@TextToSpeech
             if (status != TextToSpeech.SUCCESS || announcer !== speaker) return@TextToSpeech
+            // The accent chosen in Settings › Language; the engine keeps its own voice if it lacks that one.
+            runCatching { speaker.language = java.util.Locale.forLanguageTag(com.yeyofone.app.ui.settings.LanguagePreferences.voiceAccent(this)) }
             speaker.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
