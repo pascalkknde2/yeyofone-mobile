@@ -580,4 +580,14 @@
     <string name="call_protection_setup_only">Verbindungsaufbau verschlüsselt, Audio nicht</string>
     <string name="call_protection_keys_exposed">Audio verschlüsselt, Schlüssel aber ungeschützt</string>
     <string name="call_protection_none">Nicht verschlüsselt</string>
+    <string name="setup_test_title">Einrichtung testen</string>
+    <string name="setup_test_button">Einrichtung testen</string>
+    <string name="setup_test_intro">Prüfe, ob dieses Konto Anrufe in beide Richtungen mit Ton führen kann.</string>
+    <string name="setup_checks_section">Prüfungen</string>
+    <string name="setup_registered">Konto registriert</string>
+    <string name="setup_registered_hint">Verbunden mit %1$s</string>
+    <string name="setup_echo_hint">Der Echotest spielt deine Stimme kurz nach dem Sprechen zurück. Hörst du dich, funktioniert der Ton in beide Richtungen.</string>
+    <string name="setup_echo_number">Nummer des Echotests</string>
+    <string name="setup_echo_call">Echotest anrufen</string>
+    <string name="setup_fix_first">Behebe die Prüfungen oben, um den Anruf zu aktivieren.</string>
 </resources>

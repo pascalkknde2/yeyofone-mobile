@@ -361,6 +361,14 @@ private fun ActionButtons(
                 )
             }
         }
+        Button(
+            onClick = { viewModel.showSetupTest(account.id) },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Ink.copy(alpha = 0.08f), contentColor = Ink),
+        ) {
+            Text(stringResource(R.string.setup_test_button), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
         if (account.enabled) {
             Button(
                 onClick = onSignOut,
