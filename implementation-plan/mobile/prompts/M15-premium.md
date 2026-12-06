@@ -57,3 +57,10 @@ The Settings subtitle ("Unlock HD calls, unlimited recording & more") makes the 
 **Page copy to change once approved:** drop the benefit list and the "Free" plan row; say "Premium isn't available yet" without naming features; make the Settings subtitle neutral (for example "Plans and upcoming features").
 
 **Outstanding product decisions:** approve or change the free/pro/ai boundary; in-app purchase versus web sales (Apple and Google take a share of in-app subscriptions); who runs the entitlement service; when the paid Apple account is bought.
+
+## Decision update (6 December 2026)
+
+The product owner will propose building the paid features first (recording backup, history sync, statistics, AI notes) and put them behind payment afterwards. So:
+- **Billing, purchase and restore are deferred** until at least one paid feature exists and works; M15 is not started in code.
+- The free/pro/ai boundary above stays a draft to be confirmed when those features are proposed.
+- The Premium page copy stays as it is until the features are scheduled; the false-claims note above still applies to anything shipped before then.
