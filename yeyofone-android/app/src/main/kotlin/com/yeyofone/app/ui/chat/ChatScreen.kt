@@ -59,6 +59,9 @@ fun ChatScreen(
     val unavailable = { scope.launch { snackbar.showSnackbar(comingSoon) }; Unit }
     BackHandler(onBack = onBack)
 
+    // Texts that arrive while this conversation is open are read.
+    LaunchedEffect(state.messages.size) { viewModel.markOpenConversationRead() }
+
     LaunchedEffect(state.messages.size, state.isContactTyping) {
         val target = state.messages.size + if (state.isContactTyping) 1 else 0
         if (target > 0) listState.animateScrollToItem(target)
@@ -98,7 +101,7 @@ fun ChatScreen(
                     }
                 }
                 items(state.messages, key = { it.id }) { message ->
-                    MessageBubble(message, unavailable)
+                    MessageBubble(message, unavailable, onRetry = viewModel::retry)
                 }
                 if (state.isContactTyping) item { TypingIndicator() }
             }
