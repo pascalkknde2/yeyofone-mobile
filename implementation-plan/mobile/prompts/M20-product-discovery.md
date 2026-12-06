@@ -119,3 +119,15 @@ Audio codecs: G722/16000, PCMU/8000, PCMA/8000
 **Evidence:** exact-text unit tests on both platforms (`DiagnosticsReportTest`, `tests/DiagnosticsReportTests.swift`) and the Android and iOS builds pass. On the Samsung the share sheet opened with the subject "YeyoFone diagnostics". I did not read the full text off a device, and the iPhone's share sheet was not opened.
 
 **Remaining for Diagnostics:** the iPhone check of the account-cause, microphone and share rows; a speaker/route line; showing the quality chip on desktop.
+
+## Diagnostics: audio output line (6 December 2026)
+
+Settings › Advanced has an **Audio output** section on both platforms: where call audio goes now, and what else is available, for example "Earpiece — Available: Earpiece, Speaker". The support summary gains a matching line, `Audio output: earpiece (available: earpiece, speaker)`.
+
+**What "now" means:** Android reads the system's current communication device, which is the earpiece until a call picks another route, and shows "Chosen when a call starts" when none is set. iOS shows the output the audio session is using at this moment (the system's own name, such as "Speaker" or "AirPods"); outside a call that can be the loudspeaker even though a call will start on the earpiece, so it is a snapshot, not a promise. Both refresh when the page is shown again.
+
+**Why:** "they can't hear me" and "I can't hear them" are often a route, such as a Bluetooth headset that is connected but not carrying the call. M19's headset checks needed exactly this information from the log.
+
+**Evidence:** Samsung (Android debug build): "Earpiece — Available: Earpiece, Speaker". The updated exact-text report tests pass on both platforms, Android release compile and lint pass, and the iOS Release build passes. Not viewed on the iPhone, and not run with a Bluetooth or wired headset connected.
+
+**Remaining for Diagnostics:** the iPhone check of the account-cause, microphone, audio-output and share rows (a single device test would cover them all), and showing the call-quality chip on desktop.
