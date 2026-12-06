@@ -43,7 +43,7 @@ PBX: sysinfos.co.uk FreeSWITCH, over UDP.
 | A6a | Bluetooth headset routes the call (Samsung, AirPods over HFP; 6 December 2026) | With the AirPods connected, the communication device moved from `bt_a2dp` (media) to `bt_sco` when the echo call connected. Audio mode 3 (in communication) owned by YeyoFone, with a route client on `bt_sco`. | Pass |
 | A6b | In-call output picker | More › Output device listed Earpiece, Speaker and "Pascal's AirPods - Find My" (selected). Speaker → `speaker`, Earpiece → `earpiece`, AirPods → `bt_sco`, each applied by Android. | Pass |
 | A6c | Headset disconnects mid-call | AirPods put in their case at about 00:35. The route moved `bt_sco` → `earpiece` at 00:35:08 with the call still up; you heard the audio from the phone. The output row then read "Earpiece", and the call ended normally after 2:24. | Pass |
-| A6d | Wired headset (Android and iOS) | Not run; needs a wired or USB-C headset. | Pending |
+| A6d | Wired headset (Android and iOS) | Not run. Deferred on 6 December 2026 by your decision; revisit when a wired or USB-C headset is available. iOS would currently label it "Earpiece" (finding S3). | Deferred |
 | A7 | Screen lock during an active call | Not run as a separate check. A4's call stayed up with the keyguard showing. | Pending |
 
 **iOS matrix (Release build of `719a646`, iPhone 13 Pro Max, iOS 26.6.2, extension 1008)**
@@ -104,7 +104,7 @@ Driven by the new device test `YeyofoneUITests/VoiceMatrixDeviceTests` (one meth
 **Checks run:** `:app:testDebugUnitTest` (85 tests) passed with both fixes.
 
 **Pending**
-- **A6d:** a wired headset on Android, and Bluetooth/wired on the iPhone.
+- **A6d:** wired headset on both platforms — deferred by decision (6 December 2026).
 - **A7:** a screen lock during an active call, as its own check.
 - **iOS:** done (I1–I5 above), except headset routing.
 - **Store-signed release:** repeat on a build signed with the upload key once the `YEYOFONE_UPLOAD_*` variables are available.
