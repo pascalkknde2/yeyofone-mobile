@@ -9,3 +9,45 @@ Triage the longer-term feature concept in the audit with product. For each selec
 ## Handoff
 
 Record the options, recommendation and outstanding product decision. A deferred feature stays deferred. Once scope is agreed, implement the selected behavior and verify its acceptance checks. Update M20 in the [tracker](../../TRACKER.md) with the outcome, commands or device evidence, and remaining work.
+
+## Verification
+
+**Status (6 December 2026): the 20 ideas in `YeyoFone-features.md` are triaged below for product to approve. Nothing is implemented; M20 stays a decision until the picks are agreed.**
+
+**How I chose.** The ideas that fit today's apps are the ones that make a call failure explainable: this project spent most of its time on faults like stale registrations, SRTP/RTP mismatches, blocked cellular SIP and offline recipients that the apps could not name. Ideas needing a new service wait for the service decisions already open (the relay for M05/M07, the identity service for M14, entitlements for M15).
+
+### Select now (no new service)
+
+| Idea | User | Measurable outcome | Dependency | Smallest test |
+|---|---|---|---|---|
+| **10 Diagnostics** (a page, not yet the assistant of 11) | A person whose call failed, and whoever supports them | The page names the cause of the faults we have actually met. Target: 5 of 5 injected faults named correctly, and a support person can tell "no inbound" from "no audio" from a screenshot. | None: registration state, transport, SRTP, network type and PJSIP's own call statistics (RTT, jitter, loss) are already inside the engine. | Inject wrong password, wrong port, TLS cert mismatch, SRTP required against a non-SRTP PBX, and airplane mode; read the page each time. |
+| **5 Never silently downgrade encryption** (with the visible part of 4) | A security-minded user or IT admin | Every call shows whether it is TLS+SRTP, and an account set to require encryption never places an unencrypted call. Target: 0 unencrypted calls from a "require" account in the test run. | None. "Require SRTP" already refuses non-TLS (M02). | Call a PBX extension that doesn't offer SRTP from a "require" account (expect a clear refusal) and from an "optional" one (expect an "unencrypted" mark). |
+| **1 Setup that disappears** | New user with a QR code from an admin | Install to first successful call in under 2 minutes; target first-call success rate above 90% across the 3 test phones. | None. QR scanning exists; add a final step that registers, calls the echo test and plays it back. | Scan a QR on a fresh install of each platform and time it to a heard echo. |
+| **19 Accessibility** (as a quality bar) | Blind and low-vision users | A full call (dial, answer, mute, hang up) is completable with VoiceOver and TalkBack. | None. Many controls already got labels during the device-test work. | One scripted pass per platform with the screen reader on. |
+
+### Select once a prerequisite lands
+
+| Idea | Waiting for |
+|---|---|
+| **3/18 Self-healing calls and resilience** | Continues M08: finish Android Wi-Fi→cellular and add "registered but nothing arrives" detection. Outcome already measurable: re-registration within about 10 s of a network change (seen on both phones). |
+| **15 One identity across devices**, **17 Enterprise policy** | The identity service and credential model (M14). |
+| **6/7 Privacy-first AI, AI call assistant** | The M15 paid line and, for anything beyond today's on-device English notes, a service and consent design (M16). |
+| **12 Support mode** | Diagnostics (above) produces the export it would share. |
+
+### Discovery only (no user outcome and test yet)
+- **2 Health Engine** and **13 Network Quality Map:** need diagnostics data collected over time and a server to aggregate it.
+- **8 Yeyo Shield** (spam/risk) and **9 Privacy Dashboard:** need a reputation data source and the diagnostics/AI decisions.
+- **11 Troubleshooting assistant:** a layer on top of Diagnostics; revisit after it ships and real support questions are known.
+- **14 Smart audio** and **20 Adaptive Network Mode:** echo cancellation exists; adaptation needs audio-quality measurement and, for bitrate adaptation, Opus, which M09 left out.
+- **16 Professional mode** (BLF, attendant features): needs a named customer and PBX features to match.
+
+### Recommendation
+1. Build **Diagnostics** first. It is the cheapest idea that changes every other decision: it produces the data for support, the Health Engine and the assistant, and it would have shortened most of the faults found in M05, M08 and M19.
+2. Then **encryption indicator** and the **setup test step**, which are small and independent.
+3. Keep the identity service, relay and entitlements decisions as the gate for the "after prerequisite" list.
+4. Delivery-order steps 1 to 4 of the audit are done (correct what users can trust, iOS voice account path, mobile CI, release checks), except the items still waiting on the relay, the paid Apple account and the store keys listed in the tracker. Step 5 gets the answer above: an enterprise pilot needs M14's service, a communications release has durable text now (M11), and a paid release waits for features (M15).
+
+### Outstanding product decisions
+- Approve or change the "select now" list.
+- Which release is next: enterprise pilot, communications, or paid (this orders everything below the first list).
+- Who owns the relay, identity service and entitlement service.
