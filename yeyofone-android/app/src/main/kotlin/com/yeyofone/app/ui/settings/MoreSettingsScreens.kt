@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
@@ -131,6 +132,7 @@ fun AdvancedSettingsScreen(
                 MoreRow(network.icon, AccentBlue, PrimaryLight, stringResource(R.string.advanced_connection), stringResource(network.label))
             }
         }
+        item { MicrophoneSection() }
         item {
             MoreSection(stringResource(R.string.settings_accounts)) {
                 if (accounts.isEmpty()) {
@@ -257,6 +259,39 @@ private fun codecDetail(id: String): String {
     val kHz = rate / 1000
     // G.722 advertises 8000 in SDP for historical reasons but samples at 16 kHz; PJSIP reports 16000.
     return stringResource(if (rate >= 16_000) R.string.codec_wideband else R.string.codec_narrowband, kHz)
+}
+
+/** Whether the microphone is allowed, with a way to the system setting when it isn't. */
+@Composable
+private fun MicrophoneSection() {
+    val context = LocalContext.current
+    fun allowed() = androidx.core.content.ContextCompat.checkSelfPermission(
+        context, android.Manifest.permission.RECORD_AUDIO,
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(allowed()) }
+    // Back from the system settings page, the answer may have changed.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = allowed()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    MoreSection(stringResource(R.string.diag_microphone_section)) {
+        MoreRow(
+            Icons.Default.Mic,
+            if (granted) AccentBlue else AccentRed,
+            if (granted) PrimaryLight else OrangeLight,
+            stringResource(if (granted) R.string.diag_mic_allowed else R.string.diag_mic_denied),
+            stringResource(if (granted) R.string.diag_mic_allowed_hint else R.string.diag_mic_denied_fix),
+            onClick = if (granted) null else ({
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)),
+                )
+            }),
+        )
+    }
 }
 
 private class NetworkType(val label: Int, val icon: ImageVector)
