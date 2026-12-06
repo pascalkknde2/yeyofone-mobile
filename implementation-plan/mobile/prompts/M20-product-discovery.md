@@ -167,3 +167,26 @@ The third row matters: SRTP keyed with SDES puts the key in the call setup, so o
 - **Not run on a device:** the Encrypted path, and refusal of a "require" account against a server without SRTP. The PBX has nothing listening on TCP 5061 or 5081 (only 5060 answered), so a TLS account cannot register against it. These need a TLS-capable PBX or a test server; M02's evidence used a loopback fixture.
 
 **Remaining from the M20 list:** the setup test step and the accessibility pass; plus the quality chip on desktop and a headset check of the audio output line.
+
+## Diagnostics: setup test step (6 December 2026)
+
+Account details now has a **Test your setup** button on both platforms, opening a short checklist and an echo call:
+
+1. **Account registered**, or, if not, the same cause and fix as Settings › Advanced (wrong credentials, server not found, no internet and so on). A registration still connecting shows as waiting, not failed.
+2. **Microphone allowed**, or a tap through to the system settings.
+3. **Call the echo test**, enabled only when both checks pass. It calls an editable number, `*9196` by default (FusionPBX's echo test, which plays your voice back a moment after you speak). The ordinary call screen then shows the encryption chip and, after 6 seconds, the quality chip, so one call tells you that audio arrives and how well.
+
+The rules for the checks are shared logic with unit tests on both platforms (`SetupChecksTest`, `tests/SetupChecksTests.swift`).
+
+**Evidence**
+- Samsung (Android debug build): the page showed "Account registered — Connected to sysinfos.co.uk" and "Allowed"; the echo call connected and showed "Not encrypted" and "Good · 74 ms · jitter 7 ms · 0.0% lost".
+- iPhone (`DiagnosticsDeviceTests` with `YF_DIAG=setup`, Release build): the same two checks, the button enabled, the call connected (00:08) with "Not encrypted" and "Good · 93 ms · jitter 1 ms · 0.0% lost".
+- Android unit tests, release compile and lint, the iOS suite and the Release build pass.
+
+**Not done, and why**
+- **Not automatic.** The person still has to listen for their own voice; the app does not detect the echo or ask "did you hear yourself?". The numbers show packets arriving, not that the microphone picked up speech.
+- **Not offered after adding an account.** It is a button on the account page, not a step that opens by itself after a QR scan; I held back from changing the add-account flow. The 2-minute install-to-first-heard-echo target was not timed.
+- **The default echo number is specific to this kind of PBX.** Other systems use another number, which is why the field is editable; it is not remembered between visits.
+- On Android, "Call the echo test" opens the keypad with the number filled in, as call-back from Recents does, and the person presses Call. iOS calls directly.
+
+**Remaining from the M20 "select now" list:** the accessibility pass. Plus the quality chip on desktop and a headset check of the audio output line.
