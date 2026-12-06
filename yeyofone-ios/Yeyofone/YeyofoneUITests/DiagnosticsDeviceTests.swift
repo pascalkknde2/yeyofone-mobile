@@ -94,6 +94,30 @@ final class DiagnosticsDeviceTests: XCTestCase {
         if connected { app.buttons["Hang up"].tap() }
     }
 
+    /// Recents shows a Voicemail row for an account with a mailbox number set, and tapping it calls the
+    /// mailbox (YF_DIAG=voicemail; the number is put in the account file before the run).
+    func testVoicemailRowCallsMailbox() throws {
+        guard ProcessInfo.processInfo.environment["YF_DIAG"] == "voicemail" else { throw XCTSkip("Set YF_DIAG=voicemail to run this device check.") }
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Calls"].waitForExistence(timeout: 20), "App ready")
+        Thread.sleep(forTimeInterval: 6) // registered
+        app.buttons["Calls"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voicemail'")).firstMatch
+        print("DIAG VOICEMAIL_ROW \(row.waitForExistence(timeout: 10)) label=\(row.exists ? row.label : "-")")
+        print("DIAG FILTERS \(app.buttons.allElementsBoundByIndex.map(\.label))")
+        attach("recents-with-voicemail")
+        row.tap()
+        let connected = app.buttons["Hang up"].waitForExistence(timeout: 25)
+        print("DIAG VOICEMAIL_CALL_CONNECTED \(connected)")
+        Thread.sleep(forTimeInterval: 5)
+        report("VOICEMAIL_CALL")
+        attach("voicemail-call")
+        if connected { app.buttons["Hang up"].tap() }
+    }
+
     /// Removes throwaway "Fault DNS" accounts left by an interrupted run (YF_DIAG=cleanup).
     func testRemoveFaultAccounts() throws {
         guard ProcessInfo.processInfo.environment["YF_DIAG"] == "cleanup" else { throw XCTSkip("Set YF_DIAG=cleanup to remove test accounts.") }
