@@ -49,7 +49,8 @@ struct MessagesScreen: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         ForEach(filtered) { contact in
-                            ConversationRow(contact: contact, lastMessage: lastMessage(for: contact)) {
+                            ConversationRow(contact: contact, lastMessage: lastMessage(for: contact),
+                                            unread: store.chatUnread[contact.number.trimmingCharacters(in: .whitespaces)] ?? 0) {
                                 store.openChat(number: contact.number, name: contact.displayName)
                             }
                         }
@@ -69,6 +70,7 @@ struct MessagesScreen: View {
 private struct ConversationRow: View {
     let contact: Contact
     let lastMessage: ChatMessage?
+    let unread: Int
     let onOpen: () -> Void
 
     var body: some View {
@@ -86,7 +88,14 @@ private struct ConversationRow: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if let lastMessage {
+                if unread > 0 {
+                    Text("\(unread)")
+                        .appFont(size: 12, weight: .semibold)
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 22, minHeight: 22)
+                        .background(Capsule().fill(Palette.accentBlue))
+                        .accessibilityLabel("\(unread) unread")
+                } else if let lastMessage {
                     Text(lastMessage.timestamp)
                         .appFont(size: 12)
                         .foregroundStyle(Palette.inactiveGray)

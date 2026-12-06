@@ -125,10 +125,10 @@ enum AudioRoute: String, CaseIterable, Identifiable {
     }
 }
 
-enum MessageStatus { case sent, delivered, read }
+enum MessageStatus { case sending, sent, delivered, read, failed }
 
 struct ChatMessage: Identifiable, Equatable {
-    let id = UUID()
+    var id = UUID()
     var content: String
     var timestamp: String
     var isOutgoing: Bool
