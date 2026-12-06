@@ -98,7 +98,12 @@ class YeyoFoneApplication : Application() {
     }
     val audioRouteManager by lazy { AndroidAudioRouteManager(this) }
     internal val pushRegistrar by lazy { PushRegistrar(this, applicationScope) }
-    internal val relayPushHandler by lazy { RelayPushHandler(this, applicationScope, callManager) }
+    internal val relayPushHandler by lazy {
+        RelayPushHandler(
+            this, applicationScope, callManager,
+            reregisterAccounts = { accountRepository.observeAccounts().first().filter { it.enabled }.forEach { registration.register(it.id) } },
+        )
+    }
 
     /** Activities that are visible now; zero means the app is in the background. */
     @Volatile private var startedActivities = 0
