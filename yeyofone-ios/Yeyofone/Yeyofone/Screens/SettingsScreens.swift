@@ -646,30 +646,9 @@ struct LanguageSettingsScreen: View {
     @Environment(AppStore.self) private var store
     @State private var languageTag = AppLanguagePreference.current
     @State private var restartNeeded = false
-    @AppStorage("autoTranslate") private var autoTranslate = true
-    @AppStorage("voiceAccent") private var accentTag = "en-US"
     @State private var expanded = false
-    @State private var showAccents = false
 
     var body: some View {
-        if showAccents {
-            SettingsPageLayout(title: "Voice Accent", onBack: { showAccents = false }) {
-                GroupSection(title: "Voice Accent") {
-                    ForEach(Array(appLanguages.enumerated()), id: \.element.id) { index, language in
-                        if index > 0 { RowDivider(leading: 20) }
-                        ChoiceRow(title: "\(language.flag)  \(language.label)", selected: language.tag == accentTag) {
-                            accentTag = language.tag
-                        }
-                    }
-                }
-                PageNote(text: "The accent used for spoken announcements, such as the caller's name.")
-            }
-        } else {
-            main
-        }
-    }
-
-    @ViewBuilder private var main: some View {
         let selected = appLanguages.first { $0.tag == languageTag } ?? appLanguages[0]
         VStack(spacing: 0) {
             BackHeader(title: "Language") { store.screen = .settings }
@@ -706,27 +685,18 @@ struct LanguageSettingsScreen: View {
                             .padding(.horizontal, 4)
                             .padding(.top, -12)
                     }
-                    GroupSection(title: "Voice & Translation", bordered: true) {
-                        ToggleRow(icon: "globe", tint: Palette.purple, tileBackground: Palette.purpleLight,
-                                  title: "Auto-Translate", subtitle: "Translate incoming messages", isOn: $autoTranslate)
-                        RowDivider(leading: 20)
-                        Button { showAccents = true } label: {
-                            IconRow(icon: "mic.fill", tint: Palette.pink, tileBackground: Palette.pinkLight,
-                                    title: "Voice Accent", subtitle: accentLabel)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    Text("This changes the text and menus in YeyoFone only. It doesn't translate calls or messages; see Translate.")
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .padding(.top, -12)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 24)
                 .padding(.bottom, 32)
             }
         }
-    }
-
-    private var accentLabel: String {
-        let american = String(localized: "American English")
-        return accentTag == "en-US" ? american : appLanguages.first { $0.tag == accentTag }?.label ?? american
     }
 
     private func languageRow(_ language: AppLanguage, trailing: String?, tint: Color) -> some View {

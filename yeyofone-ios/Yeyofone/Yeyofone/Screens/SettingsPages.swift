@@ -280,6 +280,7 @@ struct TranslateScreen: View {
                         title: "Coming soon",
                         subtitle: String(localized: "Live translation is being built and isn't available yet.")) { EmptyView() }
             }
+            PageNote(text: "This is separate from App language, which only changes YeyoFone's own text, and from call notes, which are written from a recording and work in English only for now.")
             PageButton(title: "Language settings") { store.screen = .languageSettings }
         }
     }

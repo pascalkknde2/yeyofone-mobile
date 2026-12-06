@@ -202,6 +202,7 @@ fun TranslateScreen(onLanguage: () -> Unit, onBack: () -> Unit) {
                 MoreRow(Icons.Default.HourglassTop, AccentOrange, AccentOrange.copy(alpha = .12f), stringResource(R.string.feature_coming_soon), stringResource(R.string.translate_status))
             }
         }
+        item { PageNote(stringResource(R.string.translate_not_same)) }
         item { PageButton(stringResource(R.string.translate_open_language), onClick = onLanguage) }
     }
 }
