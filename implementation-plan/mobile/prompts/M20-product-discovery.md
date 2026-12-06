@@ -145,3 +145,25 @@ Settings › Advanced has an **Audio output** section on both platforms: where c
 So the account-cause, microphone, audio-output and share rows now each have a device check on both platforms. A wrong-password fault was not tried on the iPhone, for the same fail2ban reason as on the Samsung.
 
 **Remaining for Diagnostics:** the call-quality chip on desktop, and a headset connected while looking at the audio output line.
+
+## Diagnostics: encryption indicator (6 December 2026)
+
+A chip under the call timer now says how much of the call is protected, on both platforms, with a lock icon. It appears as soon as the audio stream is known (the quality chip still waits 6 seconds).
+
+| Account transport | Audio | Chip |
+|---|---|---|
+| TLS | SRTP | **Encrypted** (green lock) |
+| TLS | plain RTP | Call setup encrypted, audio not (orange) |
+| not TLS | SRTP | Audio encrypted, but its keys are not protected (orange) |
+| not TLS | plain RTP | Not encrypted (grey, open lock) |
+
+The third row matters: SRTP keyed with SDES puts the key in the call setup, so over UDP or TCP anyone on the path can read it. The indicator doesn't call that encrypted. Whether the audio is SRTP is read from the live stream (`stream.proto` on Android; a new `srtp_active` field on the shared bridge's `YvCallQuality`, iOS xcframework rebuilt), not assumed from the account setting.
+
+**"Never silently downgrade":** an account set to require encryption already refuses an unencrypted call. M02 made required SRTP mandatory and only allowed on TLS, and the bridge rejects it over UDP or TCP. This adds the visible half: the person can see what each call actually got.
+
+**Evidence**
+- Unit tests on both platforms (`CallProtectionTest`, `tests/CallProtectionTests.swift`) cover the four rows and "nothing is claimed before the stream is known". Android release compile and lint, the iOS suite and the iOS Release build pass.
+- Samsung ↔ Moto call (UDP, no SRTP): the Moto showed **Not encrypted**. iPhone → Moto (`CallQualityDeviceTests`): **Not encrypted**.
+- **Not run on a device:** the Encrypted path, and refusal of a "require" account against a server without SRTP. The PBX has nothing listening on TCP 5061 or 5081 (only 5060 answered), so a TLS account cannot register against it. These need a TLS-capable PBX or a test server; M02's evidence used a loopback fixture.
+
+**Remaining from the M20 list:** the setup test step and the accessibility pass; plus the quality chip on desktop and a headset check of the audio output line.
