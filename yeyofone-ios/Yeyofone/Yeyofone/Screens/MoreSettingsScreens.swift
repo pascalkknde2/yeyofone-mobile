@@ -61,6 +61,14 @@ struct AdvancedSettingsScreen: View {
                             InfoRow(title: codec.name, detail: codec.detail)
                         }
                     }
+                    GroupSection(title: "Support") {
+                        ShareLink(item: supportReport, subject: Text("YeyoFone diagnostics")) {
+                            IconRow(icon: "square.and.arrow.up", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
+                                    title: "Share diagnostics",
+                                    subtitle: String(localized: "Your extension and server address, no passwords."))
+                        }
+                        .buttonStyle(.plain)
+                    }
                     VStack(alignment: .leading, spacing: 8) {
                         GroupSection(title: "Debugging") {
                             ToggleRow(icon: "ladybug.fill", tint: Palette.accentOrange, tileBackground: Palette.orangeLight,
@@ -103,6 +111,31 @@ struct AdvancedSettingsScreen: View {
         }
     }
 
+    /// The text shared with support: facts about this phone and each account, never a password.
+    private var supportReport: String {
+        var system = utsname()
+        uname(&system)
+        let model = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let info = Bundle.main.infoDictionary
+        let accounts = store.accounts.map { account in
+            let detail = store.registrationDetail[account.id]
+            return ReportAccount(
+                identity: "\(account.username)@\(account.domain)", transport: account.transport.rawValue.uppercased(),
+                port: account.port, encryption: account.srtpEnabled ? "required" : "optional", srtp: account.srtpEnabled,
+                ice: account.iceEnabled, enabled: account.enabled,
+                diagnosis: AccountDiagnosis.make(
+                    enabled: account.enabled, online: network.isOnline, state: store.registration[account.id] ?? .notRegistered,
+                    failureKind: detail?.failureKind ?? 0, sipCode: detail?.sipCode ?? 0))
+        }
+        return DiagnosticsReport.build(
+            generatedAt: Date(),
+            app: "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))",
+            system: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)", device: model,
+            network: network.reportWord,
+            microphone: { switch microphone { case .granted: "allowed"; case .denied: "not allowed"; default: "not asked" } }(),
+            accounts: accounts, codecs: Codec.supported.map(\.reportName))
+    }
+
     /// Whether the microphone is allowed, with a way to the system setting when it isn't.
     @ViewBuilder private var microphoneRow: some View {
         switch microphone {
@@ -135,11 +168,13 @@ struct AdvancedSettingsScreen: View {
 private struct Codec {
     let name: String
     let detail: String
+    /// The name as the SDP uses it, for support summaries.
+    let reportName: String
 
     static let supported = [
-        Codec(name: "G.722", detail: String(localized: "Wideband, 16 kHz")),
-        Codec(name: "G.711 μ-law (PCMU)", detail: String(localized: "Narrowband, 8 kHz")),
-        Codec(name: "G.711 A-law (PCMA)", detail: String(localized: "Narrowband, 8 kHz")),
+        Codec(name: "G.722", detail: String(localized: "Wideband, 16 kHz"), reportName: "G722/16000"),
+        Codec(name: "G.711 μ-law (PCMU)", detail: String(localized: "Narrowband, 8 kHz"), reportName: "PCMU/8000"),
+        Codec(name: "G.711 A-law (PCMA)", detail: String(localized: "Narrowband, 8 kHz"), reportName: "PCMA/8000"),
     ]
 }
 
@@ -159,6 +194,15 @@ private final class NetworkMonitor {
     deinit { monitor.cancel() }
 
     var isOnline: Bool { path?.status == .satisfied }
+
+    /// A fixed English word for support summaries.
+    var reportWord: String {
+        guard let path, path.status == .satisfied else { return "offline" }
+        if path.usesInterfaceType(.wifi) { return "wifi" }
+        if path.usesInterfaceType(.cellular) { return "mobile data" }
+        if path.usesInterfaceType(.wiredEthernet) { return "ethernet" }
+        return "connected"
+    }
 
     var label: String {
         guard let path, path.status == .satisfied else { return String(localized: "Offline") }
