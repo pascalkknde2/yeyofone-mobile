@@ -190,7 +190,6 @@
     </plurals>
     <string name="settings_enterprise">Inicio de sesión empresarial</string>
     <string name="settings_enterprise_subtitle">Conéctate con tu cuenta de trabajo</string>
-    <string name="new_badge">Nuevo</string>
     <string name="settings_audio">Audio</string>
     <string name="settings_audio_subtitle">Altavoz, micrófono, tonos</string>
     <string name="settings_video">Vídeo</string>

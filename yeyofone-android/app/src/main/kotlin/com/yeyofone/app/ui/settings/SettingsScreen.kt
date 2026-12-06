@@ -131,7 +131,6 @@ fun SettingsScreen(
                 TextPrimary,
                 stringResource(R.string.settings_enterprise),
                 stringResource(R.string.settings_enterprise_subtitle),
-                stringResource(R.string.new_badge),
                 action = onEnterpriseClick,
             ),
         ),
