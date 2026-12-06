@@ -591,4 +591,7 @@
     <string name="setup_echo_call">Echotest anrufen</string>
     <string name="setup_fix_first">Behebe die Prüfungen oben, um den Anruf zu aktivieren.</string>
     <string name="cd_account_enabled">%1$s aktivieren</string>
+    <string name="messages_channel_name">Nachrichten</string>
+    <string name="messages_channel_description">Neue Textnachrichten von anderen Nebenstellen</string>
+    <string name="messages_notification_private">Neue Nachricht</string>
 </resources>

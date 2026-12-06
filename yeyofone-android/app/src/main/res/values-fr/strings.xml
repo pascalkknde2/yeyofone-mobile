@@ -593,4 +593,7 @@
     <string name="setup_echo_call">Appeler le test d\'écho</string>
     <string name="setup_fix_first">Corrigez les vérifications ci-dessus pour activer l\'appel.</string>
     <string name="cd_account_enabled">Activer %1$s</string>
+    <string name="messages_channel_name">Messages</string>
+    <string name="messages_channel_description">Nouveaux messages texte d\'autres postes</string>
+    <string name="messages_notification_private">Nouveau message</string>
 </resources>

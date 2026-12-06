@@ -65,6 +65,14 @@ class YeyoFoneApplication : Application() {
             com.yeyofone.app.chat.ChatStore(java.io.File(filesDir, "chat.json")),
             engine,
             senderAccount = { accountRepository.observeAccounts().first().firstOrNull { it.enabled }?.id },
+            onIncomingText = { peer, body ->
+                // While a screen is showing, the unread count is enough; otherwise notify.
+                if (startedActivities == 0) applicationScope.launch {
+                    val name = contacts.observeAll().first().firstOrNull { it.number.trim() == peer }?.displayName ?: peer
+                    com.yeyofone.app.chat.ChatNotifications.show(this@YeyoFoneApplication, peer, name, body)
+                }
+            },
+            onRead = { peer -> com.yeyofone.app.chat.ChatNotifications.cancel(this, peer) },
         )
     }
     val registration by lazy {
@@ -92,8 +100,21 @@ class YeyoFoneApplication : Application() {
     internal val pushRegistrar by lazy { PushRegistrar(this, applicationScope) }
     internal val relayPushHandler by lazy { RelayPushHandler(this, applicationScope, callManager) }
 
+    /** Activities that are visible now; zero means the app is in the background. */
+    @Volatile private var startedActivities = 0
+
     override fun onCreate() {
         super.onCreate()
+        com.yeyofone.app.chat.ChatNotifications.ensureChannel(this)
+        registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: android.app.Activity) { startedActivities++ }
+            override fun onActivityStopped(activity: android.app.Activity) { startedActivities-- }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityResumed(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
         // Starting here (not just from MainActivity.onCreate()) ensures the SIP registration and
         // incoming-call notification path come up whenever the process is created for any reason
         // - including a push-triggered cold start - not only when the user opens the UI.

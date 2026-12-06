@@ -634,4 +634,7 @@
     <string name="setup_echo_call">Call the echo test</string>
     <string name="setup_fix_first">Fix the checks above to enable the call.</string>
     <string name="cd_account_enabled">Enable %1$s</string>
+    <string name="messages_channel_name">Messages</string>
+    <string name="messages_channel_description">New text messages from other extensions</string>
+    <string name="messages_notification_private">New message</string>
 </resources>
