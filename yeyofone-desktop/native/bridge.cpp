@@ -505,7 +505,7 @@ public:
     void mute(bool value) { {std::lock_guard<std::mutex> lock(mutex);latest.muted=value?1:0;}route();auto snap=snapshot();if(snap.audio_error)throw pj::Error(snap.audio_error,"audio","","",0); }
     // Media quality of the audio stream from RTCP and the receive counters; -1 means not known yet.
     YvCallQuality quality(){
-        YvCallQuality out{};out.rtt_ms=-1;out.jitter_ms=-1;out.loss_tenths=-1;
+        YvCallQuality out{};out.rtt_ms=-1;out.jitter_ms=-1;out.loss_tenths=-1;out.srtp_active=-1;
         if(media_index<0)return out;
         try{
             const auto stat=getStreamStat(static_cast<unsigned>(media_index));
@@ -515,6 +515,7 @@ public:
             if(received>0)out.jitter_ms=static_cast<int32_t>(stat.rtcp.rxStat.jitterUsec.last/1000);
             if(received+lost>0)out.loss_tenths=static_cast<int32_t>(lost*1000.0/(received+lost));
             const auto info=getStreamInfo(static_cast<unsigned>(media_index));
+            out.srtp_active=(info.proto&PJMEDIA_TP_PROFILE_SRTP)?1:0;
             const auto n=std::min(info.codecName.size(),sizeof(out.codec)-1);
             std::copy(info.codecName.begin(),info.codecName.begin()+n,out.codec);
         }catch(...){}
