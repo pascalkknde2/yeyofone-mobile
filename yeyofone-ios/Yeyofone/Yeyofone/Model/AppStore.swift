@@ -22,6 +22,8 @@ enum AppScreen: Equatable {
     case dial(destination: String)
     case accounts
     case accountDetail(UUID)
+    /// "Test your setup" for one account (registration, microphone, echo call).
+    case setupTest(UUID)
     case accountEditor(UUID?, scanned: ScannedSipAccount? = nil)
     case audioSettings, videoSettings, incomingCallsSettings, languageSettings, recordings
     case advancedSettings, socialSettings, about, licenses

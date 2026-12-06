@@ -325,6 +325,14 @@ struct AccountDetailScreen: View {
             .disabled(state == .registering)
             .opacity(state == .registering ? 0.6 : 1)
 
+            Button { store.screen = .setupTest(account.id) } label: {
+                Text("Test your setup")
+                    .appFont(size: 16, weight: .semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(Palette.textPrimary.opacity(0.08)))
+            }
+
             if account.enabled {
                 Button { confirmSignOut = true } label: {
                     Text("Sign Out")
