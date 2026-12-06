@@ -503,6 +503,23 @@ public:
         return result;
     }
     void mute(bool value) { {std::lock_guard<std::mutex> lock(mutex);latest.muted=value?1:0;}route();auto snap=snapshot();if(snap.audio_error)throw pj::Error(snap.audio_error,"audio","","",0); }
+    // Media quality of the audio stream from RTCP and the receive counters; -1 means not known yet.
+    YvCallQuality quality(){
+        YvCallQuality out{};out.rtt_ms=-1;out.jitter_ms=-1;out.loss_tenths=-1;
+        if(media_index<0)return out;
+        try{
+            const auto stat=getStreamStat(static_cast<unsigned>(media_index));
+            const auto rtt=stat.rtcp.rttUsec.last;
+            if(rtt>0)out.rtt_ms=static_cast<int32_t>(rtt/1000);
+            const double received=static_cast<double>(stat.rtcp.rxStat.pkt),lost=static_cast<double>(stat.rtcp.rxStat.loss);
+            if(received>0)out.jitter_ms=static_cast<int32_t>(stat.rtcp.rxStat.jitterUsec.last/1000);
+            if(received+lost>0)out.loss_tenths=static_cast<int32_t>(lost*1000.0/(received+lost));
+            const auto info=getStreamInfo(static_cast<unsigned>(media_index));
+            const auto n=std::min(info.codecName.size(),sizeof(out.codec)-1);
+            std::copy(info.codecName.begin(),info.codecName.begin()+n,out.codec);
+        }catch(...){}
+        return out;
+    }
     YvCall snapshot(){if(controls.transfer_pending&&std::chrono::steady_clock::now()-transfer_started>std::chrono::seconds(120)){controls.transfer_pending=0;controls.transfer_code=408;}update();std::lock_guard<std::mutex> lock(mutex);return latest;}
 };
 
@@ -986,6 +1003,11 @@ extern "C" int32_t yv_text_next(YvHandle* h,YvTextEvent* out) noexcept {
         }
         return 0;
     }catch(...){return -1;}
+}
+extern "C" int32_t yv_call_quality(YvHandle* h,uint64_t token,YvCallQuality* out) noexcept {
+    if(auto code=check(h))return code;if(!out)return -3;
+    auto found=h->calls.find(token);if(found==h->calls.end())return -6;
+    try{*out=found->second->quality();return 0;}catch(...){return -1;}
 }
 extern "C" int32_t yv_call_snapshot(YvHandle* h,uint64_t token,YvCall* out) noexcept {
     if(auto code=check(h))return code;if(!out)return -3;

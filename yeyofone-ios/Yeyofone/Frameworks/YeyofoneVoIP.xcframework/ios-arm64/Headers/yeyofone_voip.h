@@ -136,6 +136,11 @@ int32_t yv_text_receipt(struct YvHandle*, uint64_t account, const uint8_t* user,
 struct YvTextEvent { uint64_t account_token; int32_t kind; int32_t code; uint32_t user_len; uint8_t user[32]; uint32_t len; uint8_t body[4096]; };
 /* Next text event (oldest first). Returns 1 with an event, 0 when none. */
 int32_t yv_text_next(struct YvHandle*, struct YvTextEvent*) YV_NOEXCEPT;
+/* Media quality of a live call's audio stream. rtt_ms and jitter_ms are milliseconds, loss_tenths the
+ * share of packets lost in tenths of a percent (25 = 2.5%); each is -1 until it is known (the round
+ * trip needs the other end to send RTCP). codec is the negotiated codec name, empty when unknown. */
+struct YvCallQuality { int32_t rtt_ms; int32_t jitter_ms; int32_t loss_tenths; char codec[32]; };
+int32_t yv_call_quality(struct YvHandle*, uint64_t token, struct YvCallQuality*) YV_NOEXCEPT;
 #ifdef __cplusplus
 }
 #endif
