@@ -73,6 +73,9 @@ std::atomic_bool occupied{false};
 std::atomic<uint64_t> incoming_serial{1};
 const char* const HANDOFF_TYPE="application/vnd.yeyofone.handoff+json";
 constexpr size_t HANDOFF_MAX=1024;
+constexpr size_t TEXT_MAX=4096;
+const char* const TEXT_TYPE="text/plain";
+const char* const RECEIPT_TYPE="application/vnd.yeyofone.receipt";
 const char* const CONFERENCE_TYPE="application/vnd.yeyofone.conference+json";
 // SIP token characters (RFC 3261) that are safe inside a Replaces header value.
 bool token_char(unsigned char c){return std::isalnum(c)||std::strchr("-.!%*_+`'~",c)!=nullptr;}
@@ -111,6 +114,10 @@ public:
     std::deque<std::string> handoff;
     // Conference rosters from other extensions on this domain: (sender user, JSON body).
     std::deque<std::pair<std::string,std::string>> peer;
+    // Text chat events (kind 1 text, 2 receipt, 3 PBX answer to a text sent), oldest first.
+    struct TextEvent{int32_t kind;int32_t code;std::string user,body;};
+    std::deque<TextEvent> texts;
+    std::map<std::string,int> pending_texts;
     const uint64_t token;
     pj::TransportId transport = PJSUA_INVALID_ID;
     NativeAccount(uint64_t t,EngineEndpoint* e,YvHandle* h) : endpoint(e), owner(h), token(t) { latest.token = t; }
@@ -123,6 +130,22 @@ public:
     // Keeps handoff messages from this account's own address; everything else is ignored.
     void onInstantMessage(pj::OnInstantMessageParam& event) noexcept override {
         try {
+            const auto type=lower(event.contentType);
+            const bool receipt=type==RECEIPT_TYPE,text=type.rfind(TEXT_TYPE,0)==0;
+            if(receipt||text){
+                if(event.msgBody.empty()||event.msgBody.size()>TEXT_MAX)return;
+                const auto from=lower(event.fromUri);
+                const auto sip=from.find("sip:");if(sip==std::string::npos)return;
+                const auto at=from.find('@',sip+4);if(at==std::string::npos)return;
+                const auto user=from.substr(sip+4,at-(sip+4));
+                const auto host=from.substr(at+1,from.find_first_of(">;:",at+1)-(at+1));
+                // Only people on this account's own domain can message it.
+                if(user.empty()||user.size()>32||host!=lower(target_host))return;
+                std::lock_guard<std::mutex> lock(mutex);
+                if(texts.size()>=64)texts.pop_front();
+                texts.push_back({receipt?2:1,0,user,event.msgBody});
+                return;
+            }
             if(lower(event.contentType)==CONFERENCE_TYPE){
                 if(event.msgBody.empty()||event.msgBody.size()>HANDOFF_MAX)return;
                 const auto from=lower(event.fromUri);
@@ -148,6 +171,24 @@ public:
             handoff.push_back(event.msgBody);
         } catch (...) {}
     }
+    // The PBX's answer to a message. Only texts sent through yv_text_send are reported, since roster and handoff messages share this callback.
+    void onInstantMessageStatus(pj::OnInstantMessageStatusParam& event) noexcept override {
+        try {
+            const auto to=lower(event.toUri);
+            const auto sip=to.find("sip:");if(sip==std::string::npos)return;
+            const auto at=to.find('@',sip+4);if(at==std::string::npos)return;
+            const auto user=to.substr(sip+4,at-(sip+4));
+            std::lock_guard<std::mutex> lock(mutex);
+            const auto key=user+"\n"+event.msgBody;
+            auto found=pending_texts.find(key);if(found==pending_texts.end())return;
+            if(--found->second<=0)pending_texts.erase(found);
+            if(texts.size()>=64)texts.pop_front();
+            texts.push_back({3,event.code,user,event.msgBody});
+        } catch (...) {}
+    }
+    void add_pending_text(const std::string& user,const std::string& body){std::lock_guard<std::mutex> lock(mutex);++pending_texts[user+"\n"+body];}
+    void drop_pending_text(const std::string& user,const std::string& body){std::lock_guard<std::mutex> lock(mutex);auto found=pending_texts.find(user+"\n"+body);if(found!=pending_texts.end()&&--found->second<=0)pending_texts.erase(found);}
+    bool next_text(TextEvent& out){std::lock_guard<std::mutex> lock(mutex);if(texts.empty())return false;out=std::move(texts.front());texts.pop_front();return true;}
     bool next_peer(std::pair<std::string,std::string>& out){std::lock_guard<std::mutex> lock(mutex);if(peer.empty())return false;out=std::move(peer.front());peer.pop_front();return true;}
     bool next_handoff(std::string& out){std::lock_guard<std::mutex> lock(mutex);if(handoff.empty())return false;out=std::move(handoff.front());handoff.pop_front();return true;}
     YvRegistration snapshot() { std::lock_guard<std::mutex> lock(mutex); return latest; }
@@ -900,6 +941,47 @@ extern "C" int32_t yv_peer_next(YvHandle* h,YvPeerMessage* out) noexcept {
             std::copy(item.first.begin(),item.first.begin()+out->user_len,out->user);
             out->len=static_cast<uint32_t>(std::min(item.second.size(),sizeof(out->body)));
             std::copy(item.second.begin(),item.second.begin()+out->len,out->body);
+            return 1;
+        }
+        return 0;
+    }catch(...){return -1;}
+}
+// Text chat: a plain-text SIP MESSAGE to another extension on the account's domain. The PBX's answer
+// arrives later through yv_text_next (kind 3). A receipt (kind 2 at the other end) confirms arrival.
+static int32_t send_text_message(YvHandle* h,uint64_t account,const uint8_t* user,uint32_t user_len,const uint8_t* body,uint32_t len,bool receipt) noexcept {
+    if(auto code=check(h))return code;
+    if(!h->running||!user||user_len==0||user_len>32||!body||len==0||len>TEXT_MAX)return -6;
+    for(uint32_t i=0;i<user_len;++i){const char c=static_cast<char>(user[i]);if(!(std::isalnum(static_cast<unsigned char>(c))||c=='.'||c=='_'||c=='+'||c=='-'))return -6;}
+    for(uint32_t i=0;i<len;++i)if(body[i]==0)return -6;
+    auto found=h->accounts.find(account);if(found==h->accounts.end())return -6;
+    bool tracked=false;
+    const std::string name(reinterpret_cast<const char*>(user),user_len),content_text(reinterpret_cast<const char*>(body),len);
+    try{
+        std::string to="sip:"+name+"@"+found->second->target_host,text=content_text;
+        pj_str_t to_str=pj_str(&to[0]),mime=pj_str(const_cast<char*>(receipt?RECEIPT_TYPE:TEXT_TYPE)),content=pj_str(&text[0]);
+        if(!receipt){found->second->add_pending_text(lower(name),content_text);tracked=true;}
+        const auto status=pjsua_im_send(found->second->getId(),&to_str,&mime,&content,nullptr,nullptr);
+        if(status!=PJ_SUCCESS&&tracked)found->second->drop_pending_text(lower(name),content_text);
+        return status;
+    }catch(const pj::Error& e){if(tracked)found->second->drop_pending_text(lower(name),content_text);return e.status;}catch(...){if(tracked)found->second->drop_pending_text(lower(name),content_text);return -1;}
+}
+extern "C" int32_t yv_text_send(YvHandle* h,uint64_t account,const uint8_t* user,uint32_t user_len,const uint8_t* body,uint32_t len) noexcept {
+    return send_text_message(h,account,user,user_len,body,len,false);
+}
+extern "C" int32_t yv_text_receipt(YvHandle* h,uint64_t account,const uint8_t* user,uint32_t user_len,const uint8_t* body,uint32_t len) noexcept {
+    return send_text_message(h,account,user,user_len,body,len,true);
+}
+extern "C" int32_t yv_text_next(YvHandle* h,YvTextEvent* out) noexcept {
+    if(auto code=check(h))return code;if(!out)return -3;
+    try{
+        NativeAccount::TextEvent item;
+        for(auto& account:h->accounts){
+            if(!account.second->next_text(item))continue;
+            *out=YvTextEvent{};out->account_token=account.first;out->kind=item.kind;out->code=item.code;
+            out->user_len=static_cast<uint32_t>(std::min(item.user.size(),sizeof(out->user)));
+            std::copy(item.user.begin(),item.user.begin()+out->user_len,out->user);
+            out->len=static_cast<uint32_t>(std::min(item.body.size(),sizeof(out->body)));
+            std::copy(item.body.begin(),item.body.begin()+out->len,out->body);
             return 1;
         }
         return 0;
