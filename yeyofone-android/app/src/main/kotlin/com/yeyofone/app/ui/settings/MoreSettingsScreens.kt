@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
@@ -85,11 +86,14 @@ import com.yeyofone.app.ui.theme.BorderLight
 import com.yeyofone.app.ui.theme.CardWhite
 import com.yeyofone.app.ui.theme.GlassCard
 import com.yeyofone.app.ui.theme.InactiveGray
+import com.yeyofone.app.ui.theme.AccentRed
 import com.yeyofone.app.ui.theme.OrangeLight
 import com.yeyofone.app.ui.theme.PrimaryLight
 import com.yeyofone.app.ui.theme.SuccessLight
 import com.yeyofone.app.ui.theme.TextPrimary
 import com.yeyofone.app.ui.theme.TextSecondary
+import com.yeyofone.app.diagnostics.Cause
+import com.yeyofone.app.diagnostics.diagnose
 import com.yeyofone.core.model.RegistrationState
 import com.yeyofone.core.model.SipAccount
 import com.yeyofone.core.model.SipAccountId
@@ -138,6 +142,15 @@ fun AdvancedSettingsScreen(
                     if (index > 0) MoreDivider(start = 20.dp)
                     InfoRow(account.displayName, "sip:${account.username}@${account.server.domain}") {
                         StatusBadge(label, color)
+                    }
+                    // Say why, and what to do, when the account isn't simply working.
+                    val diagnosis = diagnose(account.enabled, network.label != R.string.network_offline, state)
+                    if (diagnosis.cause != Cause.WORKING && diagnosis.cause != Cause.CONNECTING && diagnosis.cause != Cause.TURNED_OFF) {
+                        val title = stringResource(diagnosis.cause.title) + (diagnosis.code?.let { " ($it)" } ?: "")
+                        MoreRow(
+                            Icons.Default.Warning, AccentRed, OrangeLight, title,
+                            diagnosis.cause.fix?.let { stringResource(it) }.orEmpty(),
+                        )
                     }
                 }
             }

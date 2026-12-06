@@ -578,4 +578,27 @@
     <string name="voicemail_call_mailbox">Call %1$s</string>
     <string name="language_app_note">This changes the text and menus in YeyoFone only. It doesn\'t translate calls or messages; see Translate.</string>
     <string name="translate_not_same">This is separate from App language, which only changes YeyoFone\'s own text, and from call notes, which are written from a recording and work in English only for now.</string>
+    <string name="diag_working">Working</string>
+    <string name="diag_turned_off">Turned off</string>
+    <string name="diag_turned_off_fix">Turn the account on in Accounts.</string>
+    <string name="diag_connecting">Connecting…</string>
+    <string name="diag_no_internet">No internet</string>
+    <string name="diag_no_internet_fix">Connect to Wi-Fi or mobile data.</string>
+    <string name="diag_wrong_credentials">Wrong username or password</string>
+    <string name="diag_wrong_credentials_fix">Check the username and password with your administrator.</string>
+    <string name="diag_unknown_extension">Extension not found</string>
+    <string name="diag_unknown_extension_fix">The server doesn\'t know this username. Check it in the account.</string>
+    <string name="diag_server_not_found">Server name not found</string>
+    <string name="diag_server_not_found_fix">Check the server address for typing mistakes.</string>
+    <string name="diag_server_not_answering">Server not answering</string>
+    <string name="diag_server_not_answering_fix">Check the address and port, then try another network; some networks block calling.</string>
+    <string name="diag_secure_failed">Secure connection failed</string>
+    <string name="diag_secure_failed_fix">The server\'s certificate or port may not suit TLS. Check the transport and port with your administrator.</string>
+    <string name="diag_server_refused">Server refused the account</string>
+    <string name="diag_server_refused_fix">The server answered with an error. Ask your administrator.</string>
+    <string name="diag_settings_invalid">Settings not valid</string>
+    <string name="diag_settings_invalid_fix">Open the account and check the server and port.</string>
+    <string name="diag_not_registered">Not registered</string>
+    <string name="diag_not_registered_fix">Wait a moment or turn the account off and on. If it stays, turn on the debug log.</string>
+    <string name="diag_section">Diagnosis</string>
 </resources>

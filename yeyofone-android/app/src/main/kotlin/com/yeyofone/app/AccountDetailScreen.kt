@@ -374,6 +374,25 @@ private fun ActionButtons(
                 Text(stringResource(R.string.sign_out), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
         }
+        var confirmDelete by remember { mutableStateOf(false) }
+        TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.delete), color = Danger, fontWeight = FontWeight.SemiBold)
+        }
+        if (confirmDelete) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                text = { Text(stringResource(R.string.confirm_delete)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        viewModel.deleteAccount(account.id) { viewModel.showAccounts() }
+                    }) { Text(stringResource(R.string.delete), color = Danger) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) { Text(stringResource(android.R.string.cancel)) }
+                },
+            )
+        }
     }
 }
 
