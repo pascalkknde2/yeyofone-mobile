@@ -4,6 +4,7 @@ import com.yeyofone.core.model.VoipError
 import com.yeyofone.core.voip.EngineState
 import com.yeyofone.core.voip.CallDialog
 import com.yeyofone.core.voip.HandoffMessage
+import com.yeyofone.core.voip.CallQuality
 import com.yeyofone.core.voip.IncomingText
 import com.yeyofone.core.voip.PeerMessage
 import com.yeyofone.core.voip.SipTextGateway
@@ -70,6 +71,8 @@ class PjsipEngine internal constructor(
     override suspend fun sendTextReceipt(accountId: SipAccountId, toUser: String, body: String) {
         withContext(dispatcher) { backend.sendTextReceipt(accountId, toUser, body) }
     }
+
+    override suspend fun callQuality(callId: String): CallQuality? = withContext(dispatcher) { backend.callQuality(callId) }
 
     override suspend fun sendText(accountId: SipAccountId, toUser: String, body: String) {
         withContext(dispatcher) { backend.sendText(accountId, toUser, body) }

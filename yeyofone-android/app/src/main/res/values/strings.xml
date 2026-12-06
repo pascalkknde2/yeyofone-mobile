@@ -601,4 +601,10 @@
     <string name="diag_not_registered">Not registered</string>
     <string name="diag_not_registered_fix">Wait a moment or turn the account off and on. If it stays, turn on the debug log.</string>
     <string name="diag_section">Diagnosis</string>
+    <string name="call_quality_good">Good</string>
+    <string name="call_quality_fair">Fair</string>
+    <string name="call_quality_poor">Poor</string>
+    <string name="call_quality_rtt">%1$d ms</string>
+    <string name="call_quality_jitter">jitter %1$d ms</string>
+    <string name="call_quality_loss">%1$s%% lost</string>
 </resources>

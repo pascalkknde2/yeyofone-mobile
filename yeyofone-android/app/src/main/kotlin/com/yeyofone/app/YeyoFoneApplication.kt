@@ -56,6 +56,8 @@ class YeyoFoneApplication : Application() {
     }
     /** Messages between this app and apps on other extensions (conference rosters). */
     val peerMessages: com.yeyofone.core.voip.SipPeerMessageGateway get() = engine
+    /** Round trip, jitter and loss of a live call, for the call screen. */
+    suspend fun callQuality(callId: String): com.yeyofone.core.voip.CallQuality? = engine.callQuality(callId)
     /** Text chat with other extensions, kept on this device. Started with the application so texts arrive while a screen is closed. */
     val chat by lazy {
         com.yeyofone.app.chat.ChatCoordinator(

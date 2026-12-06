@@ -110,6 +110,16 @@ data class NativeTransferEvent(
 )
 
 /** Platform-neutral gateway; implementations keep all PJSUA2 objects internal. */
+/** What the media stream of a live call is doing now; null fields are not known yet. */
+data class CallQuality(
+    /** Round trip to the other end, from RTCP; needs the other side to send RTCP reports. */
+    val roundTripMs: Int? = null,
+    val jitterMs: Int? = null,
+    /** Packets lost since the call began, as a percentage of those expected. */
+    val lossPercent: Double? = null,
+    val codec: String? = null,
+)
+
 interface SipCallGateway {
     val callEvents: Flow<NativeCallEvent>
     val mediaEvents: Flow<NativeMediaEvent> get() = emptyFlow()
@@ -117,6 +127,8 @@ interface SipCallGateway {
     suspend fun makeCall(accountId: SipAccountId, destination: String): String
     suspend fun answer(callId: String)
     suspend fun hangup(callId: String)
+    /** The media quality of a live call, or null when it has no audio stream yet. */
+    suspend fun callQuality(callId: String): CallQuality? = null
     suspend fun sendDtmf(callId: String, digit: Char): Unit = error("DTMF is not supported")
     suspend fun transfer(callId: String, destination: String): Unit = error("Transfer is not supported")
     suspend fun attendedTransfer(callId: String, destinationCallId: String): Unit =

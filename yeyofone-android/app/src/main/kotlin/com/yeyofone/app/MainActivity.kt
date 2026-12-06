@@ -1004,6 +1004,7 @@ private fun OutgoingCallHost(
     onMergeCalls: () -> Unit,
     onEndCall: () -> Unit,
 ) {
+    val context = LocalContext.current
     var transferOpen by remember(session.id) { mutableStateOf(false) }
     var moreOpen by remember(session.id) { mutableStateOf(false) }
     var keypadOpen by remember(session.id) { mutableStateOf(false) }
@@ -1076,6 +1077,7 @@ private fun OutgoingCallHost(
             onOpenMore = { moreOpen = true },
             recording = recording,
             assistant = assistant,
+            loadQuality = { (context.applicationContext as YeyoFoneApplication).callQuality(session.id.value) },
             onEndCall = onEndCall,
         )
     }
