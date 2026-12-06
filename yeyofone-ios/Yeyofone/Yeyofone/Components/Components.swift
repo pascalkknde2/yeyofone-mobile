@@ -291,6 +291,8 @@ struct CenteredBackHeader: View {
                     .foregroundStyle(Palette.textPrimary)
                     .frame(width: 48, height: 48)
             }
+            // Without a label VoiceOver reads the symbol name ("arrow left").
+            .accessibilityLabel(icon == "xmark" ? Text("Close") : Text("Back"))
             Spacer()
             Text(title)
                 .appFont(size: 18, weight: .bold)
