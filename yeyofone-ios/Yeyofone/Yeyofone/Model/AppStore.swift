@@ -33,14 +33,8 @@ enum AppScreen: Equatable {
 enum Tab: Int, CaseIterable {
     case home, keypad, contacts, calls, chat, settings
 
-    /// Chat isn't implemented, so like Android's release builds the tab only shows in debug builds.
-    static var visible: [Tab] {
-        #if DEBUG
-        allCases
-        #else
-        allCases.filter { $0 != .chat }
-        #endif
-    }
+    /// Every tab. Text chat (M11) works between extensions; attachments are not built yet.
+    static var visible: [Tab] { allCases }
 }
 
 /// Which page of the in-call flow is showing over the active call.
@@ -153,13 +147,20 @@ final class AppStore {
     /// Empty until a conversation is opened from the contact list or a call summary.
     var chatContactName = ""
     var chatContactNumber = ""
-    /// Every conversation this session, keyed by the contact's number.
-    var chatConversations: [String: [ChatMessage]] = [:]
+    /// Saved text history; see `ChatLog` for the status rules.
+    var chatLog = ChatLog()
+    /// Unread incoming texts per contact number, cleared when the conversation is opened.
+    var chatUnread: [String: Int] = [:]
     var chatContactOnline = false
-    var chatMessages: [ChatMessage] = []
     var contactTyping = false
 
+    /// Every conversation, keyed by the contact's number.
+    var chatConversations: [String: [ChatMessage]] { chatLog.peers.mapValues { $0.map(Self.chatMessage) } }
+    /// The open conversation.
+    var chatMessages: [ChatMessage] { chatLog.conversation(chatContactNumber).map(Self.chatMessage) }
+
     @ObservationIgnored private let persists: Bool
+    @ObservationIgnored private var chatTimers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var engine: SipEngine?
     @ObservationIgnored private var accountTokens: [UUID: UInt64] = [:]
     @ObservationIgnored private var nextAccountToken: UInt64 = 1
@@ -200,6 +201,7 @@ final class AppStore {
         contacts = LocalStore.load([Contact].self, from: "contacts") ?? []
         history = LocalStore.load([CallLog].self, from: "history") ?? []
         forwarding = LocalStore.load([UUID: ForwardingState].self, from: "forwarding") ?? [:]
+        chatLog = ChatLog(saved: LocalStore.load([StoredText].self, from: "chat") ?? [])
         relayCredentialAccounts = Set(accounts.map(\.id).filter { relayCredential(for: $0) != nil })
         startEngine()
         audioRouteTask = Task { [weak self] in
@@ -1314,6 +1316,9 @@ final class AppStore {
             },
             onPeerMessage: { _, user, data in
                 Task { @MainActor [weak self] in self?.receiveRoster(from: user, data: data) }
+            },
+            onText: { event in
+                Task { @MainActor [weak self] in self?.receiveText(event) }
             }
         )
         self.engine = engine
@@ -1645,25 +1650,107 @@ final class AppStore {
 
     // MARK: Chat
 
+    /// How long the PBX has to answer a text, and then the other app to confirm it, before it counts as not delivered.
+    private static let answerTimeout: Duration = .seconds(20)
+    private static let receiptTimeout: Duration = .seconds(30)
+
+    private static func chatMessage(_ text: StoredText) -> ChatMessage {
+        var message = ChatMessage(content: text.body, timestamp: text.at.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)),
+                                  isOutgoing: text.outgoing)
+        message.id = text.id
+        message.status = switch text.status {
+        case .sending: .sending
+        case .failed: .failed
+        case .delivered: .delivered
+        default: .sent
+        }
+        return message
+    }
+
     /// Opens (or reopens, keeping its messages) the conversation with `number`.
     func openChat(number: String, name: String) {
         let key = number.trimmingCharacters(in: .whitespaces)
         chatContactNumber = key
         chatContactName = name.isEmpty ? key : name
         chatContactOnline = false
-        chatMessages = chatConversations[key] ?? []
+        chatUnread[key] = nil
         contactTyping = false
         screen = .chat
     }
 
     func sendChatMessage(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        let time = Date().formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        chatMessages.append(ChatMessage(content: String(trimmed.prefix(2_000)), timestamp: time, isOutgoing: true))
-        if !chatContactNumber.isEmpty { chatConversations[chatContactNumber] = chatMessages }
+        guard !chatContactNumber.isEmpty,
+              let stored = chatLog.addOutgoing(peer: chatContactNumber, body: String(text.prefix(2_000))) else { return }
         contactTyping = false
+        saveChat()
+        dispatchText(stored)
     }
+
+    /// Sends a text that failed again.
+    func retryChat(_ id: UUID) {
+        guard let stored = chatLog.text(id), stored.status == .failed else { return }
+        chatLog.setStatus(id, .sending)
+        dispatchText(stored)
+    }
+
+    func deleteChat(_ id: UUID) {
+        chatTimers[id]?.cancel()
+        chatLog.remove(id)
+        saveChat()
+    }
+
+    private func dispatchText(_ stored: StoredText) {
+        chatTimers[stored.id]?.cancel()
+        guard let engine, let account = outgoingAccount, let token = accountTokens[account.id] else {
+            failText(stored.id)
+            return
+        }
+        startChatTimer(stored.id, after: Self.answerTimeout, from: .sending)
+        engine.sendText(account: token, user: stored.peer, body: stored.body) { [weak self] code in
+            if code != 0 { self?.failText(stored.id) }
+        }
+    }
+
+    private func startChatTimer(_ id: UUID, after delay: Duration, from status: TextStatus) {
+        chatTimers[id]?.cancel()
+        chatTimers[id] = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.chatLog.setStatus(id, .failed, onlyIf: status)
+            self?.saveChat()
+        }
+    }
+
+    private func failText(_ id: UUID) {
+        chatTimers[id]?.cancel()
+        chatLog.setStatus(id, .failed)
+        saveChat()
+    }
+
+    private func receiveText(_ event: TextEvent) {
+        switch event.kind {
+        case 1:
+            chatLog.addIncoming(peer: event.user, body: event.body)
+            if screen != .chat || chatContactNumber != event.user { chatUnread[event.user, default: 0] += 1 }
+            // Lets the sender's app know it arrived; the PBX answers 202 whether or not it did.
+            if let engine { engine.sendText(account: event.account, user: event.user, body: event.body, receipt: true) }
+        case 2:
+            if let id = chatLog.receipt(peer: event.user, body: event.body) {
+                chatTimers[id]?.cancel()
+                chatTimers[id] = nil
+            }
+        case 3:
+            let accepted = (200...299).contains(Int(event.code))
+            guard let id = chatLog.answered(peer: event.user, body: event.body, accepted: accepted) else { break }
+            chatTimers[id]?.cancel()
+            if accepted { startChatTimer(id, after: Self.receiptTimeout, from: .sent) } else { chatTimers[id] = nil }
+        default:
+            return
+        }
+        saveChat()
+    }
+
+    private func saveChat() { save(chatLog.messages, to: "chat") }
 }
 
 /// Sample content for SwiftUI previews and screenshots; the real app starts empty.

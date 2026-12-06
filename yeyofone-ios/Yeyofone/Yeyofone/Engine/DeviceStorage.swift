@@ -87,7 +87,7 @@ enum LocalStore {
             PasswordStore.deletePassword(for: account.id, kind: .relay(for: account))
             PasswordStore.deletePassword(for: account.id, kind: .relayCredential)
         }
-        for name in ["accounts", "preferences", "contacts", "history", "forwarding"] {
+        for name in ["accounts", "preferences", "contacts", "history", "forwarding", "chat"] {
             try? FileManager.default.removeItem(at: url(name))
         }
     }
