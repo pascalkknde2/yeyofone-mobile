@@ -38,7 +38,6 @@ class CallRepositoryTest {
         assertEquals("1001", callLog.dialDestination)
         assertEquals(60, callLog.duration?.seconds)
         assertEquals(CallType.OUTGOING, callLog.callType)
-        assertFalse(callLog.hasVoicemail)
     }
 
     @Test

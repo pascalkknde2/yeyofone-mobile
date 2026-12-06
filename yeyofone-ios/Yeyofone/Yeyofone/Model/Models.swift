@@ -60,7 +60,6 @@ struct CallLog: Identifiable, Equatable, Codable {
     var callType: CallType
     var timestamp: Date
     var duration: TimeInterval?
-    var hasVoicemail = false
 }
 
 enum CallState: Equatable {

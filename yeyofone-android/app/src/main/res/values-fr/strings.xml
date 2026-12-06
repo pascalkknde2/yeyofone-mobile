@@ -241,7 +241,6 @@
     <string name="chat_empty">Aucun message pour l’instant</string>
     <string name="edit_call_history">Modifier l’historique des appels</string>
     <string name="call_contact">Appeler %1$s</string>
-    <string name="play_voicemail">Écouter le message vocal de %1$s</string>
     <string name="call_duration_minutes_seconds">%1$d min %2$02d s</string>
     <string name="call_duration_seconds">%1$d s</string>
     <string name="call_metadata">%1$s • %2$s</string>
@@ -538,4 +537,5 @@
     <string name="call_could_not_be_placed">Impossible de passer l’appel. Vérifiez que le compte est connecté.</string>
     <string name="chat_sending">Envoi…</string>
     <string name="chat_not_sent_retry">Non remis · Touchez pour réessayer</string>
+    <string name="voicemail_call_mailbox">Appeler le %1$s</string>
 </resources>
