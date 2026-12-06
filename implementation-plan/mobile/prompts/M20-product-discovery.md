@@ -95,3 +95,27 @@ Settings › Advanced now has a **Microphone** section on both platforms: "Allow
 **Evidence:** Samsung (Android debug build): "Allowed" with the permission granted; after revoking it with `adb shell pm revoke`, the app asked again at launch, and after I denied it the line read "Not allowed" and tapping it opened the app's system settings page. I re-granted the permission afterwards. Android compile passes; the iOS Release build passes. The iPhone page and the iOS denied state were not viewed on a device.
 
 **Still open for Diagnostics:** a copyable summary for support, the iPhone check of the account-cause and microphone rows, and a speaker/route line.
+
+## Diagnostics: support summary (6 December 2026)
+
+Settings › Advanced › **Share diagnostics** opens the system share sheet with a plain-text summary, so a person with a problem can send it to whoever supports them. It is always English with fixed words, whatever language the app is shown in:
+
+```
+YeyoFone diagnostics
+Contains your extension and server address, no passwords.
+Generated: 2026-12-06T18:30:00Z
+App: 0.1.0 (release)
+System: Android 17 (API 37)
+Device: samsung SM-S...
+Network: wifi
+Microphone: allowed
+Accounts: 1
+- 1001@sysinfos.co.uk | UDP port 5060 | encryption optional | srtp off | ice off | enabled | registration: working
+Audio codecs: G722/16000, PCMU/8000, PCMA/8000
+```
+
+**What it leaves out:** passwords, authentication usernames, display names, STUN/TURN credentials and any call history or numbers dialled. It does include the extension and server address, which support needs, and says so on the first line and under the button. A failing account shows the cause code (for example `wrong_credentials (SIP 403)`); the codes are the same on both platforms and don't change with the app language.
+
+**Evidence:** exact-text unit tests on both platforms (`DiagnosticsReportTest`, `tests/DiagnosticsReportTests.swift`) and the Android and iOS builds pass. On the Samsung the share sheet opened with the subject "YeyoFone diagnostics". I did not read the full text off a device, and the iPhone's share sheet was not opened.
+
+**Remaining for Diagnostics:** the iPhone check of the account-cause, microphone and share rows; a speaker/route line; showing the quality chip on desktop.
