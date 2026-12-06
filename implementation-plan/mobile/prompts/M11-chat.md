@@ -46,3 +46,20 @@ Record the options, recommendation and outstanding product decision. A deferred 
 - Apps that don't send receipts (anything older than this change) show "Not delivered" although the text arrived; a retry would duplicate it.
 - A text is sent from the first enabled account; there's no per-conversation account choice.
 - Desktop has no text chat.
+
+## Android notification for new texts (6 December 2026)
+
+A text that arrives while no YeyoFone screen is showing now raises a notification on Android, from the connection the app already keeps to the PBX. Tapping it opens that conversation; reading the conversation, or tapping, removes it. While a screen is showing, nothing is posted, since the unread count on the Chat list covers that.
+
+- **Privacy:** the notification is private on the lock screen. It shows only "New message" there, not the sender or the text; both appear once the phone is unlocked.
+- **Channel:** "Messages" (high importance), so the person can mute it separately from calls.
+- **Name:** the contact's name if the extension is in Contacts, otherwise the extension.
+- **Opening it:** the tap intent accepts only a plain extension (letters, digits and `. _ + -`, up to 32 characters), so another app can't make YeyoFone open an arbitrary string.
+
+**Evidence (Samsung, debug build; Moto sending):** with the Samsung on its home screen, a text from the Moto produced a "Sarah Ndion — Notify test from Moto" notification in the YeyoFone group; tapping it opened that conversation with the text at the bottom and the notification was gone from the active list afterwards (1 before, 0 after). With the app open on its Home screen, a text from the Moto posted none (0 active). Unit tests (`ChatCoordinatorTest`: incoming callback once per text, read callback; `ChatNotificationIntentTest`), release compile and lint pass.
+
+**Not done**
+- One notification per person, replaced by each new text; a burst shows only the latest, not a stack of lines or a reply action.
+- Texts arrive only while the phone's connection to the PBX is up. If Android has stopped the service (battery limits) or the phone is offline, the text is lost, as the PBX does not queue (see the limits above). Push through the relay (M05) is the fix.
+- iOS has no equivalent: a background iPhone is not registered until PushKit (M04).
+- Not checked: the lock-screen appearance on the device, and the notification permission prompt on a fresh install (the Samsung already had it allowed).
