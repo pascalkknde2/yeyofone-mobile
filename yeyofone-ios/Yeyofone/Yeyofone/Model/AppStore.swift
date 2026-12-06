@@ -1391,6 +1391,11 @@ final class AppStore {
         engine?.setCallReceiveGain(Float(0.5 + min(max(value, 0), 1)))
     }
 
+    /// Whether a call's account signals over TLS, for the encryption indicator.
+    func callOverTLS(_ session: CallSession) -> Bool {
+        accounts.first { accountTokens[$0.id] == session.accountToken }?.transport == .tls
+    }
+
     private func apply(_ snapshot: EngineSnapshot) {
         for (id, token) in accountTokens {
             guard let update = snapshot.registrations[token],

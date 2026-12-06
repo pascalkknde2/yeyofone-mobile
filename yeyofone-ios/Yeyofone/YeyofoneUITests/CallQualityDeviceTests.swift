@@ -31,6 +31,9 @@ final class CallQualityDeviceTests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         print("QUALITY \(seen ? chip.label : "NO_CHIP")")
+        // The encryption chip shows as soon as the stream is known; a plain UDP account should read "Not encrypted".
+        let protection = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Encrypted", "Not encrypted", "Call setup encrypted, audio not", "Audio encrypted, but its keys are not protected"])).firstMatch
+        print("PROTECTION \(protection.waitForExistence(timeout: 10) ? protection.label : "NO_CHIP")")
         // The first RTCP sample can be off; read it again as the call goes on.
         for _ in 0..<5 {
             Thread.sleep(forTimeInterval: 4)

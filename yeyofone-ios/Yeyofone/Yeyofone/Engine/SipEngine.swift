@@ -422,7 +422,8 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
             roundTripMs: raw.rtt_ms >= 0 ? Int(raw.rtt_ms) : nil,
             jitterMs: raw.jitter_ms >= 0 ? Int(raw.jitter_ms) : nil,
             lossPercent: raw.loss_tenths >= 0 ? Double(raw.loss_tenths) / 10 : nil,
-            codec: codec.isEmpty ? nil : codec
+            codec: codec.isEmpty ? nil : codec,
+            srtpActive: raw.srtp_active >= 0 ? raw.srtp_active != 0 : nil
         )
     }
 

@@ -15,6 +15,8 @@ nonisolated struct CallQuality: Equatable, Sendable {
     /// Packets lost since the call began, as a percentage of those expected.
     var lossPercent: Double?
     var codec: String?
+    /// Whether the audio is carried over SRTP (encrypted); nil until the stream is known.
+    var srtpActive: Bool?
 
     enum Rating { case good, fair, poor }
 
@@ -27,5 +29,27 @@ nonisolated struct CallQuality: Equatable, Sendable {
         if loss > 5 || rtt > 400 || jitter > 80 { return .poor }
         if loss > 1 || rtt > 250 || jitter > 30 { return .fair }
         return .good
+    }
+}
+
+/// How much of a call is protected from someone on the network.
+nonisolated enum CallProtection: Equatable {
+    /// Call setup over TLS and the audio over SRTP.
+    case encrypted
+    /// TLS for call setup only; the audio travels in the clear.
+    case setupOnly
+    /// SRTP, but its keys were sent over an unprotected connection, so anyone watching could decrypt it.
+    case audioKeysExposed
+    case none
+
+    /// `tls` is the account's transport; `srtp` is whether the call's audio is SRTP, nil until known.
+    static func of(tls: Bool, srtp: Bool?) -> CallProtection? {
+        guard let srtp else { return nil }
+        switch (tls, srtp) {
+        case (true, true): return .encrypted
+        case (true, false): return .setupOnly
+        case (false, true): return .audioKeysExposed
+        case (false, false): return CallProtection.none
+        }
     }
 }

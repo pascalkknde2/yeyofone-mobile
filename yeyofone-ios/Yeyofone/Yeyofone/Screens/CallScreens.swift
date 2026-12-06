@@ -40,6 +40,10 @@ struct OutgoingCallScreen: View {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         CallerIdentity(name: session.remoteName, status: status(at: context.date))
                     }
+                    if !session.held, let protection = CallProtection.of(tls: store.callOverTLS(session),
+                                                                         srtp: store.callQualities[session.token]?.srtpActive) {
+                        ProtectionChip(protection: protection)
+                    }
                     // The first RTCP reports of a call are unreliable (hundreds of ms of round trip), so wait a few seconds.
                     if !session.held, let connectedAt = session.connectedAt, Date().timeIntervalSince(connectedAt) > 6,
                        let quality = store.callQualities[session.token], let rating = quality.rating {
@@ -106,6 +110,33 @@ struct OutgoingCallScreen: View {
         if session.held { return CallState.held.label }
         guard let connectedAt = session.connectedAt else { return session.state.label }
         return DurationFormat.clock(date.timeIntervalSince(connectedAt))
+    }
+}
+
+/// Whether the call is encrypted, with a lock.
+private struct ProtectionChip: View {
+    let protection: CallProtection
+
+    var body: some View {
+        let color: Color = switch protection {
+        case .encrypted: Palette.accentGreen
+        case .setupOnly, .audioKeysExposed: Palette.accentOrange
+        case .none: Palette.textSecondary
+        }
+        let label: String = switch protection {
+        case .encrypted: String(localized: "Encrypted")
+        case .setupOnly: String(localized: "Call setup encrypted, audio not")
+        case .audioKeysExposed: String(localized: "Audio encrypted, but its keys are not protected")
+        case .none: String(localized: "Not encrypted")
+        }
+        HStack(spacing: 8) {
+            Image(systemName: protection == .encrypted ? "lock.fill" : "lock.open.fill").appFont(size: 11)
+            Text(label).appFont(size: 12, weight: .bold)
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(Capsule().fill(color.opacity(0.12)))
+        .accessibilityElement(children: .combine)
     }
 }
 
