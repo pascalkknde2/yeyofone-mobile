@@ -21,9 +21,9 @@ Generated Java belongs under `core/voip-pjsip/src/pjsip/java/org/pjsip/pjsua2`. 
 
 ## Feature policy
 
-TLS, SRTP, Opus, G.722, PCMA and PCMU must be confirmed from configure/build output before being advertised. OpenSSL and Oboe are not yet integrated, so Phase 2 cannot claim those optional features. NDK r28 provides flexible 16 KiB page-size linking support required for modern Android delivery.
+TLS, SRTP, G.722, PCMA and PCMU must be confirmed from configure/build output before being advertised. Oboe is not integrated, so the release cannot claim it. NDK r28 provides flexible 16 KiB page-size linking support required for modern Android delivery.
 
-This build enables SRTP, G.711 (PCMA/PCMU), G.722, Speex AEC, WebRTC AEC, and Android audio. TLS and Opus are disabled because OpenSSL and Opus were not supplied. The app packages `arm64-v8a` and `armeabi-v7a` (32-bit phones such as the moto g pure) for devices and `x86_64` for emulators. `tools/build-pjsip-android.sh` builds all three; set `ABIS` (for example `ABIS=armeabi-v7a`) to build only some of them.
+This build enables SIP TLS (statically linked OpenSSL), SRTP, G.711 (PCMA/PCMU), G.722, Speex AEC, WebRTC AEC, and Android audio. Opus is not built (decision M09, 6 December 2026); see `core/voip-pjsip/third_party/pjproject/SOURCE.md`. The app packages `arm64-v8a` and `armeabi-v7a` (32-bit phones such as the moto g pure) for devices and `x86_64` for emulators. `tools/build-pjsip-android.sh` builds all three; set `ABIS` (for example `ABIS=armeabi-v7a`) to build only some of them.
 
 ## License gate
 
