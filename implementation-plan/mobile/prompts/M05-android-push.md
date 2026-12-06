@@ -61,3 +61,22 @@ The call dropped on the Moto at 20:23:07, 32 s after answering, while the Samsun
 - Force-stop, recorded separately.
 
 **Risk note:** with today's always-on foreground service, an unexpected death recovers in about 6 s with no push. Push matters for longer outages: OEM battery killers, the service not restarting, Doze, and reboots before first unlock.
+
+## Relay rollout: what exists now (6 December 2026)
+
+Chosen with the product owner: stage the relay on this Mac behind a tunnel, and write the FreeSWITCH adapter now and test it against the PBX together.
+
+**Checked:** the relay's test suite passes (120 tests with the new adapter tests); `docker compose build` builds the image (first time verified); the built container starts and serves the API: a device registered, a PBX `ringing` event queued one wake, a `cancelled` event followed it with sequence 2, and a device credential was refused (403) on the PBX endpoint.
+
+**Built (in `yeyofone-push-relay`, uncommitted there):**
+- `adapter/`: the FreeSWITCH wake adapter. A Lua hook (`yeyo_wake.lua`) for one pilot extension raises a `yeyo::wake` event, plays ringback without answering and waits up to 8 s for the phone to register; a small daemon on the PBX host (Python standard library only) turns that into a relay `ringing` event, tells the held call when the phone registered, and sends exactly one `answered`, `cancelled` or `expired`. Events are stored in a SQLite outbox and retried with the same id until the call's deadline, and live calls survive an adapter restart. 17 tests cover the rules, the Event Socket framing and the outbox against the real relay application.
+- `deploy/STAGING-ON-A-MAC.md`: the exact steps and what the owner must provide.
+
+**Found and fixed on the Android side:** a wake push only started the calling service, which does nothing when it is already running. A phone that was awake but whose registration had gone stale would never send the REGISTER the PBX is waiting for, so every such call would have waited out the full 8 s. The wake handler now forces a fresh REGISTER for every enabled account. Unit tests, release compile and lint pass; not yet seen on a device with a real push.
+
+**Not verified, and why**
+- The adapter has never run against the real PBX. `adapter/README.md` lists five assumptions the first run must check (the `sofia::register` header names, `Bridge-A-Unique-ID` on the bridge event, `mod_lua` and `ring_ready`, order of push and REGISTER, and that the normal bridge finds the fresh contact).
+- No real push has been sent: the worker needs a Firebase service-account key for project `yeyofone`, which the owner must create (the relay's compose file mounts `secrets/firebase.json`).
+- A stable HTTPS name is needed before a release app can be built, because the relay URL is baked into the build (`-PpushRelayUrl`).
+
+**Needs the owner:** the Firebase key; a hostname for the relay and a tunnel (a named Cloudflare Tunnel on a hostname they control is the practical choice); and, on the PBX, the read-only `fs_cli` facts, the Lua file and dialplan entry for one pilot extension, and the adapter service, following the backup steps first. PBX writes are run by the owner, not this session.
