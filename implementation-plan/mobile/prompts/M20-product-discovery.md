@@ -131,3 +131,17 @@ Settings › Advanced has an **Audio output** section on both platforms: where c
 **Evidence:** Samsung (Android debug build): "Earpiece — Available: Earpiece, Speaker". The updated exact-text report tests pass on both platforms, Android release compile and lint pass, and the iOS Release build passes. Not viewed on the iPhone, and not run with a Bluetooth or wired headset connected.
 
 **Remaining for Diagnostics:** the iPhone check of the account-cause, microphone, audio-output and share rows (a single device test would cover them all), and showing the call-quality chip on desktop.
+
+## Diagnostics: iPhone check (6 December 2026)
+
+`DiagnosticsDeviceTests` (opt-in with `TEST_RUNNER_YF_DIAG=1`) walks Settings › Advanced on the iPhone (iOS 26.6.2, Release build, USB) and reads what the page shows. Results from the passing run:
+
+- **Microphone:** "Allowed — Other people can hear you on calls."
+- **Audio output:** "Speaker — Available: Earpiece, Speaker". Outside a call the system reports the loudspeaker, as the notes for that line warned.
+- **Account:** "Dany Kankonde · Registered · sip:1008@sysinfos.co.uk" with no cause row.
+- **Support:** the "Share diagnostics" row is there ("Your extension and server address, no passwords.") and tapping it opens the system share sheet.
+- **A fault:** a throwaway account with a made-up server name (`nosuch.sysinfos.co.uk`, no traffic reaches the PBX) showed "Registration failed" with **"Server name not found — Check the server address for typing mistakes."** The test then deleted it, leaving only the phone's own account. A first, interrupted run had left two such accounts; a cleanup test (`YF_DIAG=cleanup`) removed them and the final run confirmed 0 remain.
+
+So the account-cause, microphone, audio-output and share rows now each have a device check on both platforms. A wrong-password fault was not tried on the iPhone, for the same fail2ban reason as on the Samsung.
+
+**Remaining for Diagnostics:** the call-quality chip on desktop, and a headset connected while looking at the audio output line.
