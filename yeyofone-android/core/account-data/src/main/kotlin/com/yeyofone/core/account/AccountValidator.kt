@@ -9,6 +9,9 @@ import java.net.URI
 object AccountValidator {
     private val userPattern = Regex("^[^\\s<>@;:,]+$")
     private val phonePattern = Regex("^[+*#0-9A-Da-d]{1,32}$")
+    // The push relay accepts only these characters for a forwarding destination (relay/validation.py),
+    // because the value goes into the PBX dialplan; the DTMF letters A-D are refused with a 400.
+    private val forwardingPattern = Regex("^[+*#0-9]{1,32}$")
 
     fun validate(draft: AccountDraft) {
         requireText("displayName", draft.displayName, 1, 80)
@@ -47,8 +50,8 @@ object AccountValidator {
         }
     }
 
-    /** True for destinations in the same character set accepted for voicemailNumber/callerId. */
-    fun isValidPhoneDestination(value: String): Boolean = value.isNotBlank() && phonePattern.matches(value)
+    /** True for a call-forwarding destination: digits, plus, star and hash, as the push relay accepts. */
+    fun isValidPhoneDestination(value: String): Boolean = value.isNotBlank() && forwardingPattern.matches(value)
 
     private fun validateUser(field: String, value: String) {
         requireText(field, value, 1, 128)

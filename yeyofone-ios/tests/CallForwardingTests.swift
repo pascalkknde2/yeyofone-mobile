@@ -48,7 +48,7 @@ import Foundation
 
         // Destinations: same rule as Android's AccountValidator.
         for good in ["400", "+447700900010", "*72", "#21#"] { precondition(ForwardingRelay.isValidDestination(good), good) }
-        for bad in ["", "40 0", "sip:400@pbx", String(repeating: "1", count: 33)] { precondition(!ForwardingRelay.isValidDestination(bad), bad) }
+        for bad in ["", "40 0", "12A", "d99", "sip:400@pbx", String(repeating: "1", count: 33)] { precondition(!ForwardingRelay.isValidDestination(bad), bad) }
 
         // Without a credential nothing is sent.
         let semaphore = DispatchSemaphore(value: 0)

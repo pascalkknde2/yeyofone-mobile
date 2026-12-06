@@ -113,9 +113,10 @@ enum ForwardingRelay {
         return url
     }
 
-    /// Same rule as Android's `AccountValidator.isValidPhoneDestination`.
+    /// Same rule as Android's `AccountValidator.isValidPhoneDestination` and the relay's
+    /// `forwarding_destination` (digits, `+`, `*`, `#`; the DTMF letters A–D are refused with a 400).
     static func isValidDestination(_ value: String) -> Bool {
-        (1...32).contains(value.count) && value.allSatisfy { "+*#0123456789ABCDabcd".contains($0) }
+        (1...32).contains(value.count) && value.allSatisfy { "+*#0123456789".contains($0) }
     }
 
     /// The relay needs both keys on every PUT, with `destination` as JSON null when forwarding is off.
