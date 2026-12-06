@@ -43,7 +43,7 @@ PBX: sysinfos.co.uk FreeSWITCH, over UDP.
 | A6a | Bluetooth headset routes the call (Samsung, AirPods over HFP; 6 December 2026) | With the AirPods connected, the communication device moved from `bt_a2dp` (media) to `bt_sco` when the echo call connected. Audio mode 3 (in communication) owned by YeyoFone, with a route client on `bt_sco`. | Pass |
 | A6b | In-call output picker | More › Output device listed Earpiece, Speaker and "Pascal's AirPods - Find My" (selected). Speaker → `speaker`, Earpiece → `earpiece`, AirPods → `bt_sco`, each applied by Android. | Pass |
 | A6c | Headset disconnects mid-call | AirPods put in their case at about 00:35. The route moved `bt_sco` → `earpiece` at 00:35:08 with the call still up; you heard the audio from the phone. The output row then read "Earpiece", and the call ended normally after 2:24. | Pass |
-| A6d | Wired headset; headset routing on iOS | Not run. | Pending |
+| A6d | Wired headset (Android and iOS) | Not run; needs a wired or USB-C headset. | Pending |
 | A7 | Screen lock during an active call | Not run as a separate check. A4's call stayed up with the keyguard showing. | Pending |
 
 **iOS matrix (Release build of `719a646`, iPhone 13 Pro Max, iOS 26.6.2, extension 1008)**
@@ -57,6 +57,8 @@ Driven by the new device test `YeyofoneUITests/VoiceMatrixDeviceTests` (one meth
 | I3 | Caller cancels while ringing | App in the foreground. The ring stopped within 2 s of the 487; Recents: Missed. | Pass |
 | I4 | Call waiting during `*9196`: hold & accept, swap both ways, waiting caller hangs up, decline a second waiting call | Waiting UI shown. Hold & Accept connected the Samsung, and the hold banner appeared. Swap worked both ways. After the Samsung hung up, the held echo call remained. The second waiting call was declined and the echo continued. | Pass; the caller kept ringing after the decline (S1) |
 | I5 | Locked iPhone | Full-screen CallKit UI with "slide to answer". The test slid to answer and the call connected (200). Hang-up ended it. | Pass |
+
+| I6 | Bluetooth headset (AirPods connected to the iPhone; 6 December 2026) | Echo call started on "Bluetooth". The picker offered "Earpiece \| Speaker \| Bluetooth ✓", and choosing Speaker, Earpiece and Bluetooth each changed the route. After READY at 01:08:32 you put the AirPods in their case: at 01:09:00 the route showed Earpiece, the call was still up, and you heard the audio from the phone. | Pass |
 
 **iOS findings**
 - **S1, stale registrations.** The PBX keeps an old contact for 1008 after the app restarts, because multiple registrations are on and the app has no stable instance id. Effects:
@@ -79,6 +81,8 @@ Driven by the new device test `YeyofoneUITests/VoiceMatrixDeviceTests` (one meth
   - **Desktop (same bridge):** `PjsipEngine::add_account` calls `yv_set_account_port` with a port derived from the account id (FNV-1a mapped into 20000–59999). It needs no storage, because desktop account ids are stable. Covered by `stable_port_tests`; all 16 `yeyofone-voip` tests pass.
   - **Port retry:** an immediate relaunch can find the port still held by the previous process (`bind() … Address already in use`). The bridge now retries up to 10 × 200 ms before falling back; afterwards the iPhone got 49685 on every launch (verified in M08).
   - **Desktop live check:** `registration_probe` run twice for `account-1005` bound SIP to UDP 30505 both times (the expected derived port). Register, refresh, unregister and re-register all passed.
+- **S3, route labels.** iOS shows a generic "Bluetooth" rather than the headset's name (Android shows "Pascal's AirPods"). `AudioController.currentRoute()` maps anything that isn't Bluetooth or the speaker to "Earpiece", so a wired headset would also be shown as "Earpiece". Not changed, because there was no wired headset to verify a fix with.
+- **Fixed:** the in-call sub-screens' back button (`CenteredBackHeader`) had no accessibility label; VoiceOver read "arrow left". It's now labelled Back, or Close for the cross icon.
 - **S2, background delivery.** With the app in the background, one run received no INVITE at all; the Samsung saw no 180. Without PushKit, iOS suspends the app (M04). I3 was therefore run in the foreground.
 
 **Found and fixed**
