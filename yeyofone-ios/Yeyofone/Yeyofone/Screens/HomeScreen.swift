@@ -248,9 +248,14 @@ private struct SectionHeader: View {
                 .appFont(size: 16, weight: .bold)
                 .foregroundStyle(Palette.textPrimary)
             Spacer()
-            Button(action, action: onAction)
-                .appFont(size: 13, weight: .semibold)
-                .foregroundStyle(Palette.accentBlue)
+            Button(action: onAction) {
+                Text(action)
+                    .appFont(size: 13, weight: .semibold)
+                    .foregroundStyle(Palette.accentBlue)
+                    // At least 44 pt to tap, though the word itself is small.
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
         }
         .padding(.horizontal, 20)
     }

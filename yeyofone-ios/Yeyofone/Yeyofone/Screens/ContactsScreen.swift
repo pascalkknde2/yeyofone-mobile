@@ -91,13 +91,16 @@ private struct ContactCard: View {
             Button(action: onToggleFavorite) {
                 Image(systemName: contact.favorite ? "star.fill" : "star")
                     .foregroundStyle(contact.favorite ? Palette.accentBlue : Palette.inactiveGray)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("Favorite")
+            .accessibilityValue(contact.favorite ? Text("On") : Text("Off"))
             Button(action: onEdit) {
                 Image(systemName: "pencil")
                     .foregroundStyle(Palette.inactiveGray)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("Edit contact")
             Button(action: onCall) {
