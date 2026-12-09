@@ -29,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -51,6 +52,11 @@ data class NexaCoreOptions(
     val messageTimeoutMilliseconds: Long = 35_000,
     val closeTimeoutMilliseconds: Int = 5_000,
     val enableRecovery: Boolean = true,
+    /**
+     * The device's connectivity (`true` online), fed to the engine's recovery policy while it runs; null leaves the engine without network
+     * reports. Only a change of this value is a report, so a handover that never goes offline is invisible here.
+     */
+    val networkOnline: Flow<Boolean>? = null,
 )
 
 /**
@@ -94,6 +100,7 @@ class NexaCoreEngine internal constructor(
     private var port: NexaCorePort? = null
     private var undestroyedPort: NexaCorePort? = null
     private var drainJob: Job? = null
+    private var networkJob: Job? = null
     private val accountsByApp = HashMap<SipAccountId, AccountRecord>()
     private val accountsByNative = HashMap<NcAccountRef, AccountRecord>()
     private val callsByApp = HashMap<String, CallRecord>()
@@ -148,6 +155,7 @@ class NexaCoreEngine internal constructor(
                     resetMaps()
                     reconcile(created.snapshot(), created)
                     startDrain()
+                    startNetworkReports(created)
                 } catch (failure: Throwable) {
                     destroyPortQuietly()
                     throw failure
@@ -186,6 +194,8 @@ class NexaCoreEngine internal constructor(
     private suspend fun shutdown() {
         drainJob?.cancelAndJoin()
         drainJob = null
+        networkJob?.cancelAndJoin()
+        networkJob = null
         val current = port ?: undestroyedPort
         if (current != null && port != null) {
             finishAllLiveCalls()
@@ -208,6 +218,8 @@ class NexaCoreEngine internal constructor(
     private fun destroyPortQuietly() {
         drainJob?.cancel()
         drainJob = null
+        networkJob?.cancel()
+        networkJob = null
         val current = port ?: return
         runCatching { current.stop() }
         try {
@@ -518,6 +530,31 @@ class NexaCoreEngine internal constructor(
         }
     }
 
+    /** Reports connectivity changes to [engine] on the engine thread, so a report never overlaps another call into the port. */
+    private fun startNetworkReports(engine: NexaCorePort) {
+        val online = options.networkOnline ?: return
+        if (!options.enableRecovery) return
+        networkJob = scope.launch {
+            val tracker = NetworkChangeTracker()
+            online.collect { isOnline ->
+                val report = tracker.update(isOnline) ?: return@collect
+                repeat(NETWORK_SEND_ATTEMPTS) { attempt ->
+                    try {
+                        engine.observeNetwork(report.generation, report.sequence, report.online)
+                        return@collect
+                    } catch (failure: NexaCoreStatusException) {
+                        when (failure.status) {
+                            // Nothing was consumed: the same numbers again, after the engine drained.
+                            NcStatus.QUEUE_FULL -> if (attempt + 1 < NETWORK_SEND_ATTEMPTS) delay(NETWORK_RETRY_MILLISECONDS) else return@collect
+                            // Replayed, stopping, or an engine without recovery: nothing useful to do.
+                            else -> return@collect
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun pollOne(): NcEvent? {
         val engine = port ?: return null
         val event = try {
@@ -824,6 +861,8 @@ class NexaCoreEngine internal constructor(
 
     companion object {
         /** [VoipError.Native] message when no NexaCore library is bundled for this device's ABI. */
+        private const val NETWORK_SEND_ATTEMPTS = 4
+        private const val NETWORK_RETRY_MILLISECONDS = 200L
         const val NATIVE_LIBRARY_UNAVAILABLE = "NexaCore native library is unavailable for this device"
 
         /** Creates the engine on its own single thread. [portFactory] builds the production [NexaCorePort] over `com.nexacore.Engine`. */

@@ -205,6 +205,13 @@ class FakeNexaCorePort(var capabilities0: NcCapabilities = NcCapabilities(tls = 
     }
     override fun readMessage(account: NcAccountRef): NcIncomingMessage? = messages.removeFirstOrNull()
 
+    val networkReports = mutableListOf<Triple<Long, Long, Boolean>>()
+    var observeFailures = ArrayDeque<Int>()
+    override fun observeNetwork(generation: Long, sequence: Long, online: Boolean) {
+        observeFailures.removeFirstOrNull()?.let { throw NexaCoreStatusException(it) }
+        networkReports += Triple(generation, sequence, online)
+    }
+
     override fun pollEvent(): NcEvent? {
         pollFailure?.let { pollFailure = null; throw it }
         return queue.removeFirstOrNull()
