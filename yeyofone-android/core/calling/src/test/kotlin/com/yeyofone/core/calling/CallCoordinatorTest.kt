@@ -5,6 +5,7 @@ import com.yeyofone.core.account.AccountPreferencesRepository
 import com.yeyofone.core.account.AccountRepository
 import com.yeyofone.core.model.AccountPreferences
 import com.yeyofone.core.model.CallDirection
+import com.yeyofone.core.model.CallEndReason
 import com.yeyofone.core.model.CallHistoryEntry
 import com.yeyofone.core.model.CallHistoryId
 import com.yeyofone.core.model.CallId
@@ -70,6 +71,23 @@ class CallCoordinatorTest {
         runCurrent()
         assertEquals(1, routes.releases)
         assertTrue(coordinator.sessions.value.single().state is CallState.Disconnected)
+    }
+
+    @Test
+    fun `a structured end reason decides the outcome when the backend has no SIP status`() = runTest {
+        val id = SipAccountId("one")
+        val gateway = FakeGateway()
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id))), gateway, backgroundScope)
+        runCurrent()
+        val busy = coordinator.call(id, "1001")
+        val failed = coordinator.call(id, "1002")
+        runCurrent()
+        gateway.emit(busy.value, id, PJSIP_INV_STATE_DISCONNECTED, 0, endReason = CallEndReason.BUSY)
+        gateway.emit(failed.value, id, PJSIP_INV_STATE_DISCONNECTED, 0, endError = VoipError.Media("Media offer not accepted"))
+        runCurrent()
+        val states = coordinator.sessions.value.associate { it.id to it.state }
+        assertEquals(CallState.Disconnected(CallEndReason.BUSY), states[busy])
+        assertIs<VoipError.Media>((states[failed] as CallState.Failed).error)
     }
 
     @Test
@@ -734,9 +752,12 @@ class CallCoordinatorTest {
             direction: CallDirection = CallDirection.OUTGOING,
             remoteUri: String = "sip:1001@pbx.example.com",
             relayCallId: String? = null,
+            endReason: CallEndReason? = null,
+            endError: VoipError? = null,
         ) {
             mutableCallEvents.emit(
-                NativeCallEvent(callId, accountId, remoteUri, direction, invState, lastStatusCode, null, relayCallId),
+                NativeCallEvent(callId, accountId, remoteUri, direction, invState, lastStatusCode, null, relayCallId,
+                    endReason = endReason, endError = endError),
             )
         }
     }

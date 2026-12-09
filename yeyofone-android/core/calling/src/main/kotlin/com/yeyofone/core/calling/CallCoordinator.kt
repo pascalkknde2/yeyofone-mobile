@@ -337,6 +337,10 @@ class CallCoordinator(
             CallState.Disconnected(CallEndReason.LOCAL_HANGUP)
         } else if (event.invState == PJSIP_INV_STATE_DISCONNECTED && event.endedElsewhere) {
             CallState.Disconnected(CallEndReason.ELSEWHERE)
+        } else if (event.invState == PJSIP_INV_STATE_DISCONNECTED && event.endError != null) {
+            CallState.Failed(event.endError!!)
+        } else if (event.invState == PJSIP_INV_STATE_DISCONNECTED && event.endReason != null) {
+            CallState.Disconnected(event.endReason!!)
         } else {
             nativeState
         }
