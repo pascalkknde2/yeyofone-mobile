@@ -47,6 +47,9 @@ android {
         // client-only per MAIN-IDEA.md). Must be HTTPS. Empty by default so a normal build never
         // depends on it; set via -PpushRelayUrl=... or gradle.properties. Not a secret: each
         // device authenticates with its own operator-issued credential, imported per account.
+        // Which SIP stack this build asks for: "pjsip" (default) or "nexacore". Anything else, and nexacore while the
+        // build has no NexaCore port, runs PJSIP. See VoipBackendSelection; set with -PvoipBackend=nexacore.
+        buildConfigField("String", "VOIP_BACKEND", "\"${project.findProperty("voipBackend") ?: "pjsip"}\"")
         buildConfigField("String", "PUSH_RELAY_URL", "\"${project.findProperty("pushRelayUrl") ?: ""}\"")
     }
 
@@ -80,6 +83,7 @@ dependencies {
     implementation(project(":core:calling"))
     implementation(project(":core:voip-api"))
     implementation(project(":core:voip-pjsip"))
+    implementation(project(":core:voip-nexacore"))
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
