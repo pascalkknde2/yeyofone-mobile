@@ -18,6 +18,13 @@ import org.junit.runner.RunWith
 /** The real SDK and JNI library on a device or emulator, with no SIP server: lifecycle, an account, network reports, snapshots. */
 @RunWith(AndroidJUnit4::class)
 class AndroidNexaCorePortSmokeTest {
+    private fun toggleNetwork(on: Boolean) {
+        val verb = if (on) "enable" else "disable"
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("svc wifi $verb").close()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("svc data $verb").close()
+    }
+
+
     @Test fun portDrivesTheRealEngineWithoutAServer() {
         val port = AndroidNexaCorePort(InstrumentationRegistry.getInstrumentation().targetContext)
         port.configureRecovery(true)
@@ -33,10 +40,8 @@ class AndroidNexaCorePortSmokeTest {
             assertFailsWith<NexaCoreStatusException> { port.accountSnapshot(NcAccountRef(account.scope, account.generation + 99, account.slot)) }
                 .also { assertEquals(NcStatus.NOT_FOUND, it.status) }
 
-            port.observeNetwork(1, 1, true)
-            port.observeNetwork(1, 2, false)
-            port.observeNetwork(2, 3, true)
-            assertEquals(NcStatus.STALE_SNAPSHOT, assertFailsWith<NexaCoreStatusException> { port.observeNetwork(2, 3, true) }.status)
+            // The SDK's network observer is running (recovery on): a network flap while it runs must not disturb the engine.
+            toggleNetwork(false); Thread.sleep(1_500); toggleNetwork(true); Thread.sleep(1_500)
 
             val snapshot = port.snapshot()
             assertTrue(snapshot.accounts.any { it.account == account })

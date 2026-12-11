@@ -2,6 +2,7 @@ package com.yeyofone.core.voip.nexacore.android
 
 import android.content.Context
 import com.nexacore.AndroidAudioSession
+import com.nexacore.AndroidNetworkObserver
 import com.nexacore.Engine
 import com.nexacore.EngineSnapshot
 import com.nexacore.MessageContentType
@@ -44,8 +45,10 @@ class AndroidNexaCorePort private constructor(
     private val context: Context,
     private val engine: Engine,
     private val audioFailure: (Throwable) -> Unit,
+    private val networkFailure: (Throwable) -> Unit,
 ) : NexaCorePort {
-    constructor(context: Context, audioFailure: (Throwable) -> Unit = {}) : this(context.applicationContext, Engine(), audioFailure)
+    constructor(context: Context, audioFailure: (Throwable) -> Unit = {}, networkFailure: (Throwable) -> Unit = {}) :
+        this(context.applicationContext, Engine(), audioFailure, networkFailure)
 
     private val capabilityBits = engine.capabilities()
     override val capabilities: NcCapabilities = capabilitiesOf(capabilityBits)
@@ -54,6 +57,8 @@ class AndroidNexaCorePort private constructor(
     private val audioFailed = HashSet<NcCallRef>()
     private var engineScope = 0L
     private var closed = false
+    private var recoveryOn = false
+    private var networkObserver: AndroidNetworkObserver? = null
 
     private inline fun <T> sdk(block: () -> T): T = try {
         block()
@@ -64,17 +69,27 @@ class AndroidNexaCorePort private constructor(
     override fun configureRecovery(enabled: Boolean) {
         if (enabled && !supportsRecovery(capabilityBits)) throw NexaCoreStatusException(NcStatus.UNSUPPORTED)
         sdk { engine.configureRecovery(enabled) }
+        recoveryOn = enabled
     }
 
-    override fun start() = sdk { engine.start() }
+    override fun start() {
+        sdk { engine.start() }
+        // The SDK's own observer follows the default network and its addresses, so a Wi-Fi to cellular handover reaches the engine's
+        // recovery policy (observeNetwork), not only going offline. It runs only with recovery on and reports on its own thread.
+        if (recoveryOn && networkObserver == null) {
+            networkObserver = AndroidNetworkObserver(context, engine, networkFailure).also { it.start() }
+        }
+    }
 
     override fun stop() {
+        stopNetworkObserver()
         closeAllAudio()
         sdk { engine.stop() }
     }
 
     override fun close(timeoutMilliseconds: Int) {
         if (closed) return
+        stopNetworkObserver()
         closeAllAudio()
         sdk { engine.close(timeoutMilliseconds) }   // TIMEOUT keeps ownership here, so a later close retries.
         closed = true
@@ -178,9 +193,6 @@ class AndroidNexaCorePort private constructor(
         }
     }
 
-    override fun observeNetwork(generation: Long, sequence: Long, online: Boolean) =
-        sdk { engine.observeNetwork(generation, sequence, online) }
-
     override fun pollEvent(): NcEvent? = sdk { engine.pollEvent() }?.toNc()
 
     override fun snapshot(): NcSnapshot {
@@ -196,6 +208,11 @@ class AndroidNexaCorePort private constructor(
     override fun acknowledgeSnapshot(snapshot: NcSnapshot) = sdk {
         // nc_engine_acknowledge_snapshot reads only the engine scope and the revision.
         engine.acknowledgeSnapshot(EngineSnapshot(engineScope, snapshot.revision, 0, false, emptyList(), emptyList(), emptyList()))
+    }
+
+    private fun stopNetworkObserver() {
+        networkObserver?.let { runCatching { it.close() } }
+        networkObserver = null
     }
 
     // ---- call audio ----

@@ -56,7 +56,6 @@ class YeyoFoneApplication : Application() {
                 verboseDiagnostics = debugLogActive,
             ),
             nexaCorePort = NexaCoreBackend.portFactory(this),
-            online = AndroidNetworkStatus(this).online(),
         )
     }
     private val engine get() = voip.engine

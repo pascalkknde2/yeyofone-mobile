@@ -52,12 +52,13 @@ for its published AAR, or this project moving to Kotlin 2.4.
 
 ## Network changes
 
-`YeyoFoneApplication` passes `AndroidNetworkStatus(this).online()` to `VoipStack.create`; `NexaCoreEngine` (when recovery is on, the
-default) reports each change through `observeNetwork`: the generation rises on every return online, the sequence on every report, a
-full queue is retried with the same numbers, a stale report is dropped, and each engine start begins a new numbering. Because the app's
-status is only online/offline, a Wi-Fi to cellular handover with no offline gap is not reported. The SDK's own
-`com.nexacore.AndroidNetworkObserver` follows the default network and its addresses and would catch that; using it would replace this
-bridge (an owner decision).
+With recovery on (the `NexaCoreEngine` default), `AndroidNexaCorePort.start()` starts the SDK's `com.nexacore.AndroidNetworkObserver`
+on the engine it owns, and `stop()`/`close()` close it. The observer follows the default network and its addresses, so a Wi-Fi to
+cellular handover (not only going offline) reaches the engine's recovery policy through `observeNetwork`, with generation and sequence
+numbers that rise and are sent in order. The app's online/offline `AndroidNetworkStatus` is not used for this. An engine without the
+recovery capability makes `configureRecovery` fail (ignored by the adapter) and no observer is started. Needs API 24; the app's
+minSdk is 26. The observer is covered by the instrumented smoke only (a network flap while it runs); that the engine reacts to a real
+handover during a call is not verified.
 
 ## TURN password: not wired, explicitly rejected
 

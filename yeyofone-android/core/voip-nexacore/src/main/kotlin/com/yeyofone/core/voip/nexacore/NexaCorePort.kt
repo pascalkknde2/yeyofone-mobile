@@ -50,13 +50,6 @@ interface NexaCorePort {
     fun sendJsonMessage(account: NcAccountRef, target: String, body: ByteArray): NcOperationRef
     fun readMessage(account: NcAccountRef): NcIncomingMessage?
 
-    /**
-     * Reports a network change to the engine's recovery policy (`nc_engine_observe_network`). [generation] rises when the path changes and
-     * never falls, [sequence] rises on every report, both positive. Throws [NexaCoreStatusException] with [NcStatus.STALE_SNAPSHOT] for a
-     * replayed report, [NcStatus.QUEUE_FULL] when nothing was consumed. No address crosses this call.
-     */
-    fun observeNetwork(generation: Long, sequence: Long, online: Boolean)
-
     fun pollEvent(): NcEvent?
     fun snapshot(): NcSnapshot
     fun acknowledgeSnapshot(snapshot: NcSnapshot)
