@@ -76,7 +76,13 @@ android {
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
+// PJSIP is the default. NexaCore is compiled in only with -PvoipBackend=nexacore (which also needs -PnexacoreAar, see
+// settings.gradle.kts and docs/nexacore-sdk.md); every other build has no NexaCore AAR and its NexaCoreBackend has no port.
+val withNexaCore = project.findProperty("voipBackend") == "nexacore"
+android.sourceSets.getByName("main").java.srcDir(if (withNexaCore) "src/backendNexacore/kotlin" else "src/backendPjsip/kotlin")
+
 dependencies {
+    if (withNexaCore) implementation(project(":core:voip-nexacore-android"))
     implementation(project(":core:account-data"))
     implementation(project(":core:model"))
     implementation(project(":core:registration"))

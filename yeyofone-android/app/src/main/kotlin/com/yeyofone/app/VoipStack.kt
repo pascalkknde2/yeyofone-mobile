@@ -9,11 +9,13 @@ import com.yeyofone.core.voip.SipRegistrationGateway
 import com.yeyofone.core.voip.VoipBackend
 import com.yeyofone.core.voip.VoipBackendSelection
 import com.yeyofone.core.voip.nexacore.NexaCoreEngine
+import com.yeyofone.core.voip.nexacore.NexaCoreOptions
 import com.yeyofone.core.voip.nexacore.NexaCorePort
 import com.yeyofone.core.voip.nexacore.UnsupportedPeerMessages
 import com.yeyofone.core.voip.pjsip.AudioCodecInfo
 import com.yeyofone.core.voip.pjsip.PjsipEngine
 import com.yeyofone.core.voip.pjsip.PjsipEngineConfiguration
+import kotlinx.coroutines.flow.Flow
 
 /** The one SIP stack of this process, seen through the existing gateways. Chosen once; never swapped while the process lives. */
 internal class VoipStack(
@@ -34,15 +36,17 @@ internal class VoipStack(
     companion object {
         /**
          * Builds the stack the flags ask for. PJSIP is the default. NexaCore is used only when [nexaCorePort] exists in this build and
-         * [VoipBackendSelection] picks it; with no port (today's builds) every value resolves to PJSIP.
+         * [VoipBackendSelection] picks it; with no port (builds without -PvoipBackend=nexacore) every value resolves to PJSIP.
+         * [online] is the device's connectivity, reported to the NexaCore engine's recovery policy (unused by PJSIP).
          */
         fun create(
             buildDefault: String?,
             remoteValue: String?,
             pjsip: PjsipEngineConfiguration,
             nexaCorePort: (() -> NexaCorePort)?,
+            online: Flow<Boolean>? = null,
         ): VoipStack = when (VoipBackendSelection.resolve(buildDefault, remoteValue, nexaCoreIncluded = nexaCorePort != null)) {
-            VoipBackend.NEXACORE -> nexaCore(checkNotNull(nexaCorePort))
+            VoipBackend.NEXACORE -> nexaCore(checkNotNull(nexaCorePort), online)
             VoipBackend.PJSIP -> pjsip(pjsip)
         }
 
@@ -54,17 +58,12 @@ internal class VoipStack(
             )
         }
 
-        private fun nexaCore(port: () -> NexaCorePort): VoipStack {
-            val engine = NexaCoreEngine.create(portFactory = port)
+        private fun nexaCore(port: () -> NexaCorePort, online: Flow<Boolean>?): VoipStack {
+            val engine = NexaCoreEngine.create(NexaCoreOptions(networkOnline = online), port)
             return VoipStack(
                 VoipBackend.NEXACORE, engine, engine, engine, engine, UnsupportedPeerMessages, { emptyList() },
                 NexaCoreEngine.NATIVE_LIBRARY_UNAVAILABLE, engine::close,
             )
         }
     }
-}
-
-/** Where the production NexaCore port comes from. Null until the Android port over `com.nexacore.Engine` is added, so builds run PJSIP. */
-internal object NexaCoreBackend {
-    val portFactory: (() -> NexaCorePort)? = null
 }

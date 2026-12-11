@@ -15,8 +15,9 @@ class VoipStackTest {
     private fun stack(build: String?, remote: String?, withPort: Boolean) =
         VoipStack.create(build, remote, PjsipEngineConfiguration(), if (withPort) port else null).also { it.close() }
 
-    @Test fun `this build has no NexaCore port, so every flag value runs PJSIP`() {
-        assertNull(NexaCoreBackend.portFactory)
+    @Test fun `a build without the NexaCore module has no port, so every flag value runs PJSIP`() {
+        if (NexaCoreBackend.included) return   // A -PvoipBackend=nexacore build has the port; the tests below cover it.
+        assertNull(NexaCoreBackend.portFactory(null))
         for (flag in listOf(null, "", "pjsip", "nexacore", "NEXACORE", "garbage")) {
             assertEquals(VoipBackend.PJSIP, stack(flag, null, withPort = false).backend, "flag=$flag")
         }

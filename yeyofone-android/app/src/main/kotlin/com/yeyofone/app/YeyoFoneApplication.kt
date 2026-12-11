@@ -55,7 +55,8 @@ class YeyoFoneApplication : Application() {
                 logLevel = if (debugLogActive) 3 else 1,
                 verboseDiagnostics = debugLogActive,
             ),
-            nexaCorePort = NexaCoreBackend.portFactory,
+            nexaCorePort = NexaCoreBackend.portFactory(this),
+            online = AndroidNetworkStatus(this).online(),
         )
     }
     private val engine get() = voip.engine
