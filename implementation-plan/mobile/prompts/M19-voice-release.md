@@ -73,6 +73,8 @@ Driven by the new device test `YeyofoneUITests/VoiceMatrixDeviceTests` (one meth
   - **Verified on the iPhone:** two runs of three restarts followed by a call. The port was 49685 on every launch; the call reached the iPhone (RANG); the decline sent the caller to voicemail at once. In run 2 the 180 came 1 s after dialling. Before the fix: no INVITE at all.
   - **Verified on the Moto:** ports 23449/31080 were unchanged across an update and a restart, and a call rang 1 s after dialling.
   - **Tests:** `SipPortStoreTests` (Swift) and `SipPortPreferenceTest` (Android); `:core:voip-pjsip` tests pass.
+  - **Desktop (same bridge):** `PjsipEngine::add_account` calls `yv_set_account_port` with a port derived from the account id (FNV-1a mapped into 20000–59999). It needs no storage, because desktop account ids are stable. Covered by `stable_port_tests`; all 16 `yeyofone-voip` tests pass.
+  - **Desktop live check:** `registration_probe` run twice for `account-1005` bound SIP to UDP 30505 both times (the expected derived port). Register, refresh, unregister and re-register all passed.
 - **S2, background delivery.** With the app in the background, one run received no INVITE at all; the Samsung saw no 180. Without PushKit, iOS suspends the app (M04). I3 was therefore run in the foreground.
 
 **Found and fixed**

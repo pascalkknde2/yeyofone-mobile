@@ -191,6 +191,7 @@ unsafe extern "C" {
     fn yv_call_level(handle: *mut Opaque, token: u64) -> i32;
 
     fn yv_account_add(handle: *mut Opaque, config: *const NativeAccountConfig) -> i32;
+    fn yv_set_account_port(handle: *mut Opaque, token: u64, port: u32) -> i32;
     fn yv_account_remove(handle: *mut Opaque, token: u64) -> i32;
     fn yv_account_register(handle: *mut Opaque, token: u64, renew: i32) -> i32;
     fn yv_registration(handle: *mut Opaque, token: u64, output: *mut NativeRegistration) -> i32;
@@ -483,6 +484,10 @@ impl Native {
                     _ => return Err(-6),
                 },
             };
+            // The same local SIP port on every launch keeps the account's Contact stable, so the PBX
+            // replaces the previous launch's binding instead of ringing it until it expires.
+            // SAFETY: live same-thread handle; numeric arguments only.
+            checked(unsafe { yv_set_account_port(self.handle.as_ptr(), token, u32::from(stable_sip_port(&account.id))) })?;
             // SAFETY: all pointers refer to validated, bounded buffers alive through this synchronous call. Native copies them and never retains Rust pointers.
             checked(unsafe { yv_account_add(self.handle.as_ptr(), &config) })
         })
@@ -550,5 +555,42 @@ impl Drop for Native {
         // SAFETY: last unique handle, on its creating thread. C++ disposes before deleting.
         // On native cleanup failure C++ deliberately retains the live allocation; no UAF.
         let _ = unsafe { yv_destroy(self.handle.as_ptr()) };
+    }
+}
+
+/// A local SIP port for an account, the same on every launch: FNV-1a of the account id mapped into
+/// 20000–59999. (Std's hasher is not stable across Rust releases, so it can't be used here.)
+pub(crate) fn stable_sip_port(account_id: &str) -> u16 {
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in account_id.as_bytes() {
+        hash ^= u32::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    (20_000 + hash % 40_000) as u16
+}
+
+#[cfg(test)]
+mod stable_port_tests {
+    use super::stable_sip_port;
+
+    #[test]
+    fn port_is_stable_and_in_range() {
+        let port = stable_sip_port("4c8ec151-71c2-491d-91a5-f8f834c934c5");
+        assert_eq!(port, stable_sip_port("4c8ec151-71c2-491d-91a5-f8f834c934c5"));
+        assert!((20_000..60_000).contains(&port));
+        assert!((20_000..60_000).contains(&stable_sip_port("")));
+    }
+
+    #[test]
+    fn different_accounts_usually_get_different_ports() {
+        let ports: std::collections::HashSet<u16> =
+            (0..50).map(|i| stable_sip_port(&format!("account-{i}"))).collect();
+        assert!(ports.len() >= 48, "{} distinct ports for 50 accounts", ports.len());
+    }
+
+    #[test]
+    fn known_value_pins_the_hash() {
+        // FNV-1a("a") = 0xe40c292c; 0xe40c292c % 40000 = 2220 → 22220.
+        assert_eq!(stable_sip_port("a"), 22_220);
     }
 }
