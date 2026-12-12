@@ -240,7 +240,6 @@
     <string name="chat_empty">No messages yet</string>
     <string name="edit_call_history">Edit call history</string>
     <string name="call_contact">Call %1$s</string>
-    <string name="play_voicemail">Play voicemail from %1$s</string>
     <string name="call_duration_minutes_seconds">%1$dm %2$02ds</string>
     <string name="call_duration_seconds">%1$ds</string>
     <string name="call_metadata">%1$s • %2$s</string>
@@ -536,4 +535,5 @@
     <string name="call_could_not_be_placed">Couldn’t place the call. Check that the account is connected.</string>
     <string name="chat_sending">Sending…</string>
     <string name="chat_not_sent_retry">Not delivered · Tap to retry</string>
+    <string name="voicemail_call_mailbox">Call %1$s</string>
 </resources>

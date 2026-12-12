@@ -18,7 +18,6 @@ data class CallLog(
     val callType: CallType,
     val timestamp: Instant,
     val duration: Duration? = null,
-    val hasVoicemail: Boolean = false,
 ) {
     /** Destination used by the dialer; history may store a full SIP URI. */
     val dialDestination: String

@@ -34,7 +34,7 @@ class CallHistoryViewModel(private val repository: CallRepository) : ViewModel()
     }
 
     fun onTabSelected(index: Int) {
-        if (index !in ALL_TAB..VOICEMAIL_TAB) return
+        if (index !in ALL_TAB..MISSED_TAB) return
         mutableUiState.value = mutableUiState.value.copy(selectedTab = index)
         updateVisibleCalls()
     }
@@ -47,7 +47,6 @@ class CallHistoryViewModel(private val repository: CallRepository) : ViewModel()
         val selectedTab = mutableUiState.value.selectedTab
         val visibleCalls = when (selectedTab) {
             MISSED_TAB -> allCalls.value.filter { it.callType == CallType.MISSED }
-            VOICEMAIL_TAB -> allCalls.value.filter(CallLog::hasVoicemail)
             else -> allCalls.value
         }
         mutableUiState.value = mutableUiState.value.copy(isLoading = false, calls = visibleCalls)
@@ -64,4 +63,3 @@ class CallHistoryViewModel(private val repository: CallRepository) : ViewModel()
 
 const val ALL_TAB = 0
 const val MISSED_TAB = 1
-const val VOICEMAIL_TAB = 2

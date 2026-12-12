@@ -566,6 +566,9 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
                 viewModel.dial(entry.accountId, entry.dialDestination)
             },
             onClear = callHistoryViewModel::clear,
+            voicemail = state.accounts.firstOrNull { it.enabled && !it.voicemailNumber.isNullOrBlank() }
+                ?.let { com.yeyofone.app.ui.callhistory.VoicemailMailbox(it.id, it.voicemailNumber.orEmpty().trim()) },
+            onCallVoicemail = { mailbox -> viewModel.dial(mailbox.accountId, mailbox.number) },
         )
         AppScreen.Messages -> MessagesScreen(
             contacts = contacts,

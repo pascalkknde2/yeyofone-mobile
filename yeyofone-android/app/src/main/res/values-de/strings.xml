@@ -240,7 +240,6 @@
     <string name="chat_empty">Noch keine Nachrichten</string>
     <string name="edit_call_history">Anrufliste bearbeiten</string>
     <string name="call_contact">%1$s anrufen</string>
-    <string name="play_voicemail">Mailbox-Nachricht von %1$s abspielen</string>
     <string name="call_duration_minutes_seconds">%1$d Min. %2$02d Sek.</string>
     <string name="call_duration_seconds">%1$d Sek.</string>
     <string name="call_metadata">%1$s • %2$s</string>
@@ -536,4 +535,5 @@
     <string name="call_could_not_be_placed">Der Anruf konnte nicht aufgebaut werden. Prüfen Sie, ob das Konto verbunden ist.</string>
     <string name="chat_sending">Wird gesendet …</string>
     <string name="chat_not_sent_retry">Nicht zugestellt · Zum Wiederholen tippen</string>
+    <string name="voicemail_call_mailbox">%1$s anrufen</string>
 </resources>
