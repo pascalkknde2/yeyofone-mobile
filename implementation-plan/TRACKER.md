@@ -25,7 +25,7 @@ Initial triage from the 1 December 2026 audits. Each ID links to one assignment.
 | [M15 Premium purchase and restore](mobile/prompts/M15-premium.md) | P2 | Decision | Both mobile clients | — | — |
 | [M16 Live translation and multilingual notes](mobile/prompts/M16-translation.md) | P2 | Decision | Both mobile clients | — | — |
 | [M17 IAX and WebRTC accounts](mobile/prompts/M17-account-types.md) | P1 | Done | Both mobile clients | Claude | 2026-12-05 · IAX/WebRTC choices removed from both account lists; SIP add and QR scan unchanged. [Builds, tests and iOS screenshot](mobile/prompts/M17-account-types.md#verification) |
-| [M18 Mobile CI](mobile/prompts/M18-mobile-ci.md) | P1 | Ready | Android + iOS | — | — |
+| [M18 Mobile CI](mobile/prompts/M18-mobile-ci.md) | P1 | In progress | Android + iOS | Claude | 2026-12-05 · `mobile-ci.yml` added (Android tests + debug/release APKs; iOS Swift tests + Debug/Release simulator builds). iOS steps demonstrated locally; first GitHub run and a full local Android release APK run outstanding. [Details](mobile/prompts/M18-mobile-ci.md#verification) |
 | [M19 Mobile voice release checks](mobile/prompts/M19-voice-release.md) | P1 | Verify | Android + iOS | — | — |
 | [M20 Product roadmap decisions](mobile/prompts/M20-product-discovery.md) | P2 | Decision | Mobile product | — | — |
 

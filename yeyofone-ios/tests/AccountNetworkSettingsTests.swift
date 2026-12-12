@@ -1,5 +1,6 @@
 import Foundation
 
+// Run with swiftc Yeyofone/Yeyofone/Model/Models.swift Yeyofone/Yeyofone/Model/AccountNetworkSettings.swift Yeyofone/Yeyofone/Model/SipDestination.swift tests/AccountNetworkSettingsTests.swift -o /tmp/yf-network-tests
 @main enum AccountNetworkSettingsTests {
     static func main() throws {
         var account = SipAccount(id: UUID(), displayName: "test", username: "test", authenticationUsername: "test",
