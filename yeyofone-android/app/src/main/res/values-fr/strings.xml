@@ -318,6 +318,9 @@
     <string name="call_forwarding_enable">Activer le renvoi d’appel</string>
     <string name="call_forwarding_invalid_number">Saisissez un numéro de téléphone ou un poste valide</string>
     <string name="call_forwarding_save_failed">Impossible d’enregistrer le renvoi d’appel. Réessayez.</string>
+    <string name="call_forwarding_not_set_up">Le renvoi d\'appel n\'est pas configuré pour ce compte. Importez l\'identifiant push de votre administrateur dans les détails du compte.</string>
+    <string name="call_forwarding_rejected">L\'identifiant push a expiré ou n\'est pas autorisé pour ce compte. Importez-en un nouveau dans les détails du compte.</string>
+    <string name="call_forwarding_not_found">Votre système téléphonique ne propose pas le renvoi pour ce compte. Contactez votre administrateur.</string>
     <string name="call_forwarding_banner">Les appels vers %1$s sont renvoyés vers %2$s</string>
     <string name="do_not_disturb_setting">Ne pas déranger</string>
     <string name="do_not_disturb_subtitle">Mettre en silence les appels et messages entrants</string>
@@ -425,7 +428,7 @@
     <string name="output_device_available">Appareils disponibles</string>
     <string name="output_device_note">Les appels passent par l’appareil choisi. Branchez un casque ou une oreillette Bluetooth pour les voir ici.</string>
     <string name="voice_accent_note">L’accent des annonces vocales, comme le nom de l’appelant.</string>
-    <string name="call_forwarding_note">Quand le renvoi est activé, les appels vont vers ce numéro. Votre système téléphonique enregistre le changement.</string>
+    <string name="call_forwarding_note">Les appels sont envoyés à ce numéro quand le renvoi est activé. Votre système téléphonique renvoie les appels, même lorsque l\'app est fermée.</string>
     <string name="saving">Enregistrement…</string>
     <string name="sign_out_title">Se déconnecter de %1$s ?</string>
     <string name="sign_out_body">Le compte reste sur cet appareil mais passe hors ligne : vous ne recevrez plus d’appels avant de vous reconnecter.</string>

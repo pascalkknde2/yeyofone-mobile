@@ -438,8 +438,10 @@ struct IncomingCallsSettingsScreen: View {
 
     var body: some View {
         if showForwarding {
-            ForwardingPage(current: store.forwardingDestination, onClose: { showForwarding = false }) {
-                store.forwardingDestination = $0
+            if let accountId = store.primaryAccount?.id {
+                CallForwardingPage(accountId: accountId, onClose: { showForwarding = false })
+            } else {
+                Color.clear.onAppear { showForwarding = false }
             }
         } else {
             main
@@ -470,8 +472,7 @@ struct IncomingCallsSettingsScreen: View {
                         Button { showForwarding = true } label: {
                             IconRow(icon: "phone.arrow.right.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
                                     title: "Call Forwarding",
-                                    subtitle: store.forwardingDestination.map { String(localized: "Forwarding to \($0)") }
-                                        ?? String(localized: "Forward calls to another number"))
+                                    subtitle: store.primaryAccount.flatMap { store.forwardingState(for: $0.id) }.forwardingSummary)
                         }
                         .buttonStyle(.plain)
                         RowDivider()
@@ -488,56 +489,123 @@ struct IncomingCallsSettingsScreen: View {
     }
 }
 
-/// Settings › Incoming Calls › Call Forwarding, as a page instead of a sheet.
-private struct ForwardingPage: View {
-    let current: String?
+/// Call forwarding for one account, read from and saved through the relay. Opened from
+/// Settings › Incoming Calls (first account) and from Account Details.
+struct CallForwardingPage: View {
+    @Environment(AppStore.self) private var store
+    let accountId: UUID
     let onClose: () -> Void
-    let onSave: (String?) -> Void
     @State private var enabled = false
     @State private var number = ""
+    @State private var loading = false
+    @State private var saving = false
     @State private var error: String?
 
     var body: some View {
-        SettingsPageLayout(title: "Call Forwarding", onBack: onClose) {
-            GroupSection(title: "Call Forwarding") {
-                Toggle("Enable call forwarding", isOn: $enabled)
-                    .tint(Palette.accentGreen)
-                    .appFont(size: 15, weight: .medium)
-                    .foregroundStyle(Palette.textPrimary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                RowDivider(leading: 20)
-                TextField("Forward to number", text: $number)
-                    .keyboardType(.phonePad)
-                    .disabled(!enabled)
-                    .appFont(size: 16)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
-                    .opacity(enabled ? 1 : 0.5)
-            }
-            if let error {
-                Text(verbatim: error)
-                    .appFont(size: 13)
-                    .foregroundStyle(Palette.accentRed)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-            }
-            PageNote(text: "Calls go to this number when forwarding is on. Your phone system saves the change.")
-            PageButton(title: "Save") {
-                let trimmed = number.trimmingCharacters(in: .whitespaces)
-                let valid = trimmed.count >= 2 && trimmed.allSatisfy { $0.isNumber || $0 == "+" || $0 == "*" || $0 == "#" }
-                if enabled && !valid {
-                    error = String(localized: "Enter a valid phone number or extension")
-                    return
-                }
-                onSave(enabled ? trimmed : nil)
-                onClose()
+        SettingsPageLayout(title: "Call Forwarding", onBack: { if !saving { onClose() } }) {
+            if !store.forwardingAvailable {
+                status("Not available", "Call forwarding isn’t available in this build.")
+            } else if !store.hasRelayCredential(accountId) {
+                status("Not set up", ForwardingResult.notConfigured.message ?? "")
+                PageButton(title: "Open Account Details") { store.screen = .accountDetail(accountId) }
+            } else {
+                form
             }
         }
-        .onAppear {
-            enabled = current != nil
-            number = current ?? ""
+        .task {
+            guard store.forwardingAvailable, store.hasRelayCredential(accountId) else { return }
+            show(store.forwardingState(for: accountId))
+            loading = true
+            let result = await store.refreshForwarding(accountId)
+            loading = false
+            if case let .success(state) = result { show(state) } else { error = result.message }
         }
+    }
+
+    @ViewBuilder private var form: some View {
+        GroupSection(title: "Call Forwarding") {
+            Toggle("Enable call forwarding", isOn: $enabled)
+                .tint(Palette.accentGreen)
+                .appFont(size: 15, weight: .medium)
+                .foregroundStyle(Palette.textPrimary)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .disabled(busy)
+            RowDivider(leading: 20)
+            TextField("Forward to number", text: $number)
+                .keyboardType(.phonePad)
+                .disabled(!enabled || busy)
+                .appFont(size: 16)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+                .opacity(enabled ? 1 : 0.5)
+        }
+        HStack(spacing: 8) {
+            if loading { ProgressView().controlSize(.small) }
+            Text(verbatim: loading ? String(localized: "Checking with your phone system…")
+                 : store.forwardingState(for: accountId).confirmedSummary)
+                .appFont(size: 13)
+                .foregroundStyle(Palette.textSecondary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        if let error {
+            Text(verbatim: error)
+                .appFont(size: 13)
+                .foregroundStyle(Palette.accentRed)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+        }
+        PageNote(text: "Your phone system forwards the calls, so forwarding works even when this app is closed.")
+        PageButton(title: saving ? "Saving…" : "Save", enabled: !busy) { save() }
+    }
+
+    private var busy: Bool { loading || saving }
+
+    private func status(_ title: LocalizedStringKey, _ detail: String) -> some View {
+        GroupSection(title: "Status") {
+            IconRow(icon: "phone.arrow.right.fill", tint: Palette.inactiveGray, tileBackground: Palette.backgroundGray,
+                    title: title, subtitle: detail) { EmptyView() }
+        }
+    }
+
+    private func show(_ state: ForwardingState?) {
+        enabled = state?.enabled ?? false
+        number = state?.destination ?? ""
+    }
+
+    private func save() {
+        let trimmed = number.trimmingCharacters(in: .whitespaces)
+        if enabled && !ForwardingRelay.isValidDestination(trimmed) {
+            error = String(localized: "Enter a valid phone number or extension")
+            return
+        }
+        error = nil
+        saving = true
+        Task {
+            let result = await store.setForwarding(ForwardingState(enabled: enabled, destination: enabled ? trimmed : nil), for: accountId)
+            saving = false
+            if case .success = result { onClose() } else { error = result.message }
+        }
+    }
+}
+
+extension Optional where Wrapped == ForwardingState {
+    /// One-line summary for settings rows.
+    var forwardingSummary: String {
+        if let state = self, state.enabled, let destination = state.destination {
+            return String(localized: "Forwarding to \(destination)")
+        }
+        return String(localized: "Forward calls to another number")
+    }
+
+    /// What the phone system last confirmed, for the forwarding page.
+    var confirmedSummary: String {
+        guard let state = self else { return String(localized: "Your phone system hasn’t confirmed a setting yet.") }
+        if state.enabled, let destination = state.destination {
+            return String(localized: "Your phone system confirmed: forwarding to \(destination).")
+        }
+        return String(localized: "Your phone system confirmed: forwarding is off.")
     }
 }
 
