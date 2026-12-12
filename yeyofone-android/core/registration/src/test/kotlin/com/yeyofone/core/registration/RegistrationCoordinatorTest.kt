@@ -49,6 +49,48 @@ class RegistrationCoordinatorTest {
     }
 
     @Test
+    fun `a backend that owns renewal is submitted once and only observed`() = runTest {
+        val id = SipAccountId("owned")
+        val gateway = FakeGateway(ownsRegistrationRenewal = true) { NativeRegistrationEvent(it, 200, null, 300) }
+        val delays = mutableListOf<Long>()
+        val manager = manager(mapOf(id to account(id)), gateway) { delays += it }
+
+        manager.register(id)
+        runCurrent()
+        assertIs<RegistrationState.Registered>(manager.observe(id).value)
+
+        // The engine refreshes on its own: a later event moves the state, nothing is re-submitted.
+        gateway.emit(NativeRegistrationEvent(id, 200, null, 600))
+        runCurrent()
+        assertEquals(1, gateway.createCount)
+        assertEquals(1, gateway.registrationRequests[id])
+        assertTrue(delays.isEmpty(), "no refresh timer may run beside the engine's own renewal")
+
+        // A failure the engine will retry is shown, and a later success clears it, still without a second scheduler.
+        gateway.emit(NativeRegistrationEvent(id, 503, null, 0))
+        runCurrent()
+        assertIs<RegistrationState.Failed>(manager.observe(id).value)
+        gateway.emit(NativeRegistrationEvent(id, 200, null, 300))
+        runCurrent()
+        assertIs<RegistrationState.Registered>(manager.observe(id).value)
+        assertEquals(1, gateway.createCount)
+        assertTrue(delays.isEmpty())
+    }
+
+    @Test
+    fun `a backend that owns renewal still reports an authentication reason without a status code`() = runTest {
+        val id = SipAccountId("owned-auth")
+        val gateway = FakeGateway(ownsRegistrationRenewal = true) { NativeRegistrationEvent(it, null, "registration authentication rejected", 0) }
+        val manager = manager(mapOf(id to account(id)), gateway) { }
+
+        manager.register(id)
+        runCurrent()
+
+        val state = assertIs<RegistrationState.Failed>(manager.observe(id).value)
+        assertIs<VoipError.Authentication>(state.error)
+    }
+
+    @Test
     fun `authentication failure does not retry`() = runTest {
         val id = SipAccountId("auth")
         val gateway = FakeGateway { NativeRegistrationEvent(id, 403, "Forbidden", 0) }
@@ -223,16 +265,20 @@ class RegistrationCoordinatorTest {
         override suspend fun delete(id: SipAccountId) = Unit
     }
 
-    private class FakeGateway(private val response: (SipAccountId) -> NativeRegistrationEvent) : SipRegistrationGateway {
+    private class FakeGateway(
+        override val ownsRegistrationRenewal: Boolean = false,
+        private val response: (SipAccountId) -> NativeRegistrationEvent,
+    ) : SipRegistrationGateway {
         private val mutableEvents = MutableSharedFlow<NativeRegistrationEvent>(extraBufferCapacity = 8)
+        suspend fun emit(event: NativeRegistrationEvent) = mutableEvents.emit(event)
+        var createCount = 0
         override val events: Flow<NativeRegistrationEvent> = mutableEvents
         val registrationRequests = mutableMapOf<SipAccountId, Int>()
         val removed = mutableListOf<SipAccountId>()
         var networkChanges = 0
         var onNetworkChange: suspend () -> Unit = {}
-        suspend fun emit(event: NativeRegistrationEvent) = mutableEvents.emit(event)
         override suspend fun handleNetworkChange() { networkChanges++; onNetworkChange() }
-        override suspend fun createOrUpdate(account: SipAccount, password: CharArray) = Unit
+        override suspend fun createOrUpdate(account: SipAccount, password: CharArray) { createCount++ }
         override suspend fun setRegistration(accountId: SipAccountId, renew: Boolean) {
             if (renew) {
                 registrationRequests[accountId] = (registrationRequests[accountId] ?: 0) + 1

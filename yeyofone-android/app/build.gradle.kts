@@ -47,6 +47,9 @@ android {
         // client-only per MAIN-IDEA.md). Must be HTTPS. Empty by default so a normal build never
         // depends on it; set via -PpushRelayUrl=... or gradle.properties. Not a secret: each
         // device authenticates with its own operator-issued credential, imported per account.
+        // Which SIP stack this build asks for: "pjsip" (default) or "nexacore". Anything else, and nexacore while the
+        // build has no NexaCore port, runs PJSIP. See VoipBackendSelection; set with -PvoipBackend=nexacore.
+        buildConfigField("String", "VOIP_BACKEND", "\"${project.findProperty("voipBackend") ?: "pjsip"}\"")
         buildConfigField("String", "PUSH_RELAY_URL", "\"${project.findProperty("pushRelayUrl") ?: ""}\"")
     }
 
@@ -73,7 +76,13 @@ android {
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
+// PJSIP is the default. NexaCore is compiled in only with -PvoipBackend=nexacore (which also needs -PnexacoreAar, see
+// settings.gradle.kts and docs/nexacore-sdk.md); every other build has no NexaCore AAR and its NexaCoreBackend has no port.
+val withNexaCore = project.findProperty("voipBackend") == "nexacore"
+android.sourceSets.getByName("main").java.srcDir(if (withNexaCore) "src/backendNexacore/kotlin" else "src/backendPjsip/kotlin")
+
 dependencies {
+    if (withNexaCore) implementation(project(":core:voip-nexacore-android"))
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation(project(":core:account-data"))
     implementation(project(":core:model"))
@@ -81,6 +90,7 @@ dependencies {
     implementation(project(":core:calling"))
     implementation(project(":core:voip-api"))
     implementation(project(":core:voip-pjsip"))
+    implementation(project(":core:voip-nexacore"))
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")

@@ -1,0 +1,4 @@
+# SHA-256 of the NexaCore Android SDK release AAR this app accepts (settings.gradle.kts checks -PnexacoreAar against it).
+# Source: platforms/SDK-CHECKSUMS.sha256 of nexa-core-voip-engine at 68cdc1c (unchanged at main fde84a6), line
+# android/nexacore/build/outputs/aar/nexacore-release.aar. Update together with the engine commit.
+734d0769300c34776a0a526d71cc3545b9274d8385e81d03dc462f8f69add0f9  nexacore-release.aar engine@68cdc1c
