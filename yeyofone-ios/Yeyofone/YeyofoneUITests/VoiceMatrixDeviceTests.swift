@@ -134,6 +134,54 @@ final class VoiceMatrixDeviceTests: XCTestCase {
         step("DONE")
     }
 
+    /// Bluetooth headset (connect it to the iPhone first): the call routes to it, the in-call picker
+    /// switches outputs, and when the headset goes away mid-call the route falls back with the call up.
+    func testHeadsetRouting() throws {
+        try start("headset")
+        app.buttons["Keypad"].tap()
+        for key in "*9196" { app.buttons[String(key)].tap() }
+        app.buttons["Call"].tap()
+        XCTAssertTrue(app.buttons["Hang up"].waitForExistence(timeout: 20), "Echo call connected")
+        Thread.sleep(forTimeInterval: 4)
+        app.buttons["More"].tap()
+        step("ROUTE_AT_START \(outputRoute())")
+        attach("options")
+        guard app.staticTexts["Output device"].exists else { return step("NO_OUTPUT_PICKER (one route only)") }
+        for choice in ["Speaker", "Earpiece", "Bluetooth"] {
+            app.staticTexts["Output device"].tap()
+            let sheet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", choice)).firstMatch
+            guard sheet.waitForExistence(timeout: 5) else { step("NO_CHOICE \(choice)"); continue }
+            if choice == "Speaker" {
+                let options = app.buttons.allElementsBoundByIndex.map(\.label)
+                    .filter { label in ["Earpiece", "Speaker", "Bluetooth"].contains { label.hasPrefix($0) } }
+                step("PICKER_OPTIONS \(options.joined(separator: " | "))")
+            }
+            sheet.tap()
+            Thread.sleep(forTimeInterval: 3)
+            step("CHOSE \(choice) -> \(outputRoute())")
+        }
+        step("READY_DISCONNECT")
+        let deadline = Date().addingTimeInterval(180)
+        var route = outputRoute()
+        while Date() < deadline, route.hasPrefix("Bluetooth") {
+            Thread.sleep(forTimeInterval: 1)
+            route = outputRoute()
+        }
+        step("ROUTE_AFTER_DISCONNECT \(route)")
+        attach("after-disconnect")
+        if app.buttons["Back"].exists { app.buttons["Back"].tap() }
+        step(app.buttons["Hang up"].waitForExistence(timeout: 3) ? "CALL_STILL_UP" : "CALL_DROPPED")
+        Thread.sleep(forTimeInterval: 3)
+        if app.buttons["Hang up"].exists { app.buttons["Hang up"].tap() }
+    }
+
+    /// The Output device row's subtitle on the call options page.
+    private func outputRoute() -> String {
+        let labels = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        guard let index = labels.firstIndex(of: "Output device"), index + 1 < labels.count else { return "unknown" }
+        return labels[index + 1]
+    }
+
     // MARK: Helpers
 
     private func step(_ name: String) { print("M19 \(name) \(Date())") }
