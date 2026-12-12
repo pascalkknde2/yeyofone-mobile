@@ -62,8 +62,24 @@ Worked 5 December 2026 on the Moto G Pure `ZY22GBNGM9` (Android 12, extension 10
 - the account on TCP or TLS, or
 - a PBX rule allowing the carrier's addresses.
 
+**iOS checks (6 December 2026)**
+
+iPhone 13 Pro Max (1008, iOS 26.6.2, carrier Three UK), Release build of the stable-contact branch, connected by **USB**. Over Wi-Fi, the test's own connection would drop with the network. Driven by the new device test `YeyofoneUITests/NetworkChangeDeviceTests`: it switches Wi-Fi in the Settings app and prints `M08 <step>` markers. The engine log (`-YFEngineLog`) was then pulled with `devicectl`.
+
+| Test | Observed (engine log) | Result |
+|---|---|---|
+| Idle, Wi-Fi off (cellular takes over) | Wi-Fi off at 00:03:35. "Start handling IP address change" at 00:03:43; transports shut down; registration sent from the new public address over cellular; 200 OK at 00:03:43.4. | Pass |
+| Idle, Wi-Fi back on | Wi-Fi on at 00:04:25. IP-change handling at 00:04:32; re-registered 200 at 00:04:32.8. | Pass |
+| Call to `*9196`, Wi-Fi off for about 20 s then on | Off at 00:05:55: re-registered over cellular and "send re-INVITE with flags 0x32 triggered by IP change" at 00:06:02, with a new media transport. On at 00:06:16: the same at 00:06:24. The call stayed CONFIRMED and was still up at 00:06:45; it ended normally at 00:06:51. | Pass |
+
+Notes:
+- **Cellular works on this SIM.** Three UK passes SIP over UDP 5060, unlike the giffgaff SIM in the Moto.
+- **Detection gap.** iOS reported each change about 7 s after the switch, so audio pauses for that long before the re-INVITE restores it.
+- **Log noise.** After hang-up, the app polled the ended call six times about 100 ms apart, each logging `pjsua_call_get_info … ESESSIONTERMINATED`. It's harmless.
+- **Stable-contact fix (M19 S1) confirmed.** The local port stayed 49685 across launches. A bridge retry was added because an immediate relaunch can find the port still held by the previous process: up to 10 × 200 ms before falling back.
+
 **Outstanding**
-- A Wi-Fi-to-cellular switch during an active call, once cellular SIP works.
+- Android only: a Wi-Fi-to-cellular switch, idle and during a call. The Moto's giffgaff SIM drops SIP. iOS passed this on Three UK, and Android uses the same PJSIP IP-change path.
 - Audio checked by ear across the switch. Nobody listened on the echo call; the evidence is the media re-attaching.
-- iOS on the iPhone (extension 1008, steps done by you): the same idle and active-call switches. The Simulator can't switch networks.
+- iOS: done (see above).
 - Whether a call on the same Wi-Fi address would have survived even without the re-INVITE. The active-call test was run only after the change.
