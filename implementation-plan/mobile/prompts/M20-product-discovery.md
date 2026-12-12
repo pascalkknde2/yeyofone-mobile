@@ -51,3 +51,20 @@ Record the options, recommendation and outstanding product decision. A deferred 
 - Approve or change the "select now" list.
 - Which release is next: enterprise pilot, communications, or paid (this orders everything below the first list).
 - Who owns the relay, identity service and entitlement service.
+
+## Diagnostics: first increment (6 December 2026)
+
+Approved by product ("continue with Diagnostics"). Phase 1 explains **why an account isn't registered**, on both platforms, in Settings › Advanced under each account: a cause and what to do about it.
+
+**Causes named:** wrong username or password (SIP 401/403/407), extension not found (404), server name not found (DNS), server not answering (timeout, 408/480/503, blocked or wrong port), secure connection failed (TLS), server refused (other SIP errors, with the code), settings not valid, and no internet, which is reported before any failure the missing network caused. Working, connecting and turned-off accounts show nothing extra.
+
+**Evidence**
+- Unit tests on both platforms (`AccountDiagnosisTest`, `tests/AccountDiagnosisTests.swift`) cover each cause, the offline-first rule and the healthy cases.
+- Samsung (Android debug build), throwaway account added then deleted: a made-up host name showed **"Server name not found — Check the server address for typing mistakes"**; the real host with a wrong password (one rejected REGISTER, 403) showed **"Wrong username or password"**.
+- Not run on a device: wrong port, TLS mismatch and airplane mode (same code path, covered by unit tests), and the iPhone page. The 5-of-5 target is therefore met by tests, 2 of 5 on a device. I avoided repeated wrong-password attempts against the PBX because its fail2ban could block the phone's address.
+
+**Still to do for Diagnostics:** the live call numbers (round trip, jitter, packet loss) from PJSIP's stream statistics during a call, a microphone-permission line, per-account transport and encryption (this overlaps the encryption indicator), a copyable summary for support, and the iPhone check.
+
+**Found on the way**
+- Android had no way to delete an account (the confirm string existed but nothing used it). Added **Delete** with a confirmation at the bottom of Account Details.
+- Android's codec list includes extras beyond G.722/PCMU/PCMA; M09 now says so.

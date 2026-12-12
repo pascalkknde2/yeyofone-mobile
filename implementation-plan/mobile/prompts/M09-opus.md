@@ -30,7 +30,7 @@ Record the options, recommendation and outstanding product decision. A deferred 
 
 **Codec list for this release (both platforms)**
 - G.722 (wideband, 16 kHz), PCMA and PCMU (narrowband, 8 kHz).
-- Neither build includes Opus, iLBC, GSM, Speex, G.722.1, AMR, SILK or Lyra. The Android build sources and iOS build profile list this ([SOURCE.md](../../../yeyofone-android/core/voip-pjsip/third_party/pjproject/SOURCE.md), [pjsip-build.md](../../../yeyofone-ios/docs/pjsip-build.md)).
+- **Correction (6 December 2026):** the iOS build is exactly G.722, PCMU and PCMA (Opus, iLBC, GSM, Speex, G.722.1, AMR, SILK and Lyra are disabled). The Android engine also carries iLBC, GSM, Speex (8, 16 and 32 kHz) and AMR/AMR-WB at PJSIP's default priorities, and only sets explicit priorities for G.722 (220), PCMU (100) and PCMA (90); the Settings › Advanced codec list on the Samsung showed them. Opus is still not built on either platform. Disabling the extras on Android (priority 0) would match iOS but changes what is offered to the PBX, so it needs a call test; not done. The Android build sources and iOS build profile list this ([SOURCE.md](../../../yeyofone-android/core/voip-pjsip/third_party/pjproject/SOURCE.md), [pjsip-build.md](../../../yeyofone-ios/docs/pjsip-build.md)).
 - The Android "Audio codecs" screen reads the list from the running engine, so it shows what is built rather than a fixed claim. No app text promises Opus.
 - Calls with G.722 were already heard clearly in the M19 matrix.
 
