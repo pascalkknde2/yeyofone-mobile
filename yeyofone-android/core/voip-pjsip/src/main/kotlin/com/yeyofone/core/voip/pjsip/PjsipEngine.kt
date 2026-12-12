@@ -88,6 +88,11 @@ class PjsipEngine internal constructor(
         withContext(dispatcher) { backend.removeAccount(accountId) }
     }
 
+    override suspend fun handleNetworkChange() {
+        if (state.value != EngineState.Running) return
+        withContext(dispatcher) { backend.handleIpChange() }
+    }
+
     override suspend fun makeCall(accountId: SipAccountId, destination: String): String {
         check(state.value == EngineState.Running) { "PJSIP engine is not running" }
         return withContext(dispatcher) {

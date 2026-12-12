@@ -22,6 +22,7 @@ internal interface EndpointBackend {
     fun setRegistration(accountId: SipAccountId, renew: Boolean): Unit =
         error("Registration is not supported by this backend")
     fun removeAccount(accountId: SipAccountId) = Unit
+    fun handleIpChange() = Unit
     fun makeCall(accountId: SipAccountId, destination: String, callback: (NativeCallEvent) -> Unit): String =
         error("Calling is not supported by this backend")
     fun answerCall(callId: String): Unit =
