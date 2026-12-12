@@ -61,6 +61,39 @@ final class DiagnosticsDeviceTests: XCTestCase {
         removeFaultAccounts()
     }
 
+    /// Settings › Accounts › the account › Test your setup, then the echo call (YF_DIAG=setup). The
+    /// echo number answers by itself and plays the caller's voice back.
+    func testSetupTestEchoCall() throws {
+        guard ProcessInfo.processInfo.environment["YF_DIAG"] == "setup" else { throw XCTSkip("Set YF_DIAG=setup to run this device check.") }
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20), "App ready")
+        Thread.sleep(forTimeInterval: 6) // registered
+        app.buttons["Settings"].tap()
+        app.staticTexts["Accounts"].tap()
+        // The first account row.
+        let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'sip:'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "Account row")
+        row.tap()
+        let test = app.buttons["Test your setup"]
+        scrollTo(test)
+        test.tap()
+        XCTAssertTrue(app.staticTexts["CHECKS"].waitForExistence(timeout: 10), "Setup test page")
+        report("SETUP_PAGE")
+        attach("setup-test")
+        let call = app.buttons["Call the echo test"]
+        print("DIAG ECHO_BUTTON_ENABLED \(call.isEnabled)")
+        call.tap()
+        let connected = app.buttons["Hang up"].waitForExistence(timeout: 25)
+        print("DIAG ECHO_CALL_CONNECTED \(connected)")
+        Thread.sleep(forTimeInterval: 8)
+        report("ECHO_CALL")
+        attach("echo-call")
+        if connected { app.buttons["Hang up"].tap() }
+    }
+
     /// Removes throwaway "Fault DNS" accounts left by an interrupted run (YF_DIAG=cleanup).
     func testRemoveFaultAccounts() throws {
         guard ProcessInfo.processInfo.environment["YF_DIAG"] == "cleanup" else { throw XCTSkip("Set YF_DIAG=cleanup to remove test accounts.") }
