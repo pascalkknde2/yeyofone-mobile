@@ -167,6 +167,9 @@ struct CallHistoryItem: View {
                 .foregroundStyle(tint)
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(background))
+                // The circle stays 36 pt; the tappable area is 44 pt.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
     }

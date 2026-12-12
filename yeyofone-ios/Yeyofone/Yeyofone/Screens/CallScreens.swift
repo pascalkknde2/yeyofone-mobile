@@ -119,8 +119,8 @@ private struct ProtectionChip: View {
 
     var body: some View {
         let color: Color = switch protection {
-        case .encrypted: Palette.accentGreen
-        case .setupOnly, .audioKeysExposed: Palette.accentOrange
+        case .encrypted: Palette.chipGreen
+        case .setupOnly, .audioKeysExposed: Palette.chipOrange
         case .none: Palette.textSecondary
         }
         let label: String = switch protection {
@@ -147,9 +147,9 @@ private struct QualityChip: View {
 
     var body: some View {
         let color: Color = switch rating {
-        case .good: Palette.accentGreen
-        case .fair: Palette.accentOrange
-        case .poor: Palette.accentRed
+        case .good: Palette.chipGreen
+        case .fair: Palette.chipOrange
+        case .poor: Palette.chipRed
         }
         let label: String = switch rating {
         case .good: String(localized: "Good")
