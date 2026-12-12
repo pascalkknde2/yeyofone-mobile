@@ -576,4 +576,8 @@
     <string name="diag_audio_output_chosen_at_call">Wird beim Anrufstart gewählt</string>
     <string name="diag_audio_available">Verfügbar: %1$s</string>
     <string name="diag_audio_none_found">Keine Ausgabegeräte gefunden</string>
+    <string name="call_protection_encrypted">Verschlüsselt</string>
+    <string name="call_protection_setup_only">Verbindungsaufbau verschlüsselt, Audio nicht</string>
+    <string name="call_protection_keys_exposed">Audio verschlüsselt, Schlüssel aber ungeschützt</string>
+    <string name="call_protection_none">Nicht verschlüsselt</string>
 </resources>

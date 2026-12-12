@@ -43,6 +43,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.yeyofone.app.ui.theme.TextSecondary
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Lock
+import com.yeyofone.app.diagnostics.protectionOf
+import com.yeyofone.app.diagnostics.Protection
 import com.yeyofone.app.diagnostics.rating
 import com.yeyofone.app.diagnostics.QualityRating
 import com.yeyofone.core.voip.CallQuality
@@ -102,6 +107,8 @@ fun OutgoingCallScreen(
     assistant: Boolean = false,
     /** Reads the call's media quality; polled every couple of seconds once connected. */
     loadQuality: suspend () -> CallQuality? = { null },
+    /** Whether this call's account signals over TLS. */
+    overTls: Boolean = false,
     onEndCall: () -> Unit,
 ) {
     var elapsedSeconds by remember(session.id) { mutableLongStateOf(callElapsedSeconds(session)) }
@@ -116,8 +123,6 @@ fun OutgoingCallScreen(
     var quality by remember(session.id) { mutableStateOf<CallQuality?>(null) }
     LaunchedEffect(session.id, session.connectedAt) {
         if (session.connectedAt == null) return@LaunchedEffect
-        // The first RTCP reports of a call are unreliable (hundreds of ms of round trip), so wait a few seconds.
-        delay(6_000)
         while (true) {
             quality = loadQuality()
             delay(2_000)
@@ -150,7 +155,13 @@ fun OutgoingCallScreen(
                 name = session.remoteUri.toSipIdentity().displayName,
                 status = if (media.held) callStatus(CallState.Held) else if (session.connectedAt == null) callStatus(session.state) else formatDuration(elapsedSeconds),
             )
-            val rating = quality?.rating()
+            val protection = protectionOf(overTls, quality?.srtpActive)
+            if (protection != null && !media.held) {
+                Spacer(Modifier.height(12.dp))
+                ProtectionChip(protection)
+            }
+            // The first RTCP reports of a call are unreliable (hundreds of ms of round trip), so wait a few seconds.
+            val rating = quality?.rating()?.takeIf { elapsedSeconds >= 6 }
             if (rating != null && !media.held) {
                 Spacer(Modifier.height(12.dp))
                 QualityChip(rating, quality)
@@ -218,6 +229,32 @@ fun OutgoingCallScreen(
         }
     }
 
+}
+
+@Composable
+private fun ProtectionChip(protection: Protection) {
+    val color = when (protection) {
+        Protection.ENCRYPTED -> AccentGreen
+        Protection.SETUP_ONLY, Protection.AUDIO_KEYS_EXPOSED -> AccentOrange
+        Protection.NONE -> TextSecondary
+    }
+    val label = stringResource(
+        when (protection) {
+            Protection.ENCRYPTED -> R.string.call_protection_encrypted
+            Protection.SETUP_ONLY -> R.string.call_protection_setup_only
+            Protection.AUDIO_KEYS_EXPOSED -> R.string.call_protection_keys_exposed
+            Protection.NONE -> R.string.call_protection_none
+        },
+    )
+    Row(
+        Modifier.clip(RoundedCornerShape(20.dp)).background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(if (protection == Protection.ENCRYPTED) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = color, modifier = Modifier.size(12.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
+    }
 }
 
 @Composable

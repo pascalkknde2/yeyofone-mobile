@@ -578,4 +578,8 @@
     <string name="diag_audio_output_chosen_at_call">Choisie au début d\'un appel</string>
     <string name="diag_audio_available">Disponible : %1$s</string>
     <string name="diag_audio_none_found">Aucune sortie trouvée</string>
+    <string name="call_protection_encrypted">Chiffré</string>
+    <string name="call_protection_setup_only">Établissement chiffré, audio non</string>
+    <string name="call_protection_keys_exposed">Audio chiffré, mais ses clés ne sont pas protégées</string>
+    <string name="call_protection_none">Non chiffré</string>
 </resources>

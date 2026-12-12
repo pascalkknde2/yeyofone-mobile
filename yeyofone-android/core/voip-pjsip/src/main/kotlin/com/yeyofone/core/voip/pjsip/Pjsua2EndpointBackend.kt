@@ -151,6 +151,7 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
                     jitterMs = (stat.rtcp.rxStat.jitterUsec.last / 1_000).toInt().takeIf { received > 0 },
                     lossPercent = (lost * 100 / (received + lost)).takeIf { received + lost > 0 },
                     codec = stream.codecName.takeIf { it.isNotEmpty() },
+                    srtpActive = stream.proto and pjmedia_tp_proto.PJMEDIA_TP_PROFILE_SRTP != 0,
                 )
             } finally {
                 stream.delete()
