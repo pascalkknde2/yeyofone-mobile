@@ -580,4 +580,14 @@
     <string name="call_protection_setup_only">Call setup encrypted, audio not</string>
     <string name="call_protection_keys_exposed">Audio encrypted, but its keys are not protected</string>
     <string name="call_protection_none">Not encrypted</string>
+    <string name="setup_test_title">Test your setup</string>
+    <string name="setup_test_button">Test your setup</string>
+    <string name="setup_test_intro">Check that this account can make and receive calls with sound in both directions.</string>
+    <string name="setup_checks_section">Checks</string>
+    <string name="setup_registered">Account registered</string>
+    <string name="setup_registered_hint">Connected to %1$s</string>
+    <string name="setup_echo_hint">The echo test plays your own voice back a moment after you speak. If you hear yourself, sound works both ways.</string>
+    <string name="setup_echo_number">Echo test number</string>
+    <string name="setup_echo_call">Call the echo test</string>
+    <string name="setup_fix_first">Fix the checks above to enable the call.</string>
 </resources>

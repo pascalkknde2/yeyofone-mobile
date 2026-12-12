@@ -492,6 +492,14 @@ private fun AccountsApp(
         is AppScreen.Detail -> state.accounts.firstOrNull { it.id == current.accountId }?.let { account ->
             AccountDetail(account, viewModel)
         }
+        is AppScreen.SetupTest -> state.accounts.firstOrNull { it.id == current.accountId }?.let { account ->
+            com.yeyofone.app.ui.settings.SetupTestScreen(
+                account = account,
+                observeRegistration = viewModel::observeRegistration,
+                onCallEcho = { number -> viewModel.dial(account.id, number) },
+                onBack = { viewModel.showAccount(account.id) },
+            )
+        }
         is AppScreen.Edit -> AccountEditor(
             current.scanned,
             state.accounts.firstOrNull { it.id == current.accountId },

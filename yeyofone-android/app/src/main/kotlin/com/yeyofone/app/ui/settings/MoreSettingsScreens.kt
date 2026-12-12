@@ -336,9 +336,9 @@ private fun AudioOutputSection(app: YeyoFoneApplication) {
     }
 }
 
-/** Whether the microphone is allowed, with a way to the system setting when it isn't. */
+/** Whether the microphone is allowed now; re-read when the app comes back to the foreground. */
 @Composable
-private fun MicrophoneSection() {
+internal fun rememberMicrophoneAllowed(): Boolean {
     val context = LocalContext.current
     fun allowed() = androidx.core.content.ContextCompat.checkSelfPermission(
         context, android.Manifest.permission.RECORD_AUDIO,
@@ -353,6 +353,21 @@ private fun MicrophoneSection() {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
+    return granted
+}
+
+/** Opens this app's page in the system settings, where the microphone can be allowed. */
+internal fun openAppSettings(context: android.content.Context) {
+    context.startActivity(
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)),
+    )
+}
+
+/** Whether the microphone is allowed, with a way to the system setting when it isn't. */
+@Composable
+private fun MicrophoneSection() {
+    val context = LocalContext.current
+    val granted = rememberMicrophoneAllowed()
     MoreSection(stringResource(R.string.diag_microphone_section)) {
         MoreRow(
             Icons.Default.Mic,
@@ -360,20 +375,16 @@ private fun MicrophoneSection() {
             if (granted) PrimaryLight else OrangeLight,
             stringResource(if (granted) R.string.diag_mic_allowed else R.string.diag_mic_denied),
             stringResource(if (granted) R.string.diag_mic_allowed_hint else R.string.diag_mic_denied_fix),
-            onClick = if (granted) null else ({
-                context.startActivity(
-                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)),
-                )
-            }),
+            onClick = if (granted) null else ({ openAppSettings(context) }),
         )
     }
 }
 
-private class NetworkType(val label: Int, val icon: ImageVector)
+internal class NetworkType(val label: Int, val icon: ImageVector)
 
 /** The default network's type, updated as it changes. */
 @Composable
-private fun rememberNetworkType(): NetworkType {
+internal fun rememberNetworkType(): NetworkType {
     val context = LocalContext.current
     val manager = remember { context.getSystemService(ConnectivityManager::class.java) }
     var capabilities by remember { mutableStateOf(manager.getNetworkCapabilities(manager.activeNetwork)) }

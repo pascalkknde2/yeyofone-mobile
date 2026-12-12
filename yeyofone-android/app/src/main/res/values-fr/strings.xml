@@ -582,4 +582,14 @@
     <string name="call_protection_setup_only">Établissement chiffré, audio non</string>
     <string name="call_protection_keys_exposed">Audio chiffré, mais ses clés ne sont pas protégées</string>
     <string name="call_protection_none">Non chiffré</string>
+    <string name="setup_test_title">Tester la configuration</string>
+    <string name="setup_test_button">Tester la configuration</string>
+    <string name="setup_test_intro">Vérifiez que ce compte peut passer et recevoir des appels avec du son dans les deux sens.</string>
+    <string name="setup_checks_section">Vérifications</string>
+    <string name="setup_registered">Compte enregistré</string>
+    <string name="setup_registered_hint">Connecté à %1$s</string>
+    <string name="setup_echo_hint">Le test d\'écho rejoue votre voix un instant après que vous avez parlé. Si vous vous entendez, le son fonctionne dans les deux sens.</string>
+    <string name="setup_echo_number">Numéro du test d\'écho</string>
+    <string name="setup_echo_call">Appeler le test d\'écho</string>
+    <string name="setup_fix_first">Corrigez les vérifications ci-dessus pour activer l\'appel.</string>
 </resources>
