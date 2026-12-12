@@ -465,9 +465,11 @@ class CallActionReceiver : BroadcastReceiver() {
     }
 }
 
+/** Starts the incoming-call service after a reboot and after the app is updated. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+        // Both broadcasts are exempt from Android 12's background foreground-service start limits.
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             IncomingCallService.start(context)
         }
     }
