@@ -1,6 +1,8 @@
 package com.yeyofone.app.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,7 +70,9 @@ fun IncomingCallsSettingsScreen(
                 MoreSection(stringResource(R.string.call_forwarding_setting)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.call_forwarding_enable), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                        val forwardingLabel = stringResource(R.string.call_forwarding_enable)
                         Switch(
+                            modifier = Modifier.semantics { contentDescription = forwardingLabel },
                             checked = forwardingEnabled,
                             onCheckedChange = { forwardingEnabled = it; forwardingError = null },
                             enabled = !forwardingSaving,
@@ -209,7 +213,8 @@ private fun IncomingToggleRow(icon: ImageVector, tint: Color, background: Color,
             Text(stringResource(title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Text(stringResource(subtitle), fontSize = 13.sp, color = TextSecondary)
         }
-        Switch(checked = checked, onCheckedChange = onChecked)
+        val label = stringResource(title)
+        Switch(modifier = Modifier.semantics { contentDescription = label }, checked = checked, onCheckedChange = onChecked)
     }
 }
 

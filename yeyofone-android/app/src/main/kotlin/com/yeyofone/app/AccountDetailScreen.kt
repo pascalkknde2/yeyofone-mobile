@@ -3,6 +3,8 @@
 package com.yeyofone.app
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -313,8 +315,10 @@ private fun SwitchRow(labelRes: Int, checked: Boolean, onChecked: (Boolean) -> U
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(stringResource(labelRes), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Ink)
+        val label = stringResource(labelRes)
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Ink)
         Switch(
+            modifier = Modifier.semantics { contentDescription = label },
             checked = checked,
             onCheckedChange = onChecked,
             colors = SwitchDefaults.colors(

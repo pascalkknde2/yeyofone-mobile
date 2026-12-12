@@ -1,6 +1,7 @@
 package com.yeyofone.app.ui.settings
 
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -250,6 +251,7 @@ fun AdvancedSettingsScreen(
                     }),
                 ) {
                     Switch(
+                        modifier = Modifier.semantics { contentDescription = context.getString(R.string.debug_log) },
                         checked = BuildConfig.DEBUG || debugLogSetting,
                         onCheckedChange = { enabled ->
                             debugLogSetting = enabled
