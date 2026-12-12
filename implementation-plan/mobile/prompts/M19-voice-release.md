@@ -43,6 +43,25 @@ PBX: sysinfos.co.uk FreeSWITCH, over UDP.
 | A6 | Headset routing (wired and Bluetooth) | Not run; needs a headset plugged in or paired on the phone. | Pending |
 | A7 | Screen lock during an active call | Not run as a separate check. A4's call stayed up with the keyguard showing. | Pending |
 
+**iOS matrix (Release build of `719a646`, iPhone 13 Pro Max, iOS 26.6.2, extension 1008)**
+
+Driven by the new device test `YeyofoneUITests/VoiceMatrixDeviceTests` (one method per row, skipped unless `TEST_RUNNER_YF_M19` names it). The Samsung (1001) was driven over adb by a script that waits for the test's `M19 <step>` markers.
+
+| # | Check | Observed | Result |
+|---|---|---|---|
+| I1 | Incoming with the app in the background, answered from the CallKit UI, remote hangup | CallKit UI 1 s after the 180. Accepted and connected (200). The Samsung hung up and the iPhone call ended. Recents: Incoming 7 s. | Pass, with finding S1 |
+| I2 | Decline from the CallKit UI | UI dismissed within 4 s; Recents: Missed. The caller kept hearing ringing for 11 s, until cancelled. | Pass on the iPhone; finding S1 |
+| I3 | Caller cancels while ringing | App in the foreground. The ring stopped within 2 s of the 487; Recents: Missed. | Pass |
+| I4 | Call waiting during `*9196`: hold & accept, swap both ways, waiting caller hangs up, decline a second waiting call | Waiting UI shown. Hold & Accept connected the Samsung, and the hold banner appeared. Swap worked both ways. After the Samsung hung up, the held echo call remained. The second waiting call was declined and the echo continued. | Pass; the caller kept ringing after the decline (S1) |
+| I5 | Locked iPhone | Full-screen CallKit UI with "slide to answer". The test slid to answer and the call connected (200). Hang-up ended it. | Pass |
+
+**iOS findings**
+- **S1, stale registrations.** The PBX keeps an old contact for 1008 after the app restarts, because multiple registrations are on and the app has no stable instance id. Effects:
+  - A declined or blocked call keeps ringing back to the caller until the PBX's 30 s timeout, then goes to voicemail (I2, I4; also seen in M06).
+  - A second leg of the same call reaches the app and is logged as answered elsewhere, giving a duplicate Recents entry with no duration at 22:59 (I1).
+  - **Suggested fix:** register with a stable `+sip.instance` (PJSIP `use_rfc5626` / `rfc5626_instance_id`) so the PBX replaces a device's old contact.
+- **S2, background delivery.** With the app in the background, one run received no INVITE at all; the Samsung saw no 180. Without PushKit, iOS suspends the app (M04). I3 was therefore run in the foreground.
+
 **Found and fixed**
 
 - **F1 (privacy, release blocker).** `MainActivity` called `setShowWhenLocked(true)` unconditionally. After a call on a locked phone, the whole app stayed on top of the secure keyguard (`deviceLocked=1`, `mKeyguardOccluded=true`), so the keypad, call history and contacts were usable without unlocking.
@@ -63,5 +82,5 @@ PBX: sysinfos.co.uk FreeSWITCH, over UDP.
 
 **Pending**
 - **A6–A7:** plug in or pair a headset for routing; run a screen lock during an active call as its own check.
-- **iOS:** the same matrix on the iPhone (extension 1008). You'd need to do the taps; covers CallKit lock screen, decline, cancel, waiting, swap and headset.
+- **iOS:** done (I1–I5 above), except headset routing.
 - **Store-signed release:** repeat on a build signed with the upload key once the `YEYOFONE_UPLOAD_*` variables are available.
