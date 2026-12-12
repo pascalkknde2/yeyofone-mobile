@@ -4,6 +4,7 @@ import com.yeyofone.core.model.SipAccount
 import com.yeyofone.core.model.SipAccountId
 import com.yeyofone.core.voip.CallDialog
 import com.yeyofone.core.voip.HandoffMessage
+import com.yeyofone.core.voip.CallQuality
 import com.yeyofone.core.voip.IncomingText
 import com.yeyofone.core.voip.PeerMessage
 import com.yeyofone.core.voip.TextDelivery
@@ -62,6 +63,7 @@ internal interface EndpointBackend {
     fun sendText(accountId: SipAccountId, toUser: String, body: String): Unit = error("Text messages are not supported")
     fun setTextReceiptListener(callback: (TextReceipt) -> Unit) = Unit
     fun sendTextReceipt(accountId: SipAccountId, toUser: String, body: String): Unit = error("Text messages are not supported")
+    fun callQuality(callId: String): CallQuality? = null
     fun callDialog(callId: String): CallDialog? = null
     fun makeReplacingCall(
         accountId: SipAccountId,

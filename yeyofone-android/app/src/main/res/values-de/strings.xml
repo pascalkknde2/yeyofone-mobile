@@ -558,4 +558,10 @@
     <string name="diag_not_registered">Nicht registriert</string>
     <string name="diag_not_registered_fix">Warte einen Moment oder schalte das Konto aus und wieder ein. Bleibt es so, aktiviere das Debug-Protokoll.</string>
     <string name="diag_section">Diagnose</string>
+    <string name="call_quality_good">Gut</string>
+    <string name="call_quality_fair">Mittel</string>
+    <string name="call_quality_poor">Schlecht</string>
+    <string name="call_quality_rtt">%1$d ms</string>
+    <string name="call_quality_jitter">Jitter %1$d ms</string>
+    <string name="call_quality_loss">%1$s %% verloren</string>
 </resources>

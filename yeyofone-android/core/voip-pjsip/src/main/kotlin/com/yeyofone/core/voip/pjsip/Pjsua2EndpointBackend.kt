@@ -15,6 +15,7 @@ import com.yeyofone.core.model.TransportProtocol
 import com.yeyofone.core.model.signalingPolicyViolation
 import com.yeyofone.core.voip.CallDialog
 import com.yeyofone.core.voip.HandoffMessage
+import com.yeyofone.core.voip.CallQuality
 import com.yeyofone.core.voip.IncomingText
 import com.yeyofone.core.voip.PeerMessage
 import com.yeyofone.core.voip.TextDelivery
@@ -134,6 +135,29 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
     }
 
     override fun callDialog(callId: String): CallDialog? = callDialogs[callId]
+
+    override fun callQuality(callId: String): CallQuality? {
+        val call = calls[callId] ?: return null
+        return runCatching {
+            val stat = call.getStreamStat(0)
+            val stream = call.getStreamInfo(0)
+            try {
+                val received = stat.rtcp.rxStat.pkt.toDouble()
+                val lost = stat.rtcp.rxStat.loss.toDouble()
+                val rtt = stat.rtcp.rttUsec.last
+                CallQuality(
+                    // RTCP reports arrive every few seconds; until the first one the round trip is 0, which means unknown.
+                    roundTripMs = (rtt / 1_000).toInt().takeIf { rtt > 0 },
+                    jitterMs = (stat.rtcp.rxStat.jitterUsec.last / 1_000).toInt().takeIf { received > 0 },
+                    lossPercent = (lost * 100 / (received + lost)).takeIf { received + lost > 0 },
+                    codec = stream.codecName.takeIf { it.isNotEmpty() },
+                )
+            } finally {
+                stream.delete()
+                stat.delete()
+            }
+        }.getOrNull()
+    }
 
     override fun makeReplacingCall(
         accountId: SipAccountId,

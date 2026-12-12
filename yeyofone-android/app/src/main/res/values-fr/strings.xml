@@ -560,4 +560,10 @@
     <string name="diag_not_registered">Non enregistré</string>
     <string name="diag_not_registered_fix">Patientez ou désactivez puis réactivez le compte. Si cela persiste, activez le journal de débogage.</string>
     <string name="diag_section">Diagnostic</string>
+    <string name="call_quality_good">Bonne</string>
+    <string name="call_quality_fair">Moyenne</string>
+    <string name="call_quality_poor">Mauvaise</string>
+    <string name="call_quality_rtt">%1$d ms</string>
+    <string name="call_quality_jitter">gigue %1$d ms</string>
+    <string name="call_quality_loss">%1$s %% perdu</string>
 </resources>
