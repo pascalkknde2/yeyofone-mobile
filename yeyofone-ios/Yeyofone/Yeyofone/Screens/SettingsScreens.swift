@@ -34,7 +34,7 @@ struct SettingsScreen: View {
                 SettingEntry(icon: "person.crop.circle.fill", color: Palette.accentBlue, title: String(localized: "Accounts"),
                              subtitle: String(localized: "\(accountCount) accounts connected")) { store.screen = .accounts },
                 SettingEntry(icon: "building.2.fill", color: Palette.textPrimary, title: String(localized: "Enterprise Sign In"),
-                             subtitle: String(localized: "Connect with your work account"), badge: String(localized: "New")) { store.screen = .enterprise },
+                             subtitle: String(localized: "Connect with your work account")) { store.screen = .enterprise },
             ]),
             (String(localized: "Audio & Video"), [
                 SettingEntry(icon: "music.note", color: Palette.accentOrange, title: String(localized: "Audio"),
