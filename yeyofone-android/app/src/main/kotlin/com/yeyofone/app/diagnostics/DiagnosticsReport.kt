@@ -26,6 +26,7 @@ fun buildDiagnosticsReport(
     device: String,
     network: String,
     microphone: String,
+    audioOutput: String,
     accounts: List<ReportAccount>,
     codecs: List<String>,
 ): String = buildString {
@@ -37,6 +38,7 @@ fun buildDiagnosticsReport(
     appendLine("Device: $device")
     appendLine("Network: $network")
     appendLine("Microphone: $microphone")
+    appendLine("Audio output: $audioOutput")
     appendLine("Accounts: ${accounts.size}")
     accounts.forEach { account ->
         val status = account.diagnosis.cause.code + (account.diagnosis.code?.let { " (SIP $it)" } ?: "")

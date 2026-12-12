@@ -574,4 +574,8 @@
     <string name="diag_support_section">Soporte</string>
     <string name="diag_share_summary">Compartir diagnóstico</string>
     <string name="diag_share_summary_hint">Tu extensión y la dirección del servidor, sin contraseñas.</string>
+    <string name="diag_audio_output_section">Salida de audio</string>
+    <string name="diag_audio_output_chosen_at_call">Se elige al empezar una llamada</string>
+    <string name="diag_audio_available">Disponible: %1$s</string>
+    <string name="diag_audio_none_found">No se encontraron salidas</string>
 </resources>
