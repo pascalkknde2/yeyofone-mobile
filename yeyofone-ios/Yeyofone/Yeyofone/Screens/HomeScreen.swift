@@ -175,6 +175,13 @@ private struct AccountStatusCard: View {
 
     var body: some View {
         HStack {
+            // Decorative: the same bird as the Settings banner, so the two blue cards read as one family.
+            Image("PremiumBird")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 44, height: 44)
+                .padding(.trailing, 14)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Primary account")
                     .appFont(size: 11, weight: .bold)
