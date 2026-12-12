@@ -38,3 +38,14 @@ Record the options, recommendation and outstanding product decision. A deferred 
 - Android `:app:testDebugUnitTest` and release compile pass; iOS Release build passes. The iOS row was not run on the iPhone.
 
 **Not verified:** leaving a message from another extension and hearing it. That needs voicemail enabled for the extension with a no-answer route, and someone listening. Per the plan the task stays open for that check.
+
+## iPhone check (6 December 2026)
+
+`DiagnosticsDeviceTests.testVoicemailRowCallsMailbox` (opt-in `TEST_RUNNER_YF_DIAG=voicemail`) on the iPhone (iOS 26.6.2, Release build, account 1008 with its mailbox number set to `*97` by editing the app's account file before the run, restored afterwards):
+
+- Recents shows one row, "Voicemail, call *97", and the filters are only **All** and **Missed**.
+- Tapping the row called `*97` directly (iOS calls at once; Android fills the keypad). It connected, 00:05 on the timer, with the "Not encrypted" chip.
+
+So both platforms now have a device check of the mailbox row: Android on the Samsung, iOS on the iPhone. The iPhone's account file was put back with the mailbox number blank, as it was.
+
+**Still open for M13:** leaving a message from another extension and hearing it. That needs voicemail enabled for the extension with a no-answer route, and someone listening.
