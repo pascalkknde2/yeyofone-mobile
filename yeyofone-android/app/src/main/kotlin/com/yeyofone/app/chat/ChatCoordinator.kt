@@ -27,6 +27,10 @@ class ChatCoordinator(
     private val answerTimeoutMillis: Long = 20_000,
     /** How long after the PBX accepts a text the other app has to confirm it before the text counts as not delivered. */
     private val receiptTimeoutMillis: Long = 30_000,
+    /** Called for each text that arrives, so the app can notify when it is not on screen. */
+    private val onIncomingText: (peer: String, body: String) -> Unit = { _, _ -> },
+    /** Called when a conversation is read, so its notification can be removed. */
+    private val onRead: (peer: String) -> Unit = {},
 ) {
     private val all = MutableStateFlow<List<StoredText>>(emptyList())
     private val timeouts = java.util.concurrent.ConcurrentHashMap<String, Job>()
@@ -60,7 +64,10 @@ class ChatCoordinator(
 
     fun delete(id: String) = update { list -> list.filterNot { it.id == id } }
 
-    fun markRead(peer: String) = mutableUnread.update { it - peer }
+    fun markRead(peer: String) {
+        mutableUnread.update { it - peer }
+        onRead(peer)
+    }
 
     private fun dispatch(message: StoredText) {
         timeouts.remove(message.id)?.cancel()
@@ -107,6 +114,7 @@ class ChatCoordinator(
         scope.launch { runCatching { gateway.sendTextReceipt(account, from, body) } }
         append(StoredText(UUID.randomUUID().toString(), from, body, now(), outgoing = false, TextStatus.RECEIVED))
         mutableUnread.update { it + (from to ((it[from] ?: 0) + 1)) }
+        onIncomingText(from, body)
     }
 
     private fun setStatus(id: String, status: TextStatus, onlyIf: TextStatus? = null) = update { list ->

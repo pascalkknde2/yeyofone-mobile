@@ -158,6 +158,8 @@ import com.yeyofone.core.model.TransportProtocol
 class MainActivity : ComponentActivity() {
     /** A pending notification Accept request; validated against live call state before answering. */
     private val acceptRequest = MutableStateFlow<CallId?>(null)
+    /** The extension of a chat the person opened from a message notification. */
+    private val chatRequest = MutableStateFlow<String?>(null)
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(LanguagePreferences.wrap(newBase))
@@ -167,6 +169,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         NotificationAccept.callIdFrom(intent)?.let { acceptRequest.value = it }
+        com.yeyofone.app.chat.ChatNotifications.peerFrom(intent)?.let { chatRequest.value = it }
     }
 
     override fun onStart() {
@@ -234,6 +237,7 @@ class MainActivity : ComponentActivity() {
         }
         IncomingCallService.start(this)
         NotificationAccept.callIdFrom(intent)?.let { acceptRequest.value = it }
+        com.yeyofone.app.chat.ChatNotifications.peerFrom(intent)?.let { chatRequest.value = it }
         val startWithSplash = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN &&
             NotificationAccept.callIdFrom(intent) == null
         setContent {
@@ -250,11 +254,14 @@ class MainActivity : ComponentActivity() {
                 val dialPadViewModel: DialPadViewModel = viewModel()
                 val chatViewModel: ChatViewModel = viewModel(factory = ChatViewModel.Factory(app.chat))
                 val pendingAccept by acceptRequest.collectAsStateWithLifecycle()
+                val pendingChat by chatRequest.collectAsStateWithLifecycle()
                 AppBackdrop {
                     AccountsApp(
                         viewModel, callHistoryViewModel, dialPadViewModel, chatViewModel,
                         pendingAccept = pendingAccept,
                         onAcceptHandled = { acceptRequest.value = null },
+                        pendingChat = pendingChat,
+                        onChatHandled = { chatRequest.value = null },
                     )
                 }
                 if (showSplash) AnimatedSplash(onFinished = { showSplash = false })
@@ -311,8 +318,19 @@ private fun AccountsApp(
     chatViewModel: ChatViewModel,
     pendingAccept: CallId?,
     onAcceptHandled: () -> Unit,
+    pendingChat: String? = null,
+    onChatHandled: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // A tap on a message notification opens that conversation.
+    if (pendingChat != null) {
+        val known by viewModel.contacts.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingChat) {
+            chatViewModel.openConversation(pendingChat, known.firstOrNull { it.number.trim() == pendingChat }?.displayName.orEmpty())
+            viewModel.showChat()
+            onChatHandled()
+        }
+    }
     val callErrorContext = LocalContext.current
     LaunchedEffect(viewModel) {
         viewModel.callErrors.collect {

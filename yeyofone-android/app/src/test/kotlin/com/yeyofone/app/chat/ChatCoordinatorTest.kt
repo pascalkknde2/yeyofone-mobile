@@ -41,9 +41,12 @@ class ChatCoordinatorTest {
         gateway: FakeGateway,
         file: File = newStoreFile(),
         sender: SipAccountId? = account,
+        onIncomingText: (String, String) -> Unit = { _, _ -> },
+        onRead: (String) -> Unit = {},
     ) = ChatCoordinator(
         CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)), ChatStore(file), gateway, { sender },
         now = { testScheduler.currentTime + 1_000 }, answerTimeoutMillis = 20_000,
+        onIncomingText = onIncomingText, onRead = onRead,
     ).also { it.start() }
 
     @Test
@@ -150,10 +153,35 @@ class ChatCoordinatorTest {
     }
 
     @Test
+    fun `each incoming text is announced once and reading clears its notification`() = runTest {
+        val gateway = FakeGateway()
+        val heard = mutableListOf<Pair<String, String>>()
+        val read = mutableListOf<String>()
+        val chat = coordinator(gateway, onIncomingText = { peer, body -> heard += peer to body }, onRead = { read += it })
+        gateway.incomingTexts.emit(IncomingText(account, "1005", "one"))
+        gateway.incomingTexts.emit(IncomingText(account, "1005", "two"))
+        assertEquals(listOf("1005" to "one", "1005" to "two"), heard)
+        chat.markRead("1005")
+        assertEquals(listOf("1005"), read)
+    }
+
+    @Test
     fun `an incoming text is confirmed to its sender`() = runTest {
         val gateway = FakeGateway()
         coordinator(gateway)
         gateway.incomingTexts.emit(IncomingText(account, "1001", "hi there"))
         assertEquals(listOf("1001" to "hi there"), gateway.receipts)
+    }
+}
+
+class ChatNotificationIntentTest {
+    @Test
+    fun `only a plain extension from the open-chat action is accepted`() {
+        assertEquals("1005", openChatPeer(ChatNotifications.ACTION_OPEN_CHAT, "1005"))
+        assertEquals("a.b_c+d-1", openChatPeer(ChatNotifications.ACTION_OPEN_CHAT, "a.b_c+d-1"))
+        assertEquals(null, openChatPeer(ChatNotifications.ACTION_OPEN_CHAT, "../etc"))
+        assertEquals(null, openChatPeer(ChatNotifications.ACTION_OPEN_CHAT, "x".repeat(33)))
+        assertEquals(null, openChatPeer(ChatNotifications.ACTION_OPEN_CHAT, null))
+        assertEquals(null, openChatPeer("android.intent.action.VIEW", "1005"))
     }
 }

@@ -593,4 +593,7 @@
     <string name="setup_echo_call">Llamar a la prueba de eco</string>
     <string name="setup_fix_first">Corrige las comprobaciones de arriba para activar la llamada.</string>
     <string name="cd_account_enabled">Activar %1$s</string>
+    <string name="messages_channel_name">Mensajes</string>
+    <string name="messages_channel_description">Nuevos mensajes de texto de otras extensiones</string>
+    <string name="messages_notification_private">Mensaje nuevo</string>
 </resources>
