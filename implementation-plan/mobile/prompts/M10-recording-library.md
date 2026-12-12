@@ -44,10 +44,25 @@ Implemented 5 December 2026. The device check on a release build is outstanding.
 - `xcodebuild` for the Yeyofone scheme succeeded in the Debug and Release configurations on the iPhone 15 Pro simulator (iOS 17.0).
 - `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:compileReleaseKotlin` passed: 85 unit tests, including the new `RecordingTitleTest`.
 
+**Android release-build check (5 December 2026)**
+
+Samsung A17 `RZGL61GDE2X`, Android 17, extension 1001. Release variant of `34e8be1` (R8, not debuggable), signed with the local debug key. Your iPhone (1008) called it.
+
+| Step | Observed |
+|---|---|
+| Answer and record | Answered at 21:57:48. More options › Record at 21:58:04; the row changed to "Stop recording · This call is being recorded". |
+| Hang up while recording | You hung up at 21:58:33 with recording still on. Ending the call stopped and saved the file. |
+| Relaunch | `am force-stop com.yeyofone.app`, then launched again (new process 15132). |
+| Find | Settings › Call Settings › "Recording Calls · Saved recordings, Storage" listed "Dany Kankonde · 00:28 · 0 minutes ago · 880 KB" first of 3 recordings. The privacy note and storage line were shown. |
+| Play | Tapping play switched to pause, and the system media player for the app reported state started. |
+| Both sides audible | Confirmed by you by ear: both voices are heard on the playback. |
+
+**Found and fixed:** on this phone's width, the size on each row wrapped one character per line ("88 / 0 / K / B"), squeezed by the new delete button. The relative time now truncates and the size stays on one line. Verified on the Samsung with a debug build: "00:28 · 2 minut… · 880 KB". The recordings also survived that app update.
+
 **Outstanding**
 
 On a release build of each app on a physical phone:
-- Call a second endpoint and tap Record. Speak on both ends, then hang up.
-- Force-quit and relaunch the app, open Settings › Recording Calls, find the file and play it. Confirm both voices are audible.
+- Android: done (5 December 2026).
+- iOS: call a second endpoint and tap Record, speak on both ends, hang up, force-quit, relaunch, find and play the file.
 - Delete the file.
 - During a call, confirm playback and delete are blocked.

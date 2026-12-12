@@ -17,7 +17,9 @@ A code can contain a SIP address such as `sips:1001@pbx.example` or a version 1 
 }
 ```
 
-A version 1 profile requires `username` and `domain`. The display name defaults to the username. Transport defaults to UDP, and the default port is 5060 for UDP/TCP or 5061 for TLS. The supported SRTP policies are `DISABLED` and `REQUIRED`. TLS defaults to required SRTP. Keep passwords out of QR codes.
+To generate a QR code, copy [the example JSON file](sip-account-profile.example.json), replace the sample values with your provider’s settings, then paste the entire JSON object into the **Text** field of a QR generator and generate the image.
+
+A version 1 profile requires the number `1` in `version`, plus `username` and `domain`. The display name defaults to the username. Transport defaults to UDP, and the default port is 5060 for UDP/TCP or 5061 for TLS. The supported SRTP policies are `DISABLED` and `REQUIRED`. TLS defaults to required SRTP. Keep passwords out of QR codes.
 
 ## Try a sample scan
 
