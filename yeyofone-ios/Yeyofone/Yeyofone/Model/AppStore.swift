@@ -723,15 +723,8 @@ final class AppStore {
     func setRecording(_ on: Bool) {
         guard let engine, let call = activeCall, call.token != 0, call.recording != on else { return }
         if on {
-            let folder = URL.documentsDirectory.appending(path: "recordings", directoryHint: .isDirectory)
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let who = call.remoteName.replacingOccurrences(of: "[^A-Za-z0-9._-]+", with: "-", options: .regularExpression)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = "yyyyMMdd-HHmmss"
-            let stamp = formatter.string(from: .now)
-            let file = folder.appending(path: "\(who.isEmpty ? "call" : who)-\(stamp).wav")
+            try? FileManager.default.createDirectory(at: SavedRecording.folder, withIntermediateDirectories: true)
+            let file = SavedRecording.newFile(for: call.remoteName)
             engine.recordStart(token: call.token, path: file.path) { [weak self] code in
                 if code == 0 {
                     self?.activeCall?.recording = true

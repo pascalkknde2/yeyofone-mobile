@@ -200,7 +200,7 @@
     <string name="settings_incoming">Appels entrants</string>
     <string name="settings_incoming_subtitle">Sonnerie, double appel, renvoi</string>
     <string name="settings_recording">Enregistrement des appels</string>
-    <string name="settings_recording_subtitle">Enregistrement auto, stockage, format</string>
+    <string name="settings_recording_subtitle">Enregistrements, Stockage</string>
     <string name="settings_advanced">Avancé</string>
     <string name="settings_advanced_subtitle">Réseau, codecs, débogage</string>
     <string name="settings_social">Social</string>
@@ -346,6 +346,11 @@
     <string name="recording_play">Lire l’enregistrement</string>
     <string name="recording_pause">Mettre l’enregistrement en pause</string>
     <string name="recording_playback_failed">Impossible de lire cet enregistrement.</string>
+    <string name="recording_delete">Supprimer</string>
+    <string name="recording_delete_confirm">Supprimer l\'enregistrement de %1$s ? Cette action est irréversible.</string>
+    <string name="recording_delete_failed">Impossible de supprimer cet enregistrement.</string>
+    <string name="recording_in_call">Les enregistrements peuvent être lus après l\'appel.</string>
+    <string name="recording_privacy_note">Les enregistrements sont conservés uniquement sur ce téléphone. Votre correspondant n\'est pas prévenu quand vous enregistrez : vérifiez les règles qui s\'appliquent à vous deux avant d\'enregistrer.</string>
     <string name="contacts_title">Contacts</string>
     <string name="edit_contact_title">Modifier le contact</string>
     <string name="add_contact_title">Ajouter un contact</string>

@@ -14,15 +14,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,12 +52,12 @@ private data class RecordingFile(
     val durationMs: Long,
     val modifiedAt: Long,
 ) {
-    val title: String get() = file.nameWithoutExtension.replace('_', ' ').replace('-', ' ')
+    val title: String get() = recordingTitle(file.nameWithoutExtension)
     val durationText: String get() = "%02d:%02d".format(durationMs / 60_000, durationMs / 1_000 % 60)
 }
 
 @Composable
-fun RecordingsScreen(onBack: () -> Unit) {
+fun RecordingsScreen(onBack: () -> Unit, inCall: Boolean = false) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -63,7 +66,10 @@ fun RecordingsScreen(onBack: () -> Unit) {
     var playbackFailed by remember { mutableStateOf(false) }
     var isReady by remember { mutableStateOf(false) }
     val player = remember { mutableStateOf<MediaPlayer?>(null) }
-    val recordings by produceState<List<RecordingFile>>(emptyList(), context) {
+    var revision by remember { mutableIntStateOf(0) }
+    var pendingDelete by remember { mutableStateOf<RecordingFile?>(null) }
+    var deleteFailed by remember { mutableStateOf(false) }
+    val recordings by produceState<List<RecordingFile>>(emptyList(), context, revision) {
         value = withContext(Dispatchers.IO) { loadRecordings(File(context.filesDir, RECORDINGS_DIRECTORY)) }
     }
     val usedBytes = recordings.sumOf { it.file.length() }
@@ -79,7 +85,11 @@ fun RecordingsScreen(onBack: () -> Unit) {
         isReady = false
     }
 
+    // A call that starts while a recording plays takes the audio back.
+    LaunchedEffect(inCall) { if (inCall) stopPlayback() }
+
     fun playRecording(recording: RecordingFile) {
+        if (inCall) return
         if (activePath == recording.file.absolutePath) {
             if (isPlaying) {
                 player.value?.pause()
@@ -113,6 +123,22 @@ fun RecordingsScreen(onBack: () -> Unit) {
         }
     }
 
+    pendingDelete?.let { recording ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            text = { Text(stringResource(R.string.recording_delete_confirm, recording.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    if (activePath == recording.file.absolutePath) stopPlayback()
+                    deleteFailed = !recording.file.delete() && recording.file.exists()
+                    revision++
+                }) { Text(stringResource(R.string.recording_delete), color = AccentRed) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
     Scaffold(containerColor = Color.Transparent) { insets ->
         Column(Modifier.fillMaxSize().padding(bottom = insets.calculateBottomPadding())) {
             Row(
@@ -131,6 +157,27 @@ fun RecordingsScreen(onBack: () -> Unit) {
                 contentPadding = PaddingValues(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
+                if (inCall) {
+                    item {
+                        Text(
+                            stringResource(R.string.recording_in_call),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PrimaryLight).padding(14.dp),
+                            color = AccentBlue,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+                if (deleteFailed) {
+                    item {
+                        Text(
+                            stringResource(R.string.recording_delete_failed),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(AccentRed.copy(alpha = .12f))
+                                .clickable { deleteFailed = false }.padding(14.dp),
+                            color = AccentRed,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
                 if (playbackFailed) {
                     item {
                         Text(
@@ -164,6 +211,9 @@ fun RecordingsScreen(onBack: () -> Unit) {
                             )
                         }
                     }
+                }
+                item {
+                    Text(stringResource(R.string.recording_privacy_note), Modifier.padding(horizontal = 4.dp), fontSize = 13.sp, color = TextSecondary)
                 }
                 item {
                     TextField(
@@ -211,7 +261,9 @@ fun RecordingsScreen(onBack: () -> Unit) {
                             RecordingRow(
                                 recording = recording,
                                 playing = activePath == recording.file.absolutePath && isPlaying,
+                                enabled = !inCall,
                                 onPlay = { playRecording(recording) },
+                                onDelete = { pendingDelete = recording },
                             )
                         }
                     } }
@@ -222,7 +274,7 @@ fun RecordingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun RecordingRow(recording: RecordingFile, playing: Boolean, onPlay: () -> Unit) {
+private fun RecordingRow(recording: RecordingFile, playing: Boolean, enabled: Boolean, onPlay: () -> Unit, onDelete: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -243,11 +295,21 @@ private fun RecordingRow(recording: RecordingFile, playing: Boolean, onPlay: () 
         }
         IconButton(
             onClick = onPlay,
+            enabled = enabled,
             modifier = Modifier.padding(start = 8.dp).size(36.dp).clip(CircleShape).background(PrimaryLight),
         ) {
-            Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, stringResource(if (playing) R.string.recording_pause else R.string.recording_play), tint = AccentBlue)
+            Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, stringResource(if (playing) R.string.recording_pause else R.string.recording_play), tint = if (enabled) AccentBlue else InactiveGray)
+        }
+        IconButton(onClick = onDelete, enabled = enabled, modifier = Modifier.padding(start = 4.dp).size(36.dp)) {
+            Icon(Icons.Default.Delete, stringResource(R.string.recording_delete), tint = if (enabled) TextSecondary else InactiveGray)
         }
     }
+}
+
+/** "Noah-Anderson-20261205-171600" → "Noah Anderson"; the date is shown separately. */
+internal fun recordingTitle(name: String): String {
+    val who = name.replace(Regex("-\\d{8}-\\d{6}$"), "").replace('_', ' ').replace('-', ' ').trim()
+    return who.ifEmpty { name.replace('-', ' ') }
 }
 
 private fun loadRecordings(directory: File): List<RecordingFile> = directory.listFiles()

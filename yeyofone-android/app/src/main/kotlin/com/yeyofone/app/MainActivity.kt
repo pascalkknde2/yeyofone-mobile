@@ -626,7 +626,11 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
             )
         }
         AppScreen.LanguageSettings -> LanguageSettingsScreen(onBack = viewModel::showSettings)
-        AppScreen.Recordings -> RecordingsScreen(onBack = viewModel::showSettings)
+        AppScreen.Recordings -> RecordingsScreen(
+            onBack = viewModel::showSettings,
+            // Playing a file would take over the call's audio; deleting could hit the file being recorded.
+            inCall = state.sessions.any { !it.state.isTerminal() },
+        )
         AppScreen.AdvancedSettings -> AdvancedSettingsScreen(
             accounts = state.accounts,
             observeRegistration = viewModel::observeRegistration,

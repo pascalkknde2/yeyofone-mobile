@@ -199,7 +199,7 @@
     <string name="settings_incoming">Eingehende Anrufe</string>
     <string name="settings_incoming_subtitle">Klingelton, Anklopfen, Rufumleitung</string>
     <string name="settings_recording">Anrufaufzeichnung</string>
-    <string name="settings_recording_subtitle">Automatische Aufnahme, Speicher, Format</string>
+    <string name="settings_recording_subtitle">Gespeicherte Aufnahmen, Speicher</string>
     <string name="settings_advanced">Erweitert</string>
     <string name="settings_advanced_subtitle">Netzwerk, Codecs, Fehlersuche</string>
     <string name="settings_social">Soziales</string>
@@ -344,6 +344,11 @@
     <string name="recording_play">Aufnahme abspielen</string>
     <string name="recording_pause">Aufnahme pausieren</string>
     <string name="recording_playback_failed">Diese Aufnahme konnte nicht abgespielt werden.</string>
+    <string name="recording_delete">Löschen</string>
+    <string name="recording_delete_confirm">Die Aufnahme von %1$s löschen? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="recording_delete_failed">Diese Aufnahme konnte nicht gelöscht werden.</string>
+    <string name="recording_in_call">Aufnahmen können nach dem Anruf abgespielt werden.</string>
+    <string name="recording_privacy_note">Aufnahmen werden nur auf diesem Telefon gespeichert. Die andere Person wird nicht benachrichtigt, wenn Sie aufnehmen. Prüfen Sie daher vorher die geltenden Regeln für Sie und Ihr Gegenüber.</string>
     <string name="contacts_title">Kontakte</string>
     <string name="edit_contact_title">Kontakt bearbeiten</string>
     <string name="add_contact_title">Kontakt hinzufügen</string>

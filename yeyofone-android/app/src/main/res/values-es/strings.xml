@@ -200,7 +200,7 @@
     <string name="settings_incoming">Llamadas entrantes</string>
     <string name="settings_incoming_subtitle">Tono, llamada en espera, desvío</string>
     <string name="settings_recording">Grabación de llamadas</string>
-    <string name="settings_recording_subtitle">Grabación automática, almacenamiento, formato</string>
+    <string name="settings_recording_subtitle">Grabaciones guardadas, Almacenamiento</string>
     <string name="settings_advanced">Avanzado</string>
     <string name="settings_advanced_subtitle">Red, códecs, depuración</string>
     <string name="settings_social">Social</string>
@@ -346,6 +346,11 @@
     <string name="recording_play">Reproducir grabación</string>
     <string name="recording_pause">Pausar grabación</string>
     <string name="recording_playback_failed">No se pudo reproducir esta grabación.</string>
+    <string name="recording_delete">Eliminar</string>
+    <string name="recording_delete_confirm">¿Eliminar la grabación de %1$s? No se puede deshacer.</string>
+    <string name="recording_delete_failed">No se pudo eliminar esta grabación.</string>
+    <string name="recording_in_call">Las grabaciones se pueden reproducir cuando termine la llamada.</string>
+    <string name="recording_privacy_note">Las grabaciones solo se guardan en este teléfono. La otra persona no recibe ningún aviso cuando grabas, así que comprueba las normas que se aplican a ambos antes de grabar.</string>
     <string name="contacts_title">Contactos</string>
     <string name="edit_contact_title">Editar contacto</string>
     <string name="add_contact_title">Añadir contacto</string>
