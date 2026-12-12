@@ -190,3 +190,25 @@ The rules for the checks are shared logic with unit tests on both platforms (`Se
 - On Android, "Call the echo test" opens the keypad with the number filled in, as call-back from Recents does, and the person presses Call. iOS calls directly.
 
 **Remaining from the M20 "select now" list:** the accessibility pass. Plus the quality chip on desktop and a headset check of the audio output line.
+
+## Diagnostics: accessibility pass (6 December 2026)
+
+Goal from the M20 table: a full call (dial, answer, mute, hang up) completable with VoiceOver and TalkBack. I did not run either screen reader by ear. I audited both apps with what the platforms offer and fixed what the audits found.
+
+**iOS: Xcode's accessibility audit on the iPhone** (`AccessibilityAuditDeviceTests`, opt-in `YF_A11Y=1`; Home, Keypad, Contacts, Calls, Chat, Settings, Advanced, Accounts, Account details, Test your setup, and a live call with its keypad and options). Before: 137 findings. The important result is what was *not* found: **no control on the call path lacked a label** (digits, Call, Hang up, Mute, Speaker, Keypad, More, Accept all read out). What it found:
+- **Tap targets under 44 pt:** the round buttons in Recents, the star and pencil buttons in Contacts, and the "Edit" and "See All" links on Home. Fixed: their tappable area is now 44 pt (the circle drawn is unchanged); the Favorite button also now reports On or Off.
+- **Contrast:** secondary text and section captions were grey on light backgrounds (the caption grey was 2.6:1 on white). Darkened `textSecondary` (to `#55657A`) and `inactiveGray` (to `#64748B`) in light mode. The dark theme is unchanged and was not audited.
+- After those fixes the count was 121 (contrast 69, tap target 26, clipped text 22, label not human-readable 4).
+
+**Android: a script over `uiautomator` dumps** (checks every clickable control for a name, from itself or its children as TalkBack merges them, and for a size under 48 dp), run on the Samsung over Home, Contacts, Calls, Chat, Settings, the keypad, Accounts, Account details, Test your setup, Incoming Calls and a live call with its keypad. Found and fixed: **seven switches had no name**, so TalkBack would say only "switch, off": the enable switch for each account in the list, and the switches for Auto Answer, Call Waiting, Voicemail and Do Not Disturb on the account page, the Incoming Calls settings, the favourite switch in the contact editor and the debug-log switch. Each now carries its label. Re-run on the Samsung: 0 findings on those pages. Not covered: contrast, text scaling, and the contact editor and the bottom of Advanced (navigation didn't reach them).
+
+**Still open**
+- **iOS, not yet re-run after the last round:** 26 "hit area too small" findings on the Recents list that name no element, so I can't tell what they are without the frames; and 69 contrast findings, mostly in translucent cards and keypad letters where the colours come from the background rather than the two tokens changed. The audit run that would show frames stopped because the iPhone locked.
+- **Not done:** listening with VoiceOver and TalkBack (focus order, whether announcements make sense), large-text layouts, dark theme, reduce-motion, and the SIP address read aloud ("sip:1008@..." is flagged as not human-readable).
+- **Not run on iOS after the final edit:** the full audit; the iOS suite and Release build pass.
+
+**Follow-up run (iPhone unlocked, same day).** The audit gave 133 findings: contrast 81, tap target 26, clipped text 22, label not human-readable 4. The total moves by a dozen between runs with no related change (121 earlier), because the contrast check depends on what is behind translucent cards at that moment, so treat the contrast count as indicative, not exact. The 26 Recents tap-target findings still name no element even with frames requested, so they are likely system-drawn parts of the list rather than our buttons; I could not pin them down.
+
+One finding was ours to fix: the new **quality and encryption chips** used the bright accent colours as text on a pale tint of the same colour, about 2.5:1. In light mode they now use darker shades (green `#047857`, orange `#B45309`, red `#B91C1C`) on both platforms, which reach 4.5:1 by calculation; dark mode keeps the accents. The chips were not re-audited on a device after this. Android compile, tests and lint, the iOS suite and the Release build pass.
+
+**What this pass settles and what it does not.** Settled: no unlabeled control on the call path on either platform, no unnamed switches left on the Android pages audited, 44 pt and 48 dp tap targets on the controls we draw. Not settled: a person using VoiceOver or TalkBack for a whole call (focus order, announcements, call-state changes spoken), large text, dark theme, and the remaining contrast and Recents findings. That needs someone who relies on a screen reader, or at least a manual walk-through with one switched on; I recommend it before calling M20's accessibility item done.
