@@ -577,4 +577,6 @@
     <string name="dnd_short">DND</string>
     <string name="call_could_not_be_placed">Couldn’t place the call. Check that the account is connected.</string>
     <string name="audio_route_failed">The audio device could not be selected. Check that it is connected.</string>
+    <string name="chat_sending">Sending…</string>
+    <string name="chat_not_sent_retry">Not delivered · Tap to retry</string>
 </resources>

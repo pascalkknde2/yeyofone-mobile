@@ -108,7 +108,7 @@ fun ChatHeader(contact: ChatContact, onBack: () -> Unit, onVoiceCall: () -> Unit
 }
 
 @Composable
-fun MessageBubble(message: ChatMessage, onPlayVoice: () -> Unit) {
+fun MessageBubble(message: ChatMessage, onPlayVoice: () -> Unit, onRetry: (String) -> Unit = {}) {
     val outgoing = message.isOutgoing
     val bubble = if (outgoing) AccentBlue else GlassCard
     val foreground = if (outgoing) Color.White else TextPrimary
@@ -136,10 +136,19 @@ fun MessageBubble(message: ChatMessage, onPlayVoice: () -> Unit) {
             ) {
                 Text(message.timestamp, style = MaterialTheme.typography.labelSmall, color = meta)
                 if (outgoing) {
-                    Icon(
-                        if (message.status == MessageStatus.READ || message.status == MessageStatus.DELIVERED) Icons.Default.DoneAll else Icons.Default.Done,
-                        stringResource(R.string.message_status), tint = meta, modifier = Modifier.size(14.dp),
-                    )
+                    when (message.status) {
+                        MessageStatus.SENDING -> Text(stringResource(R.string.chat_sending), style = MaterialTheme.typography.labelSmall, color = meta)
+                        MessageStatus.FAILED -> Text(
+                            stringResource(R.string.chat_not_sent_retry),
+                            Modifier.clickable { onRetry(message.id) },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                        )
+                        else -> Icon(
+                            if (message.status == MessageStatus.READ || message.status == MessageStatus.DELIVERED) Icons.Default.DoneAll else Icons.Default.Done,
+                            stringResource(R.string.message_status), tint = meta, modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
             }
         }

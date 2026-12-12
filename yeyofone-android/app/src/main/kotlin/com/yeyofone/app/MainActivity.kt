@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
                     factory = CallHistoryViewModel.Factory(CallRepository(app.callHistory)),
                 )
                 val dialPadViewModel: DialPadViewModel = viewModel()
-                val chatViewModel: ChatViewModel = viewModel()
+                val chatViewModel: ChatViewModel = viewModel(factory = ChatViewModel.Factory(app.chat))
                 val pendingAccept by acceptRequest.collectAsStateWithLifecycle()
                 AppBackdrop {
                     AccountsApp(
@@ -570,6 +570,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
         AppScreen.Messages -> MessagesScreen(
             contacts = contacts,
             conversations = chatState.conversations,
+            unread = chatState.unread,
             onOpen = { contact ->
                 chatViewModel.openConversation(contact.number, contact.displayName)
                 viewModel.showChat()

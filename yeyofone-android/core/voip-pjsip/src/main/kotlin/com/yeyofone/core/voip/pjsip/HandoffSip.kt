@@ -7,6 +7,9 @@ internal const val HANDOFF_CONTENT_TYPE = "application/vnd.yeyofone.handoff+json
 internal const val HANDOFF_MAX_BYTES = 1024
 
 /** Content type of conference-roster messages between apps on different extensions. */
+internal const val TEXT_CONTENT_TYPE = "text/plain"
+internal const val RECEIPT_CONTENT_TYPE = "application/vnd.yeyofone.receipt"
+internal const val TEXT_MAX_BYTES = 4096
 internal const val CONFERENCE_CONTENT_TYPE = "application/vnd.yeyofone.conference+json"
 
 /**
