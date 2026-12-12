@@ -6,9 +6,9 @@ The iOS app calls PJSIP through the same C bridge as the desktop app (`yeyofone-
 
 - PJPROJECT 2.17, archive `https://codeload.github.com/pjsip/pjproject/tar.gz/refs/tags/2.17`
 - Archive SHA-256: `065fe06c06788d97c35f563796d59f00ce52fe9558a52d7b490a042a966facce` (the same archive as `yeyofone-desktop/native/sources.lock.json`)
-- Bridge: `bridge.cpp` SHA-256 `9992c24e416b42ff081d1eb1e8dfbb130c8f0985e9bc18c9625a242b0f614a66`, `bridge.h` SHA-256 `877d68f6b97e4f2038a4f6f2134d8536d86b169f468d6ec24a51d68042340434`
+- Bridge: `bridge.cpp` SHA-256 `d30fbe5ba6a1aa3b29870d4f41437a07c933100965034e77f34329383455a569`, `bridge.h` SHA-256 `fd4497166653f739c1720e9c883608d2a720e0f90dcf96e8d8ecb72ebd7824c9`
 - Toolchain: Xcode 26.4.1, iOS SDK 26.4, minimum iOS 17.0
-- Built: 9 October 2026 on macOS (Intel)
+- Built: 3 December 2026 on macOS (Intel)
 
 The script verifies the archive checksum before building. It reuses the desktop's cached archive when present, and otherwise downloads it.
 
@@ -16,20 +16,26 @@ The script verifies the archive checksum before building. It reuses the desktop'
 
 `./configure-iphone` with:
 
-- **Enabled:** G.711 (PCMA/PCMU), G.722, SRTP (bundled libsrtp), libresample, and the CoreAudio sound backend. That backend uses Apple's voice-processing audio unit, which has its own echo canceller, so Speex AEC is off.
-- **Disabled:** video, TLS (`--disable-ssl`), Opus, iLBC, GSM, Speex, G.722.1, AMR, SILK, BCG729, Lyra, UPnP and libuuid.
+- **Enabled:** Apple Network.framework TLS with system trust, G.711 (PCMA/PCMU), G.722, SRTP (bundled libsrtp), libresample, and the CoreAudio sound backend. That backend uses Apple's voice-processing audio unit, which has its own echo canceller, so Speex AEC is off.
+- **Disabled:** video, Opus, iLBC, GSM, Speex, G.722.1, AMR, SILK, BCG729, Lyra, UPnP and libuuid.
 - **`config_site.h`:** `PJ_CONFIG_IPHONE`, `PJMEDIA_HAS_VIDEO 0`, `PJSUA_MAX_ACC 32`, and an empty `PJ_TODO`.
 
 The script builds three slices: `ios-arm64` (devices), plus `x86_64` and `arm64` simulators, which are merged with `lipo`. For each slice, the bridge is compiled with PJSIP's own `PJ_CXXFLAGS` from `build.mak`. It is then merged with every library in `PJ_LIBXX_FILES` into one `libyeyofone-voip.a`. The script stops if that list doesn't include `pjsua2`.
 
-The app links `-lc++` and the AudioToolbox, AVFoundation, CFNetwork and CoreAudio frameworks; see `OTHER_LDFLAGS` in the project.
+The app links `-lc++` and the AudioToolbox, AVFoundation, CFNetwork, CoreAudio, Network and Security frameworks; see `OTHER_LDFLAGS` in the project.
 
 ## Artifact checksums
 
 | Slice | Size | SHA-256 |
 | --- | --- | --- |
-| `ios-arm64/libyeyofone-voip.a` | 12.3 MB | `d13545e6649ac4cc2c3450243b918acc28a96efdca85cae95641aaf105bacfb1` |
-| `ios-arm64_x86_64-simulator/libyeyofone-voip.a` | 24.1 MB | `a49ab0d706cd02714751696ade22921e194b31f4684b565e9b412dc8c737d38e` |
+| `ios-arm64/libyeyofone-voip.a` | 12886616 bytes | `5def9a795b128cd80ec1d75d0d08a6d5350ff72ecda1b6b58f2f96c71fa3bdcb` |
+| `ios-arm64_x86_64-simulator/libyeyofone-voip.a` | 25241664 bytes | `1a66efc0591bd508f227dcac71bcbe75c63ac974c7c49a6137ead34ebb777706` |
+
+## Account routing and NAT
+
+An empty registrar uses the SIP domain and account port. An override sets the REGISTER request URI. The outbound proxy is a loose route for registration and calls. Both use the selected account transport. The account expiry is the interval requested from the registrar.
+
+ICE accepts a STUN server, an authenticated TURN/UDP relay, or both. STUN and TURN addresses use a hostname or bracketed IPv6 address with an optional port. PJSUA has one STUN discovery server per running endpoint. Enabled accounts that request STUN must share that address; the app reports a conflict when adding another. TURN credentials are per account, server and username and reside in Keychain. A saved account from an earlier build with a TURN server needs its TURN password entered once.
 
 ## Verified
 
@@ -47,9 +53,10 @@ The bridge uses the same account settings as Android, which were verified agains
 
 - `sipOutboundUse = 0`: no RFC 5626 `;ob` tag. With it, FreeSWITCH sent no RTP on calls bridged to another phone, so both sides heard silence.
 - `sdpNatRewriteUse = 1`: the SDP advertises the public address learned from REGISTER, not the device's private Wi-Fi address.
-- `srtpUse = PJMEDIA_SRTP_DISABLED`, and `textCount = 0` on new calls, answers and hold re-INVITEs: only plain RTP audio is offered.
+- TLS accounts validate the certificate chain against iOS trust anchors and verify the SIP server identity. New TLS configurations default to required SRTP. This policy uses mandatory SDES-SRTP over TLS signaling. Disabling it explicitly permits plain RTP.
+- UDP and TCP accounts use plain RTP. The native API rejects a required-SRTP policy on either transport.
 
-The debug-only `-YFEngineLog` launch argument writes PJSIP's log (level 5, without SIP messages) to the app's `Documents/pjsip.log`. To copy it off a device:
+The debug-only `-YFEngineLog` launch argument writes PJSIP's log (level 4, without SIP messages or level-5 SRTP key diagnostics) to the app's `Documents/pjsip.log`. To copy it off a device:
 
 ```sh
 xcrun devicectl device copy from --device <device> --domain-type appDataContainer \
@@ -82,9 +89,7 @@ Each test launches the app with `-YFResetData`, which in debug builds deletes sa
 
 ## Not yet supported
 
-- **TLS:** needs an iOS TLS backend (OpenSSL or Darwin SSL), plus a CA source for the bridge, which reads `/etc/ssl/cert.pem`. That file doesn't exist on iOS. The account editor blocks TLS until then.
 - **Call waiting:** the shared bridge answers a second incoming call with 486 Busy Here.
-- **Account options the bridge doesn't take:** a separate authentication username, the registrar URI, outbound proxy, STUN/TURN/ICE, SRTP and registration expiry. These are saved but not used.
 - **Incoming calls while the app is suspended:** these need PushKit VoIP push, which requires a paid Apple Developer Program membership. CallKit already handles every call the app receives while it's running.
 
 ## Licence gate

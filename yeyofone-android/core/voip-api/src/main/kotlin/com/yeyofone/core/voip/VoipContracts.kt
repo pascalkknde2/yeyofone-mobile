@@ -138,6 +138,11 @@ interface CallManager {
     suspend fun stopRecording(callId: CallId): Unit = error("Recording is not supported")
     /** Joins two connected calls into one three-way conference; the first one may be on hold. */
     suspend fun mergeCalls(callId: CallId, otherCallId: CallId): Unit = error("Conference is not supported")
+    /**
+     * Callers (extensions) who may ring while a call is in progress even with Call Waiting off,
+     * such as people rejoining a conference.
+     */
+    fun setBusyCallers(extensions: Set<String>) = Unit
     /** How loud the call's incoming voice (or, with a null id, the microphone) is right now, 0..1. */
     suspend fun inputLevel(callId: CallId?): Float = 0f
 }

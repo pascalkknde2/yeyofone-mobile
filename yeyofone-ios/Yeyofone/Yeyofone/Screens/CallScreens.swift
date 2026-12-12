@@ -203,6 +203,16 @@ struct IncomingCallScreen: View {
             .foregroundStyle(Palette.accentGreen)
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
+            .overlay(alignment: .bottom) {
+                // Call waiting: say what answering does to the call already in progress.
+                if let current = store.activeCall {
+                    Text("Answering puts \(store.contactName(for: current.remoteNumber) ?? current.remoteName) on hold")
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize()
+                        .offset(y: 26)
+                }
+            }
             .background(Capsule().fill(Palette.successLight))
             .overlay(Capsule().stroke(Palette.accentGreen.opacity(0.2), lineWidth: 1))
             .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
@@ -419,12 +429,8 @@ struct CallEndedScreen: View {
                 #if DEBUG
                 Spacer()
                 PrimaryCallActionButton(icon: "bubble.left.fill", label: "Send message", color: Palette.accentBlue) {
-                    store.chatContactName = summary.callerName
-                    store.chatContactOnline = false
-                    store.chatMessages = []
-                    store.contactTyping = false
                     store.endedSummary = nil
-                    store.screen = .chat
+                    store.openChat(number: summary.callerNumber, name: summary.callerName)
                 }
                 #endif
                 Spacer()
@@ -493,7 +499,7 @@ struct CallOptionsScreen: View {
                             .appFont(size: 15, weight: .medium)
                             .foregroundStyle(Palette.textSecondary)
                             .padding(.bottom, 8)
-                        DialedNumberDisplay(number: destination) { destination = String(destination.dropLast()) }
+                        DialedNumberDisplay(number: $destination)
                         if !held {
                             Text("Waiting for the original call to be placed on hold…")
                                 .appFont(size: 12)
@@ -511,8 +517,10 @@ struct CallOptionsScreen: View {
                     PrimaryCallActionButton(icon: "person.badge.plus", label: "Start consultation", color: Palette.accentGreen,
                                             enabled: !destination.trimmingCharacters(in: .whitespaces).isEmpty && held) {
                         store.startConsultation(to: destination)
-                        enteringDestination = false
-                        destination = ""
+                        if store.consultationCall != nil {
+                            enteringDestination = false
+                            destination = ""
+                        }
                     }
                 }
             } else {
@@ -736,9 +744,7 @@ struct TransferCallScreen: View {
                         .foregroundStyle(Palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .padding(.bottom, 8)
-                    DialedNumberDisplay(number: destination, placeholder: "Transfer destination") {
-                        destination = String(destination.dropLast())
-                    }
+                    DialedNumberDisplay(number: $destination, placeholder: "Transfer destination")
                     DialPad(rowSpacing: 16) { destination += $0 }
                         .frame(maxWidth: 288)
                 }

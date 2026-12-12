@@ -51,6 +51,16 @@ struct YvAccountConfig {
     uint32_t port; int32_t transport; /* 0 UDP, 1 TCP, 2 TLS */
 };
 int32_t yv_account_add(struct YvHandle*, const struct YvAccountConfig*) YV_NOEXCEPT;
+/* Additive entry point. Required SDES-SRTP (1) is accepted only over verified TLS. */
+int32_t yv_account_add_with_media_policy(struct YvHandle*, const struct YvAccountConfig*, int32_t require_srtp) YV_NOEXCEPT;
+/* Strings are borrowed NUL-terminated UTF-8 for the duration of the call. Empty means unset. */
+struct YvAccountNetwork {
+    const char *registrar, *proxy, *stun, *turn, *turn_user, *turn_password;
+    uint32_t expiry;
+    int32_t ice;
+};
+int32_t yv_account_add_configured(struct YvHandle*, const struct YvAccountConfig*, int32_t require_srtp,
+                                  const struct YvAccountNetwork*) YV_NOEXCEPT;
 int32_t yv_account_remove(struct YvHandle*, uint64_t token) YV_NOEXCEPT;
 int32_t yv_account_register(struct YvHandle*, uint64_t token, int32_t renew) YV_NOEXCEPT;
 int32_t yv_registration(struct YvHandle*, uint64_t token, struct YvRegistration*) YV_NOEXCEPT;
@@ -69,6 +79,9 @@ int32_t yv_set_ringtone(struct YvHandle* handle, int32_t enabled) YV_NOEXCEPT;
  * ("1005\n1002"); everyone else is answered 486 Busy as before. An empty list (the default)
  * restores that for all callers. iOS uses it to let people who left a conference call back in. */
 int32_t yv_set_busy_callers(struct YvHandle* handle, const uint8_t* users, uint32_t len) YV_NOEXCEPT;
+/* Call waiting (default 0): when 1, one more incoming call may ring while a call is active; a
+ * call beyond that is still answered 486 Busy. The host shows and answers the waiting call. */
+int32_t yv_set_call_waiting(struct YvHandle* handle, int32_t enabled) YV_NOEXCEPT;
 /* Opens (1) or closes (0) the default sound devices for the active calls without changing their
  * media connections. iOS CallKit hosts call this when the system activates or deactivates the
  * audio session, since audio must not start before activation. */
