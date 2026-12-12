@@ -48,13 +48,38 @@ Implemented 5 December 2026. Real-call device checks are still outstanding.
 - `xcodebuild` for the Yeyofone scheme succeeded on the iPhone 15 Pro simulator (iOS 17.0).
 - `./gradlew :core:calling:testDebugUnitTest :app:testDebugUnitTest --tests com.yeyofone.app.RingAlertsTest` passed: 39 `CallCoordinatorTest` tests, including two new cross-account cases, and 6 `RingAlertsTest` tests.
 
-**Outstanding**
+**Real-call checks (5 December 2026)**
 
-On a physical iPhone and an Android phone, restart the app, then place a real call for each setting and record the result:
-- Allow Incoming off
-- Do Not Disturb on
-- Call Waiting off during a call on another account
-- Auto Answer
-- Vibrate off
-- Flip to Mute
-- Call Announce
+Each setting was changed in the app's own Settings, the app was force-stopped and relaunched, the setting was read back, and then a real call was placed. PBX: sysinfos.co.uk FreeSWITCH.
+
+*Android:* Samsung A17 (1001, Android 17), debug build of `719a646`, driven over adb. Your iPhone (1008) placed the calls.
+
+| Setting | Observed | Result |
+|---|---|---|
+| Allow Incoming off | Declined with 603, 50 ms after the INVITE. No ringtone, vibration or call screen. | Pass |
+| Do Not Disturb on | Declined with 603 after 70 ms. No alert. | Pass |
+| Auto Answer on | Answered by itself 0.8 s after the INVITE, with no ringing first. "Call in progress" notification shown. | Pass |
+| Call Waiting off, while on an echo call | Second call declined with 603 after 20 ms. No waiting banner; the echo call continued. | Pass |
+| Vibrate + Call Announce on | `RingAlerts(vibrate=true, announce=true…)`. A ringtone-usage vibration was recorded and TTS spoke "Call from …"; you confirmed both by ear and feel. Samsung's own TTS engine refused the app, so Google TTS was used. | Pass |
+| Vibrate off | `vibrate=false`, ringtone only, no app vibration recorded. You confirmed no vibration. | Pass |
+| Flip to Mute | `Phone turned face down: ringing muted` when you flipped the phone; the call kept ringing silently until you hung up (487). | Pass |
+
+*iOS:* iPhone 13 Pro Max (1008, iOS 26.6.2), Release build of `719a646`. Driven by the new device test `YeyofoneUITests/IncomingPolicyDeviceTests` (Personal Team signing). It sets the switches, relaunches the app, reads them back, watches for the CallKit UI or the app's call screen, and reports Recents. The Samsung placed the calls.
+
+| Setting | Observed | Result |
+|---|---|---|
+| Allow Incoming off (switched by you) | No ringing. Recents: Missed at 22:40. You confirmed. | Pass |
+| Do Not Disturb on | No CallKit UI or call screen for 40 s. Recents: Missed 22:47. | Pass |
+| Auto Answer on | The app's call screen appeared 0.5 s after the 180 with no ringing. Recents: Incoming 22:48, 7 s. | Pass |
+| Control: defaults | CallKit incoming UI appeared 1 s after the 180, so the watcher detects rings. Declining it sent the caller to voicemail. | Pass |
+| Call Waiting off, while on `*9196` | No waiting UI. The engine answered 486 with no 180, and the echo call continued. | Pass |
+
+**Fixed during the iOS checks:** the Incoming Calls switches were `Toggle("")` and had no accessibility label, so VoiceOver read them as unnamed switches. `ToggleRow` now labels each switch with its row title, still visually hidden.
+
+**Observations (not M06 failures)**
+- **Different rejection codes.** Android rejects all policy-blocked calls with 603 Decline. iOS uses 486 Busy. For call waiting off, 486 is the clearer code on Android too.
+- **Stale contacts.** After an iOS force-quit, the old registration stays on the PBX, which allows several per extension. A blocked call then keeps ringing back to the caller until the PBX's 30 s timeout, and goes to voicemail. This links to the M05 and M08 registration work.
+- **Busy calls missing from iOS Recents.** On iOS, a call turned away as busy by the engine (call waiting off) isn't recorded in Recents.
+- **Declined shown as missed.** Declined calls are listed as "Missed" on both platforms.
+
+**Outstanding:** none for M06.
