@@ -68,3 +68,20 @@ Approved by product ("continue with Diagnostics"). Phase 1 explains **why an acc
 **Found on the way**
 - Android had no way to delete an account (the confirm string existed but nothing used it). Added **Delete** with a confirmation at the bottom of Account Details.
 - Android's codec list includes extras beyond G.722/PCMU/PCMA; M09 now says so.
+
+## Diagnostics: live call quality (6 December 2026)
+
+During a connected call both apps now show a chip under the timer: a verdict (Good / Fair / Poor) with round trip, jitter and packet loss, for example "Good · 31 ms · jitter 1 ms · 0.0% lost". It refreshes about every 2 seconds and is hidden while the call is on hold.
+
+**Where the numbers come from:** PJSIP's own RTCP and receive statistics for the audio stream. Android reads them through PJSUA2 (`getStreamStat`); iOS and desktop share a new bridge call, `yv_call_quality` (iOS xcframework rebuilt). Round trip needs the other end to send RTCP reports, so it can be missing; unknown numbers aren't held against the call. Loss is cumulative since the call began.
+
+**Verdict thresholds (unit-tested on both platforms):** Poor above 5% loss, 400 ms round trip or 80 ms jitter; Fair above 1% loss, 250 ms or 30 ms; otherwise Good.
+
+**Finding while testing:** the first RTCP reports of a call are unreliable. The iPhone's first reading was "789 ms" and then settled at about 30 ms. The chip therefore waits 6 seconds after the call connects.
+
+**Evidence**
+- Samsung ↔ Moto (debug builds): both ends showed a Good chip, "43 ms · jitter 3 ms · 0.0% lost" on the Moto and "138 ms · jitter 8 ms · 0.0% lost" on the Samsung.
+- iPhone → Moto (`CallQualityDeviceTests`, Release build): after settling, "Good · 41 → 31 → 28 → 30 ms · jitter 1 ms · 0.0% lost", then "Fair · 36 ms · jitter 7 ms · 2.7% lost" late in the call, a real loss burst that the cumulative figure kept.
+- Android and iOS unit tests (`CallQualityRatingTest`, `CallQualityTests`), the Android release compile and lint, and the iOS Release build pass. The 6-second grace was added after the device runs and not re-run on a device.
+
+**Not done:** a degraded-network test (no way to add loss from here), and desktop does not show the chip yet. Still open for Diagnostics: microphone line, copyable summary for support, iPhone view of the account causes.
