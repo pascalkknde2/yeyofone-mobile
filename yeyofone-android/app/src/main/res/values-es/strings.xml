@@ -537,4 +537,27 @@
     <string name="voicemail_call_mailbox">Llamar al %1$s</string>
     <string name="language_app_note">Esto solo cambia los textos y menús de YeyoFone. No traduce llamadas ni mensajes; consulta Traducir.</string>
     <string name="translate_not_same">Es independiente del idioma de la app, que solo cambia los textos de YeyoFone, y de las notas de llamada, que se crean a partir de una grabación y por ahora solo funcionan en inglés.</string>
+    <string name="diag_working">Funciona</string>
+    <string name="diag_turned_off">Desactivada</string>
+    <string name="diag_turned_off_fix">Activa la cuenta en Cuentas.</string>
+    <string name="diag_connecting">Conectando…</string>
+    <string name="diag_no_internet">Sin internet</string>
+    <string name="diag_no_internet_fix">Conéctate a Wi-Fi o a datos móviles.</string>
+    <string name="diag_wrong_credentials">Usuario o contraseña incorrectos</string>
+    <string name="diag_wrong_credentials_fix">Comprueba el usuario y la contraseña con tu administrador.</string>
+    <string name="diag_unknown_extension">Extensión no encontrada</string>
+    <string name="diag_unknown_extension_fix">El servidor no conoce este usuario. Revísalo en la cuenta.</string>
+    <string name="diag_server_not_found">No se encuentra el servidor</string>
+    <string name="diag_server_not_found_fix">Revisa la dirección del servidor por si hay errores de escritura.</string>
+    <string name="diag_server_not_answering">El servidor no responde</string>
+    <string name="diag_server_not_answering_fix">Revisa la dirección y el puerto y prueba otra red; algunas redes bloquean las llamadas.</string>
+    <string name="diag_secure_failed">Falló la conexión segura</string>
+    <string name="diag_secure_failed_fix">El certificado o el puerto del servidor pueden no ser adecuados para TLS. Consulta el transporte y el puerto con tu administrador.</string>
+    <string name="diag_server_refused">El servidor rechazó la cuenta</string>
+    <string name="diag_server_refused_fix">El servidor respondió con un error. Consulta a tu administrador.</string>
+    <string name="diag_settings_invalid">Ajustes no válidos</string>
+    <string name="diag_settings_invalid_fix">Abre la cuenta y revisa el servidor y el puerto.</string>
+    <string name="diag_not_registered">No registrada</string>
+    <string name="diag_not_registered_fix">Espera un momento o desactiva y activa la cuenta. Si sigue igual, activa el registro de depuración.</string>
+    <string name="diag_section">Diagnóstico</string>
 </resources>

@@ -535,4 +535,27 @@
     <string name="voicemail_call_mailbox">%1$s anrufen</string>
     <string name="language_app_note">Dies ändert nur Texte und Menüs in YeyoFone. Anrufe oder Nachrichten werden nicht übersetzt; siehe Übersetzen.</string>
     <string name="translate_not_same">Das ist unabhängig von der App-Sprache, die nur die Texte von YeyoFone ändert, und von Anrufnotizen, die aus einer Aufnahme erstellt werden und vorerst nur auf Englisch funktionieren.</string>
+    <string name="diag_working">Funktioniert</string>
+    <string name="diag_turned_off">Ausgeschaltet</string>
+    <string name="diag_turned_off_fix">Schalte das Konto unter Konten ein.</string>
+    <string name="diag_connecting">Verbinde …</string>
+    <string name="diag_no_internet">Kein Internet</string>
+    <string name="diag_no_internet_fix">Verbinde dich mit WLAN oder mobilen Daten.</string>
+    <string name="diag_wrong_credentials">Benutzername oder Passwort falsch</string>
+    <string name="diag_wrong_credentials_fix">Prüfe Benutzername und Passwort mit deinem Administrator.</string>
+    <string name="diag_unknown_extension">Nebenstelle nicht gefunden</string>
+    <string name="diag_unknown_extension_fix">Der Server kennt diesen Benutzernamen nicht. Prüfe ihn im Konto.</string>
+    <string name="diag_server_not_found">Servername nicht gefunden</string>
+    <string name="diag_server_not_found_fix">Prüfe die Serveradresse auf Tippfehler.</string>
+    <string name="diag_server_not_answering">Server antwortet nicht</string>
+    <string name="diag_server_not_answering_fix">Prüfe Adresse und Port und versuche ein anderes Netzwerk; manche Netze blockieren Telefonie.</string>
+    <string name="diag_secure_failed">Sichere Verbindung fehlgeschlagen</string>
+    <string name="diag_secure_failed_fix">Zertifikat oder Port des Servers passen evtl. nicht zu TLS. Prüfe Transport und Port mit deinem Administrator.</string>
+    <string name="diag_server_refused">Server hat das Konto abgelehnt</string>
+    <string name="diag_server_refused_fix">Der Server hat mit einem Fehler geantwortet. Frage deinen Administrator.</string>
+    <string name="diag_settings_invalid">Einstellungen ungültig</string>
+    <string name="diag_settings_invalid_fix">Öffne das Konto und prüfe Server und Port.</string>
+    <string name="diag_not_registered">Nicht registriert</string>
+    <string name="diag_not_registered_fix">Warte einen Moment oder schalte das Konto aus und wieder ein. Bleibt es so, aktiviere das Debug-Protokoll.</string>
+    <string name="diag_section">Diagnose</string>
 </resources>

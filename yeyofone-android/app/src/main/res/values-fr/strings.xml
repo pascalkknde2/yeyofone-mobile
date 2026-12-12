@@ -537,4 +537,27 @@
     <string name="voicemail_call_mailbox">Appeler le %1$s</string>
     <string name="language_app_note">Cela ne modifie que les textes et menus de YeyoFone. Les appels et les messages ne sont pas traduits ; voir Traduire.</string>
     <string name="translate_not_same">C\'est distinct de la langue de l\'app, qui ne change que les textes de YeyoFone, et des notes d\'appel, créées à partir d\'un enregistrement et en anglais uniquement pour l\'instant.</string>
+    <string name="diag_working">Fonctionne</string>
+    <string name="diag_turned_off">Désactivé</string>
+    <string name="diag_turned_off_fix">Activez le compte dans Comptes.</string>
+    <string name="diag_connecting">Connexion…</string>
+    <string name="diag_no_internet">Pas d\'internet</string>
+    <string name="diag_no_internet_fix">Connectez-vous au Wi-Fi ou aux données mobiles.</string>
+    <string name="diag_wrong_credentials">Identifiant ou mot de passe incorrect</string>
+    <string name="diag_wrong_credentials_fix">Vérifiez l\'identifiant et le mot de passe avec votre administrateur.</string>
+    <string name="diag_unknown_extension">Poste introuvable</string>
+    <string name="diag_unknown_extension_fix">Le serveur ne connaît pas cet identifiant. Vérifiez-le dans le compte.</string>
+    <string name="diag_server_not_found">Nom du serveur introuvable</string>
+    <string name="diag_server_not_found_fix">Vérifiez l\'adresse du serveur (fautes de frappe).</string>
+    <string name="diag_server_not_answering">Le serveur ne répond pas</string>
+    <string name="diag_server_not_answering_fix">Vérifiez l\'adresse et le port, puis essayez un autre réseau ; certains réseaux bloquent les appels.</string>
+    <string name="diag_secure_failed">Échec de la connexion sécurisée</string>
+    <string name="diag_secure_failed_fix">Le certificat ou le port du serveur ne conviennent peut-être pas à TLS. Vérifiez le transport et le port avec votre administrateur.</string>
+    <string name="diag_server_refused">Le serveur a refusé le compte</string>
+    <string name="diag_server_refused_fix">Le serveur a répondu par une erreur. Demandez à votre administrateur.</string>
+    <string name="diag_settings_invalid">Réglages non valides</string>
+    <string name="diag_settings_invalid_fix">Ouvrez le compte et vérifiez le serveur et le port.</string>
+    <string name="diag_not_registered">Non enregistré</string>
+    <string name="diag_not_registered_fix">Patientez ou désactivez puis réactivez le compte. Si cela persiste, activez le journal de débogage.</string>
+    <string name="diag_section">Diagnostic</string>
 </resources>
