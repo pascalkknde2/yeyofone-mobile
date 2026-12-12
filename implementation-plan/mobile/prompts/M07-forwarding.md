@@ -39,6 +39,27 @@ Implemented 5 December 2026. The staging-relay and real-call checks are outstand
 - `xcodebuild` for the Yeyofone scheme succeeded on the iPhone 15 Pro simulator (iOS 17.0), with and without `PUSH_RELAY_URL`. A simulator screenshot confirmed the Incoming Calls page.
 - `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest` passed: 82 tests.
 
+**Contract check against the relay's code (6 December 2026)**
+
+No relay is deployed, so the clients were checked against the relay source (`~/IdeaProjects/yeyofone-push-relay`, `GET/PUT /v1/accounts/<account>/forwarding`), using its own Flask test harness with an in-memory FusionPBX stand-in:
+- The relay's 23 forwarding tests pass.
+- A replay of the exact bytes the clients send, in a scratch copy of its tests (the relay repo is untouched), passes 10 of 10:
+  - the iOS body (`{"destination":"+447700900010","enabled":true}`, sorted keys) and its disable form with `"destination":null`;
+  - the Android body (`{"enabled":true,"destination":"400"}`) and its disable form;
+  - star and hash codes (`*72`, `#21#`);
+  - the GET shape: exactly `{"enabled","destination"}`, as the clients parse it;
+  - another account's credential: 403.
+- **Mismatch found and fixed:** the relay accepts destinations of `[0-9*#+]{1,32}` only, because the value goes into the PBX dialplan. Both apps' validators also accepted the DTMF letters A–D, so "12A" passed the app and got a 400 from the relay. Both validators now match the relay (iOS `ForwardingRelay.isValidDestination`; Android `AccountValidator.isValidPhoneDestination`, which only the forwarding screen uses; the voicemail-number pattern is unchanged). Tests added on both.
+- When the relay has no FusionPBX settings it answers 503 `forwarding_unavailable`; both clients show their generic "couldn't reach your phone system, try again" message for that.
+
+**What a real check needs from you**
+1. A relay reachable over **HTTPS** (the clients refuse anything else), configured with `fusionpbx_dsn`, `fusionpbx_domain` and the cache-invalidation SSH settings. Without them every forwarding call is a 503.
+2. A **device credential** for the test account, from the relay's `issue-credential --role device`, scoped to that extension.
+3. Builds with the relay URL: Android `-PpushRelayUrl=https://…`, iOS `PUSH_RELAY_URL=https://…`.
+4. A **PBX change** (writing forwarding for one test extension). You run PBX writes yourself. Back up and note the extension's current forwarding first, as the relay's rollout checklist says.
+
+Then the acceptance run: set forwarding from the app, close the app, call the extension from a third phone and confirm it rings the forwarding number; turn forwarding off and confirm the original phone rings again.
+
 **Outstanding**
 
 - Build both apps with the staging `PUSH_RELAY_URL` and import a device credential for each test account.
