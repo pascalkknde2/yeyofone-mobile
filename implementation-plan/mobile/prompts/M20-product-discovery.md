@@ -85,3 +85,13 @@ During a connected call both apps now show a chip under the timer: a verdict (Go
 - Android and iOS unit tests (`CallQualityRatingTest`, `CallQualityTests`), the Android release compile and lint, and the iOS Release build pass. The 6-second grace was added after the device runs and not re-run on a device.
 
 **Not done:** a degraded-network test (no way to add loss from here), and desktop does not show the chip yet. Still open for Diagnostics: microphone line, copyable summary for support, iPhone view of the account causes.
+
+## Diagnostics: microphone line (6 December 2026)
+
+Settings › Advanced now has a **Microphone** section on both platforms: "Allowed — Other people can hear you on calls", or "Not allowed — Tap to open settings and allow the microphone, or people won't hear you", which opens the app's page in the system settings. iOS also has "Not asked yet" (you'll be asked on your first call). The answer is re-read when you return from Settings.
+
+**Why it matters:** a refused microphone is a silent failure, since the call connects and the other person hears nothing, and the call-quality chip would still say Good.
+
+**Evidence:** Samsung (Android debug build): "Allowed" with the permission granted; after revoking it with `adb shell pm revoke`, the app asked again at launch, and after I denied it the line read "Not allowed" and tapping it opened the app's system settings page. I re-granted the permission afterwards. Android compile passes; the iOS Release build passes. The iPhone page and the iOS denied state were not viewed on a device.
+
+**Still open for Diagnostics:** a copyable summary for support, the iPhone check of the account-cause and microphone rows, and a speaker/route line.
