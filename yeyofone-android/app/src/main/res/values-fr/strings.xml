@@ -566,4 +566,9 @@
     <string name="call_quality_rtt">%1$d ms</string>
     <string name="call_quality_jitter">gigue %1$d ms</string>
     <string name="call_quality_loss">%1$s %% perdu</string>
+    <string name="diag_microphone_section">Microphone</string>
+    <string name="diag_mic_allowed">Autorisé</string>
+    <string name="diag_mic_allowed_hint">Les autres personnes peuvent vous entendre pendant les appels.</string>
+    <string name="diag_mic_denied">Non autorisé</string>
+    <string name="diag_mic_denied_fix">Touchez pour ouvrir les réglages et autoriser le microphone, sinon personne ne vous entendra.</string>
 </resources>

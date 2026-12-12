@@ -564,4 +564,9 @@
     <string name="call_quality_rtt">%1$d ms</string>
     <string name="call_quality_jitter">jitter %1$d ms</string>
     <string name="call_quality_loss">%1$s%% lost</string>
+    <string name="diag_microphone_section">Microphone</string>
+    <string name="diag_mic_allowed">Allowed</string>
+    <string name="diag_mic_allowed_hint">Other people can hear you on calls.</string>
+    <string name="diag_mic_denied">Not allowed</string>
+    <string name="diag_mic_denied_fix">Tap to open settings and allow the microphone, or people won\'t hear you.</string>
 </resources>
