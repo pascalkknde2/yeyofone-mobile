@@ -138,8 +138,9 @@ struct YvTextEvent { uint64_t account_token; int32_t kind; int32_t code; uint32_
 int32_t yv_text_next(struct YvHandle*, struct YvTextEvent*) YV_NOEXCEPT;
 /* Media quality of a live call's audio stream. rtt_ms and jitter_ms are milliseconds, loss_tenths the
  * share of packets lost in tenths of a percent (25 = 2.5%); each is -1 until it is known (the round
- * trip needs the other end to send RTCP). codec is the negotiated codec name, empty when unknown. */
-struct YvCallQuality { int32_t rtt_ms; int32_t jitter_ms; int32_t loss_tenths; char codec[32]; };
+ * trip needs the other end to send RTCP). srtp_active is 1 when the audio is carried over SRTP, 0 when not,
+ * -1 until the stream is known. codec is the negotiated codec name, empty when unknown. */
+struct YvCallQuality { int32_t rtt_ms; int32_t jitter_ms; int32_t loss_tenths; int32_t srtp_active; char codec[32]; };
 int32_t yv_call_quality(struct YvHandle*, uint64_t token, struct YvCallQuality*) YV_NOEXCEPT;
 #ifdef __cplusplus
 }
