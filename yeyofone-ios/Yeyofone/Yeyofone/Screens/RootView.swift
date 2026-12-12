@@ -54,6 +54,14 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: store.handoffOffer?.id)
+        .overlay(alignment: .top) {
+            if let held = store.heldCall, store.incomingCall == nil, store.activeCall != nil {
+                HeldCallBanner(held: held)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: store.heldCall?.id)
         .toast(Bindable(store).notice)
         .fullScreenCover(isPresented: Bindable(store).teamRoomOpen) { TeamRoomScreen() }
         // A call takes over the screen, so the room closes (and releases the camera and mic).
@@ -72,11 +80,13 @@ struct RootView: View {
                 case .dial(let destination): DialPadScreen(initialNumber: destination).id(destination)
                 case .contacts: ContactsScreen()
                 case .history: CallHistoryScreen()
+                case .messages: MessagesScreen()
                 case .chat: ChatScreen()
                 case .settings: SettingsScreen()
                 case .accounts: AccountsScreen()
                 case .accountDetail(let id): AccountDetailScreen(accountId: id)
-                case .accountEditor(let id): AccountEditorScreen(existing: store.accounts.first { $0.id == id })
+                case .setupTest(let id): SetupTestScreen(accountId: id)
+                case .accountEditor(let id, let scanned): AccountEditorScreen(existing: store.accounts.first { $0.id == id }, scanned: scanned)
                 case .audioSettings: AudioSettingsScreen()
                 case .videoSettings: VideoSettingsScreen()
                 case .incomingCallsSettings: IncomingCallsSettingsScreen()
@@ -102,10 +112,10 @@ struct RootView: View {
         }
     }
 
-    /// The keypad, account pages and settings sub-pages are full-screen on Android too.
+    /// The keypad, chat, account pages and settings sub-pages are full-screen on Android too.
     private var showsTabBar: Bool {
         switch store.screen {
-        case .home, .contacts, .history, .chat, .settings, .accounts: true
+        case .home, .contacts, .history, .messages, .settings, .accounts: true
         default: false
         }
     }

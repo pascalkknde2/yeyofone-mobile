@@ -1,6 +1,8 @@
 package com.yeyofone.app.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,12 +62,17 @@ fun IncomingCallsSettingsScreen(
     if (showForwarding) {
         val invalidNumberMessage = stringResource(R.string.call_forwarding_invalid_number)
         val saveFailedMessage = stringResource(R.string.call_forwarding_save_failed)
+        val notSetUpMessage = stringResource(R.string.call_forwarding_not_set_up)
+        val rejectedMessage = stringResource(R.string.call_forwarding_rejected)
+        val notFoundMessage = stringResource(R.string.call_forwarding_not_found)
         SettingsPage(stringResource(R.string.call_forwarding_setting), onBack = { if (!forwardingSaving) showForwarding = false }) {
             item {
                 MoreSection(stringResource(R.string.call_forwarding_setting)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.call_forwarding_enable), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                        val forwardingLabel = stringResource(R.string.call_forwarding_enable)
                         Switch(
+                            modifier = Modifier.semantics { contentDescription = forwardingLabel },
                             checked = forwardingEnabled,
                             onCheckedChange = { forwardingEnabled = it; forwardingError = null },
                             enabled = !forwardingSaving,
@@ -99,10 +106,13 @@ fun IncomingCallsSettingsScreen(
                     val newState = ForwardingState(forwardingEnabled, trimmed.takeIf { forwardingEnabled })
                     onSaveForwarding(newState) { result ->
                         forwardingSaving = false
-                        if (result is ForwardingClient.Result.Success) {
-                            showForwarding = false
-                        } else {
-                            forwardingError = if (result is ForwardingClient.Result.Invalid) invalidNumberMessage else saveFailedMessage
+                        forwardingError = when (result) {
+                            is ForwardingClient.Result.Success -> null.also { showForwarding = false }
+                            ForwardingClient.Result.Invalid -> invalidNumberMessage
+                            ForwardingClient.Result.NotConfigured -> notSetUpMessage
+                            ForwardingClient.Result.Rejected -> rejectedMessage
+                            ForwardingClient.Result.NotFound -> notFoundMessage
+                            is ForwardingClient.Result.Failed -> saveFailedMessage
                         }
                     }
                 }
@@ -203,7 +213,8 @@ private fun IncomingToggleRow(icon: ImageVector, tint: Color, background: Color,
             Text(stringResource(title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Text(stringResource(subtitle), fontSize = 13.sp, color = TextSecondary)
         }
-        Switch(checked = checked, onCheckedChange = onChecked)
+        val label = stringResource(title)
+        Switch(modifier = Modifier.semantics { contentDescription = label }, checked = checked, onCheckedChange = onChecked)
     }
 }
 

@@ -56,6 +56,8 @@ nonisolated struct EngineCall: Equatable, Sendable {
 nonisolated struct EngineSnapshot: Equatable, Sendable {
     var registrations: [UInt64: EngineRegistration] = [:]
     var calls: [EngineCall] = []
+    /// Media quality of connected calls, refreshed every couple of seconds.
+    var qualities: [UInt64: CallQuality] = [:]
 }
 
 /// pjsip_inv_state values reported in YvCall.state.
@@ -68,8 +70,13 @@ nonisolated enum InviteState {
     static let disconnected: Int32 = 6
 }
 
-nonisolated enum EngineTransport: Int32, Sendable {
-    case udp = 0, tcp = 1, tls = 2
+/// A text chat event from the bridge: a text (kind 1), a receipt (2), or the PBX's answer to a text sent (3, `code` is the SIP status).
+struct TextEvent: Sendable {
+    let account: UInt64
+    let kind: Int32
+    let code: Int32
+    let user: String
+    let body: String
 }
 
 nonisolated final class SipEngine: Thread, @unchecked Sendable {
@@ -81,19 +88,24 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
     private let onStartFailure: @Sendable (Int32) -> Void
     private let onHandoff: @Sendable (UInt64, Data) -> Void
     private let onPeerMessage: @Sendable (UInt64, String, Data) -> Void
+    private let onText: @Sendable (TextEvent) -> Void
 
     // Owned by the engine thread only.
     private var accountTokens: Set<UInt64> = []
     private var published = EngineSnapshot()
     private var callBuffer = [YvCall](repeating: YvCall(), count: 16)
+    private var qualities: [UInt64: CallQuality] = [:]
+    private var lastQualityPoll = Date.distantPast
 
     init(onSnapshot: @escaping @Sendable (EngineSnapshot) -> Void, onStartFailure: @escaping @Sendable (Int32) -> Void,
          onHandoff: @escaping @Sendable (UInt64, Data) -> Void,
-         onPeerMessage: @escaping @Sendable (UInt64, String, Data) -> Void = { _, _, _ in }) {
+         onPeerMessage: @escaping @Sendable (UInt64, String, Data) -> Void = { _, _, _ in },
+         onText: @escaping @Sendable (TextEvent) -> Void = { _ in }) {
         self.onSnapshot = onSnapshot
         self.onStartFailure = onStartFailure
         self.onHandoff = onHandoff
         self.onPeerMessage = onPeerMessage
+        self.onText = onText
         super.init()
         name = "YeyoFone SIP"
         qualityOfService = .userInteractive
@@ -116,6 +128,7 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
         var event = YvEvent()
         var message = YvHandoffMessage()
         var peer = YvPeerMessage()
+        var text = YvTextEvent()
         while !isCancelled {
             let pending = lock.withLock {
                 let current = jobs
@@ -135,6 +148,13 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
                 let length = min(Int(peer.len), 1024)
                 onPeerMessage(peer.account_token, user, withUnsafeBytes(of: peer.body) { Data($0.prefix(length)) })
             }
+            while yv_text_next(handle, &text) == 1 {
+                let userLength = min(Int(text.user_len), 32)
+                let user = withUnsafeBytes(of: text.user) { String(decoding: $0.prefix(userLength), as: UTF8.self) }
+                let length = min(Int(text.len), 4096)
+                let body = withUnsafeBytes(of: text.body) { String(decoding: $0.prefix(length), as: UTF8.self) }
+                onText(TextEvent(account: text.account_token, kind: text.kind, code: text.code, user: user, body: body))
+            }
             if Date().timeIntervalSince(lastPoll) >= 0.1 || !pending.isEmpty {
                 publish(handle)
                 lastPoll = Date()
@@ -150,7 +170,13 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
     // MARK: Commands (any thread)
 
     func addAccount(token: UInt64, username: String, authenticationUsername: String, host: String, password: String, port: Int,
-                    transport: EngineTransport, completion: Completion? = nil) {
+                    transport: TransportProtocol, requireSRTP: Bool, network: AccountNetworkSettings, expiry: Int,
+                    ice: Bool, turnPassword: String, completion: Completion? = nil) {
+        let nativeTransport: Int32 = switch transport {
+        case .udp: 0
+        case .tcp: 1
+        case .tls: 2
+        }
         run(completion) { [weak self] handle in
             var user = Array(username.utf8)
             var authUser = Array(authenticationUsername.utf8)
@@ -160,6 +186,9 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
                 // Don't leave the password in this buffer after PJSUA has copied it.
                 for index in secret.indices { secret[index] = 0 }
             }
+            let registrar = network.registrar as NSString, proxy = network.proxy as NSString
+            let stun = network.stun as NSString, turn = network.turn as NSString, turnUser = network.turnUser as NSString
+            defer { withExtendedLifetime((registrar, proxy, stun, turn, turnUser)) {} }
             let code = user.withUnsafeBufferPointer { userBytes in
                 authUser.withUnsafeBufferPointer { authUserBytes in
                     server.withUnsafeBufferPointer { serverBytes in
@@ -171,9 +200,14 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
                                 authentication_username_len: UInt32(authUserBytes.count),
                                 host: serverBytes.baseAddress, host_len: UInt32(serverBytes.count),
                                 password: secretBytes.baseAddress, password_len: UInt32(secretBytes.count),
-                                port: UInt32(port), transport: transport.rawValue
+                                port: UInt32(port), transport: nativeTransport
                             )
-                            return yv_account_add(handle, &config)
+                            return turnPassword.withCString { turnSecret in
+                                var options = YvAccountNetwork(registrar: registrar.utf8String, proxy: proxy.utf8String,
+                                    stun: stun.utf8String, turn: turn.utf8String, turn_user: turnUser.utf8String,
+                                    turn_password: turnSecret, expiry: UInt32(expiry), ice: ice ? 1 : 0)
+                                return yv_account_add_configured(handle, &config, requireSRTP ? 1 : 0, &options)
+                            }
                         }
                     }
                 }
@@ -314,9 +348,36 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
         }
     }
 
+    /// Sends a text to another extension of the account's domain. `completion` gets the bridge's status (0 on success).
+    func sendText(account: UInt64, user: String, body: String, receipt: Bool = false, completion: Completion? = nil) {
+        let userBytes = Array(user.utf8), bodyBytes = Array(body.utf8)
+        run(completion) { handle in
+            userBytes.withUnsafeBufferPointer { u in
+                bodyBytes.withUnsafeBufferPointer { b in
+                    (receipt ? yv_text_receipt : yv_text_send)(handle, account, u.baseAddress, UInt32(u.count), b.baseAddress, UInt32(b.count))
+                }
+            }
+        }
+    }
+
     /// Whether incoming calls play the bridge's own ringtone; off when CallKit rings instead.
     func setRingtone(_ enabled: Bool) {
         run(nil) { yv_set_ringtone($0, enabled ? 1 : 0) }
+    }
+
+    /// Call waiting: lets one more incoming call ring while a call is active.
+    func setCallWaiting(_ enabled: Bool) {
+        run(nil) { yv_set_call_waiting($0, enabled ? 1 : 0) }
+    }
+
+    /// The local SIP port for an account added afterwards with this token (0 clears it).
+    func setAccountPort(token: UInt64, port: UInt16) {
+        run(nil) { yv_set_account_port($0, token, UInt32(port)) }
+    }
+
+    /// The device changed network or address: restart transports, re-register and re-INVITE calls.
+    func handleIpChange(completion: Completion? = nil) {
+        run(completion) { yv_handle_ip_change($0) }
     }
 
     /// Callers (extensions) who may still ring while another call is active; everyone else gets 486 Busy.
@@ -353,6 +414,19 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
         }
     }
 
+    private static func quality(of raw: YvCallQuality) -> CallQuality {
+        let codec = withUnsafeBytes(of: raw.codec) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return CallQuality(
+            roundTripMs: raw.rtt_ms >= 0 ? Int(raw.rtt_ms) : nil,
+            jitterMs: raw.jitter_ms >= 0 ? Int(raw.jitter_ms) : nil,
+            lossPercent: raw.loss_tenths >= 0 ? Double(raw.loss_tenths) / 10 : nil,
+            codec: codec.isEmpty ? nil : codec,
+            srtpActive: raw.srtp_active >= 0 ? raw.srtp_active != 0 : nil
+        )
+    }
+
     private func publish(_ handle: OpaquePointer) {
         var snapshot = EngineSnapshot()
         for token in accountTokens {
@@ -372,7 +446,16 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
             yv_call_list(handle, buffer.baseAddress, UInt32(buffer.count), &count)
         }
         if listed == 0 {
+            // RTCP numbers change slowly; reading them every 2 s is plenty.
+            let pollQuality = Date().timeIntervalSince(lastQualityPoll) >= 2
+            if pollQuality { lastQualityPoll = Date() }
+            let live = Set(callBuffer.prefix(Int(count)).map(\.token))
+            qualities = qualities.filter { live.contains($0.key) }
             for call in callBuffer.prefix(Int(count)) {
+                if pollQuality, call.media_active != 0 {
+                    var raw = YvCallQuality()
+                    if yv_call_quality(handle, call.token, &raw) == 0 { qualities[call.token] = Self.quality(of: raw) }
+                }
                 var controls = YvCallControls()
                 _ = yv_call_controls(handle, call.token, &controls)
                 var dialog = YvCallDialog()
@@ -397,6 +480,7 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
                 ))
             }
         }
+        snapshot.qualities = qualities
         guard snapshot != published else { return }
         published = snapshot
         onSnapshot(snapshot)
@@ -430,7 +514,7 @@ nonisolated private func pj_log_set_level(_ level: Int32)
 @_silgen_name("pj_log_set_log_func")
 nonisolated private func pj_log_set_log_func(_ function: @convention(c) (Int32, UnsafePointer<CChar>?, Int32) -> Void)
 
-/// Writes PJSIP's log (level 5, without SIP messages) and app notes to Documents/pjsip.log while
+/// Writes PJSIP's log (level 4, without SIP messages) and app notes to Documents/pjsip.log while
 /// Settings › Advanced › Debug log is on, or with the -YFEngineLog launch argument. The file can
 /// hold phone numbers and server addresses, so it only leaves the device when the user shares it.
 nonisolated enum EngineLog {
@@ -456,7 +540,8 @@ nonisolated enum EngineLog {
             guard let data, length > 0 else { return }
             EngineLog.write(Data(UnsafeRawBufferPointer(start: data, count: Int(length))))
         }
-        pj_log_set_level(5)
+        // PJSIP logs negotiated SRTP master keys at level 5.
+        pj_log_set_level(4)
         note("Debug log started, YeyoFone \(AppInfo.version)")
     }
 

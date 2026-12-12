@@ -40,6 +40,15 @@ struct OutgoingCallScreen: View {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         CallerIdentity(name: session.remoteName, status: status(at: context.date))
                     }
+                    if !session.held, let protection = CallProtection.of(tls: store.callOverTLS(session),
+                                                                         srtp: store.callQualities[session.token]?.srtpActive) {
+                        ProtectionChip(protection: protection)
+                    }
+                    // The first RTCP reports of a call are unreliable (hundreds of ms of round trip), so wait a few seconds.
+                    if !session.held, let connectedAt = session.connectedAt, Date().timeIntervalSince(connectedAt) > 6,
+                       let quality = store.callQualities[session.token], let rating = quality.rating {
+                        QualityChip(rating: rating, quality: quality)
+                    }
                     if session.recording {
                         HStack(spacing: 8) {
                             Circle().fill(Palette.accentRed).frame(width: 8, height: 8)
@@ -101,6 +110,66 @@ struct OutgoingCallScreen: View {
         if session.held { return CallState.held.label }
         guard let connectedAt = session.connectedAt else { return session.state.label }
         return DurationFormat.clock(date.timeIntervalSince(connectedAt))
+    }
+}
+
+/// Whether the call is encrypted, with a lock.
+private struct ProtectionChip: View {
+    let protection: CallProtection
+
+    var body: some View {
+        let color: Color = switch protection {
+        case .encrypted: Palette.chipGreen
+        case .setupOnly, .audioKeysExposed: Palette.chipOrange
+        case .none: Palette.textSecondary
+        }
+        let label: String = switch protection {
+        case .encrypted: String(localized: "Encrypted")
+        case .setupOnly: String(localized: "Call setup encrypted, audio not")
+        case .audioKeysExposed: String(localized: "Audio encrypted, but its keys are not protected")
+        case .none: String(localized: "Not encrypted")
+        }
+        HStack(spacing: 8) {
+            Image(systemName: protection == .encrypted ? "lock.fill" : "lock.open.fill").appFont(size: 11)
+            Text(label).appFont(size: 12, weight: .bold)
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(Capsule().fill(color.opacity(0.12)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A one-line verdict on the call's audio with the numbers behind it.
+private struct QualityChip: View {
+    let rating: CallQuality.Rating
+    let quality: CallQuality
+
+    var body: some View {
+        let color: Color = switch rating {
+        case .good: Palette.chipGreen
+        case .fair: Palette.chipOrange
+        case .poor: Palette.chipRed
+        }
+        let label: String = switch rating {
+        case .good: String(localized: "Good")
+        case .fair: String(localized: "Fair")
+        case .poor: String(localized: "Poor")
+        }
+        let details = [
+            quality.roundTripMs.map { String(localized: "\($0) ms") },
+            quality.jitterMs.map { String(localized: "jitter \($0) ms") },
+            quality.lossPercent.map { String(localized: "\($0.formatted(.number.precision(.fractionLength(1))))% lost") },
+        ].compactMap { $0 }
+        HStack(spacing: 8) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(([label] + details).joined(separator: " · "))
+                .appFont(size: 12, weight: .bold)
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(Capsule().fill(color.opacity(0.12)))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -203,6 +272,16 @@ struct IncomingCallScreen: View {
             .foregroundStyle(Palette.accentGreen)
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
+            .overlay(alignment: .bottom) {
+                // Call waiting: say what answering does to the call already in progress.
+                if let current = store.activeCall {
+                    Text("Answering puts \(store.contactName(for: current.remoteNumber) ?? current.remoteName) on hold")
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize()
+                        .offset(y: 26)
+                }
+            }
             .background(Capsule().fill(Palette.successLight))
             .overlay(Capsule().stroke(Palette.accentGreen.opacity(0.2), lineWidth: 1))
             .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
@@ -419,12 +498,8 @@ struct CallEndedScreen: View {
                 #if DEBUG
                 Spacer()
                 PrimaryCallActionButton(icon: "bubble.left.fill", label: "Send message", color: Palette.accentBlue) {
-                    store.chatContactName = summary.callerName
-                    store.chatContactOnline = false
-                    store.chatMessages = []
-                    store.contactTyping = false
                     store.endedSummary = nil
-                    store.screen = .chat
+                    store.openChat(number: summary.callerNumber, name: summary.callerName)
                 }
                 #endif
                 Spacer()
@@ -493,7 +568,7 @@ struct CallOptionsScreen: View {
                             .appFont(size: 15, weight: .medium)
                             .foregroundStyle(Palette.textSecondary)
                             .padding(.bottom, 8)
-                        DialedNumberDisplay(number: destination) { destination = String(destination.dropLast()) }
+                        DialedNumberDisplay(number: $destination)
                         if !held {
                             Text("Waiting for the original call to be placed on hold…")
                                 .appFont(size: 12)
@@ -511,8 +586,10 @@ struct CallOptionsScreen: View {
                     PrimaryCallActionButton(icon: "person.badge.plus", label: "Start consultation", color: Palette.accentGreen,
                                             enabled: !destination.trimmingCharacters(in: .whitespaces).isEmpty && held) {
                         store.startConsultation(to: destination)
-                        enteringDestination = false
-                        destination = ""
+                        if store.consultationCall != nil {
+                            enteringDestination = false
+                            destination = ""
+                        }
                     }
                 }
             } else {
@@ -736,9 +813,7 @@ struct TransferCallScreen: View {
                         .foregroundStyle(Palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .padding(.bottom, 8)
-                    DialedNumberDisplay(number: destination, placeholder: "Transfer destination") {
-                        destination = String(destination.dropLast())
-                    }
+                    DialedNumberDisplay(number: $destination, placeholder: "Transfer destination")
                     DialPad(rowSpacing: 16) { destination += $0 }
                         .frame(maxWidth: 288)
                 }

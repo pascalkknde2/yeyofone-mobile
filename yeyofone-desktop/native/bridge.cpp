@@ -73,6 +73,9 @@ std::atomic_bool occupied{false};
 std::atomic<uint64_t> incoming_serial{1};
 const char* const HANDOFF_TYPE="application/vnd.yeyofone.handoff+json";
 constexpr size_t HANDOFF_MAX=1024;
+constexpr size_t TEXT_MAX=4096;
+const char* const TEXT_TYPE="text/plain";
+const char* const RECEIPT_TYPE="application/vnd.yeyofone.receipt";
 const char* const CONFERENCE_TYPE="application/vnd.yeyofone.conference+json";
 // SIP token characters (RFC 3261) that are safe inside a Replaces header value.
 bool token_char(unsigned char c){return std::isalnum(c)||std::strchr("-.!%*_+`'~",c)!=nullptr;}
@@ -106,11 +109,15 @@ class NativeAccount final : public pj::Account {
 public:
     EngineEndpoint* endpoint;
     YvHandle* owner;
-    std::string target_host,username,own_uri;
+    std::string target_host,username,own_uri,stun_server;
     int target_port=0,target_transport=0;
     std::deque<std::string> handoff;
     // Conference rosters from other extensions on this domain: (sender user, JSON body).
     std::deque<std::pair<std::string,std::string>> peer;
+    // Text chat events (kind 1 text, 2 receipt, 3 PBX answer to a text sent), oldest first.
+    struct TextEvent{int32_t kind;int32_t code;std::string user,body;};
+    std::deque<TextEvent> texts;
+    std::map<std::string,int> pending_texts;
     const uint64_t token;
     pj::TransportId transport = PJSUA_INVALID_ID;
     NativeAccount(uint64_t t,EngineEndpoint* e,YvHandle* h) : endpoint(e), owner(h), token(t) { latest.token = t; }
@@ -123,6 +130,22 @@ public:
     // Keeps handoff messages from this account's own address; everything else is ignored.
     void onInstantMessage(pj::OnInstantMessageParam& event) noexcept override {
         try {
+            const auto type=lower(event.contentType);
+            const bool receipt=type==RECEIPT_TYPE,text=type.rfind(TEXT_TYPE,0)==0;
+            if(receipt||text){
+                if(event.msgBody.empty()||event.msgBody.size()>TEXT_MAX)return;
+                const auto from=lower(event.fromUri);
+                const auto sip=from.find("sip:");if(sip==std::string::npos)return;
+                const auto at=from.find('@',sip+4);if(at==std::string::npos)return;
+                const auto user=from.substr(sip+4,at-(sip+4));
+                const auto host=from.substr(at+1,from.find_first_of(">;:",at+1)-(at+1));
+                // Only people on this account's own domain can message it.
+                if(user.empty()||user.size()>32||host!=lower(target_host))return;
+                std::lock_guard<std::mutex> lock(mutex);
+                if(texts.size()>=64)texts.pop_front();
+                texts.push_back({receipt?2:1,0,user,event.msgBody});
+                return;
+            }
             if(lower(event.contentType)==CONFERENCE_TYPE){
                 if(event.msgBody.empty()||event.msgBody.size()>HANDOFF_MAX)return;
                 const auto from=lower(event.fromUri);
@@ -148,6 +171,24 @@ public:
             handoff.push_back(event.msgBody);
         } catch (...) {}
     }
+    // The PBX's answer to a message. Only texts sent through yv_text_send are reported, since roster and handoff messages share this callback.
+    void onInstantMessageStatus(pj::OnInstantMessageStatusParam& event) noexcept override {
+        try {
+            const auto to=lower(event.toUri);
+            const auto sip=to.find("sip:");if(sip==std::string::npos)return;
+            const auto at=to.find('@',sip+4);if(at==std::string::npos)return;
+            const auto user=to.substr(sip+4,at-(sip+4));
+            std::lock_guard<std::mutex> lock(mutex);
+            const auto key=user+"\n"+event.msgBody;
+            auto found=pending_texts.find(key);if(found==pending_texts.end())return;
+            if(--found->second<=0)pending_texts.erase(found);
+            if(texts.size()>=64)texts.pop_front();
+            texts.push_back({3,event.code,user,event.msgBody});
+        } catch (...) {}
+    }
+    void add_pending_text(const std::string& user,const std::string& body){std::lock_guard<std::mutex> lock(mutex);++pending_texts[user+"\n"+body];}
+    void drop_pending_text(const std::string& user,const std::string& body){std::lock_guard<std::mutex> lock(mutex);auto found=pending_texts.find(user+"\n"+body);if(found!=pending_texts.end()&&--found->second<=0)pending_texts.erase(found);}
+    bool next_text(TextEvent& out){std::lock_guard<std::mutex> lock(mutex);if(texts.empty())return false;out=std::move(texts.front());texts.pop_front();return true;}
     bool next_peer(std::pair<std::string,std::string>& out){std::lock_guard<std::mutex> lock(mutex);if(peer.empty())return false;out=std::move(peer.front());peer.pop_front();return true;}
     bool next_handoff(std::string& out){std::lock_guard<std::mutex> lock(mutex);if(handoff.empty())return false;out=std::move(handoff.front());handoff.pop_front();return true;}
     YvRegistration snapshot() { std::lock_guard<std::mutex> lock(mutex); return latest; }
@@ -314,7 +355,7 @@ public:
             if(info.state==PJSIP_INV_STATE_DISCONNECTED){latest.audio_active=0;latest.media_active=0;}
         } catch (...) {}
     }
-    void route() noexcept {
+    void route(bool refresh_connections=false) noexcept {
         try {
             auto info=getInfo();
             if(ringtone_active&&info.state!=PJSIP_INV_STATE_INCOMING&&info.state!=PJSIP_INV_STATE_EARLY)stop_ringtone();
@@ -343,11 +384,14 @@ public:
                     // The iPhone microphone reaches the call very quietly; boost what it captures in software.
                     devices.getCaptureDevMedia().adjustRxLevel(3.0f);
 #endif
-                    if(!playback_connected){stream.startTransmit(devices.getPlaybackDevMedia());playback_connected=true;}
+                    if(refresh_connections||!playback_connected){stream.startTransmit(devices.getPlaybackDevMedia());playback_connected=true;}
                     const bool send=info.state==PJSIP_INV_STATE_CONFIRMED && !muted && !cancelled;
-                    if(send&&!capture_connected){devices.getCaptureDevMedia().startTransmit(stream);capture_connected=true;}
+                    if(send&&(refresh_connections||!capture_connected)){devices.getCaptureDevMedia().startTransmit(stream);capture_connected=true;}
                     if(!send&&capture_connected){devices.getCaptureDevMedia().stopTransmit(stream);capture_connected=false;}
-                    if(!tracks.empty())link_tracks(stream,static_cast<int>(item.index),send);
+                    if(!tracks.empty()){
+                        if(refresh_connections)for(auto& track:tracks)track.stream_connected=false;
+                        link_tracks(stream,static_cast<int>(item.index),send);
+                    }
                 }
                 if(audio)link_peer();
                 std::lock_guard<std::mutex> lock(mutex);++latest.sequence;latest.media_active=1;latest.audio_active=audio?1:0;latest.recording=tracks.empty()?0:1;return;
@@ -378,7 +422,13 @@ public:
     }
     void onCallMediaTransportState(pj::OnCallMediaTransportStateParam& event) noexcept override {if(event.status){try{std::lock_guard<std::mutex> lock(mutex);latest.audio_error=event.status;latest.audio_active=0;}catch(...){}}}
     void onCallState(pj::OnCallStateParam& event) noexcept override {capture_error(event.e);capture_elsewhere(event.e);update();route();}
-    void onCallMediaState(pj::OnCallMediaStateParam&) noexcept override {update();route();if(peer)peer->route();}
+    void onCallMediaState(pj::OnCallMediaStateParam&) noexcept override {
+        // A re-INVITE can replace the conference port while retaining the SDP index.
+        // Reapply the desired connections to the current port on every media update.
+        update();
+        route(true);
+        if(peer)peer->route();
+    }
     // Takes any held call off hold, then links the two calls' audio both ways.
     int input_level(){return media_index<0?-6:static_cast<int>(getAudioMedia(media_index).getRxLevel());}
     void merge_with(NativeCall& other){
@@ -453,6 +503,24 @@ public:
         return result;
     }
     void mute(bool value) { {std::lock_guard<std::mutex> lock(mutex);latest.muted=value?1:0;}route();auto snap=snapshot();if(snap.audio_error)throw pj::Error(snap.audio_error,"audio","","",0); }
+    // Media quality of the audio stream from RTCP and the receive counters; -1 means not known yet.
+    YvCallQuality quality(){
+        YvCallQuality out{};out.rtt_ms=-1;out.jitter_ms=-1;out.loss_tenths=-1;out.srtp_active=-1;
+        if(media_index<0)return out;
+        try{
+            const auto stat=getStreamStat(static_cast<unsigned>(media_index));
+            const auto rtt=stat.rtcp.rttUsec.last;
+            if(rtt>0)out.rtt_ms=static_cast<int32_t>(rtt/1000);
+            const double received=static_cast<double>(stat.rtcp.rxStat.pkt),lost=static_cast<double>(stat.rtcp.rxStat.loss);
+            if(received>0)out.jitter_ms=static_cast<int32_t>(stat.rtcp.rxStat.jitterUsec.last/1000);
+            if(received+lost>0)out.loss_tenths=static_cast<int32_t>(lost*1000.0/(received+lost));
+            const auto info=getStreamInfo(static_cast<unsigned>(media_index));
+            out.srtp_active=(info.proto&PJMEDIA_TP_PROFILE_SRTP)?1:0;
+            const auto n=std::min(info.codecName.size(),sizeof(out.codec)-1);
+            std::copy(info.codecName.begin(),info.codecName.begin()+n,out.codec);
+        }catch(...){}
+        return out;
+    }
     YvCall snapshot(){if(controls.transfer_pending&&std::chrono::steady_clock::now()-transfer_started>std::chrono::seconds(120)){controls.transfer_pending=0;controls.transfer_code=408;}update();std::lock_guard<std::mutex> lock(mutex);return latest;}
 };
 
@@ -464,6 +532,8 @@ struct YvHandle {
     bool ringtone = true;
     /* Callers (SIP user parts) let through while another call is active; everyone else gets 486. */
     std::set<std::string> busy_callers;
+    /* Call waiting: one more call may ring while a call is active (off by default). */
+    bool call_waiting = false;
     float receive_gain = 1.0f;
 #if defined(__APPLE__) && TARGET_OS_OSX
     std::array<UInt32,3> audio_devices{};
@@ -472,6 +542,9 @@ struct YvHandle {
 #endif
     std::map<uint64_t,std::unique_ptr<NativeCall>> calls;
     std::map<uint64_t,std::unique_ptr<NativeAccount>> accounts;
+    /* Local SIP ports requested per account token (yv_set_account_port), so a restarted app
+     * registers the same Contact and the PBX replaces its binding instead of adding another. */
+    std::map<uint64_t,uint16_t> account_ports;
 };
 namespace {
 // Called only on the engine's owner thread. Polling avoids calling PJSIP from a CoreAudio
@@ -527,8 +600,10 @@ static std::string caller_user(int call_id) noexcept {
 void NativeAccount::onIncomingCall(pj::OnIncomingCallParam& event) noexcept {
  try {
   if(!owner||!owner->running||owner->calls.size()>=16){pjsua_call_answer(event.callId,PJSIP_SC_BUSY_HERE,nullptr,nullptr);return;}
-  const bool busy=std::any_of(owner->calls.begin(),owner->calls.end(),[](const auto& item){return item.second->isActive();});
-  if(busy&&(owner->busy_callers.empty()||!owner->busy_callers.count(caller_user(event.callId)))){pjsua_call_answer(event.callId,PJSIP_SC_BUSY_HERE,nullptr,nullptr);return;}
+  const auto active=std::count_if(owner->calls.begin(),owner->calls.end(),[](const auto& item){return item.second->isActive();});
+  // Busy unless call waiting has room for one more call, or this caller is let through (for example to rejoin a conference).
+  const bool allowed=active==0||(owner->call_waiting&&active<2)||(!owner->busy_callers.empty()&&owner->busy_callers.count(caller_user(event.callId)));
+  if(!allowed){pjsua_call_answer(event.callId,PJSIP_SC_BUSY_HERE,nullptr,nullptr);return;}
   const uint64_t serial=incoming_serial.fetch_add(1);if(serial==0||serial>0x7fffffffffffffffULL){pjsua_call_answer(event.callId,PJSIP_SC_SERVICE_UNAVAILABLE,nullptr,nullptr);return;}
   const uint64_t token=0x8000000000000000ULL|serial;
   auto call=std::make_unique<NativeCall>(*this,token,*endpoint,false,event.callId,true,owner->receive_gain);
@@ -644,17 +719,35 @@ extern "C" int32_t yv_network_online() noexcept {
 #endif
 }
 extern "C" int32_t yv_account_add(YvHandle* h, const YvAccountConfig* c) noexcept {
+    return yv_account_add_with_media_policy(h, c, 0);
+}
+extern "C" int32_t yv_account_add_with_media_policy(YvHandle* h, const YvAccountConfig* c, int32_t require_srtp) noexcept {
+    return yv_account_add_configured(h, c, require_srtp, nullptr);
+}
+extern "C" int32_t yv_account_add_configured(YvHandle* h, const YvAccountConfig* c, int32_t require_srtp,
+                                              const YvAccountNetwork* network) noexcept {
     if (auto code=check(h)) return code;
     if (!h->running || !c || !c->token || !c->username || !c->authentication_username || !c->host || !c->password || c->username_len==0 || c->username_len>128 || c->authentication_username_len==0 || c->authentication_username_len>128 || c->host_len==0 || c->host_len>253 || c->password_len==0 || c->password_len>4096 || c->port==0 || c->port>65535 || c->transport<0 || c->transport>2) return -6;
+    if ((require_srtp != 0 && require_srtp != 1) || (require_srtp && c->transport != 2)) return -6;
     if (h->accounts.count(c->token)) return -6;
     // PJSUA 2.17 has eight transport slots; one is reserved for the engine.
     if (h->accounts.size()>=7) return -9;
     pj::TransportId transport=PJSUA_INVALID_ID;
     try {
         pj::TransportConfig tcp; tcp.port=0; tcp.boundAddress="0.0.0.0";
-        if (c->transport==2) { tcp.tlsConfig.verifyServer=true; tcp.tlsConfig.CaListFile="/etc/ssl/cert.pem"; tcp.tlsConfig.proto=PJ_SSL_SOCK_PROTO_TLS1_2 | PJ_SSL_SOCK_PROTO_TLS1_3; }
+        if (c->transport==2) {
+            tcp.tlsConfig.verifyServer = true;
+#if defined(__APPLE__) && TARGET_OS_IOS
+            // The Apple TLS adapter evaluates SecTrust with system anchors and the SIP server name.
+            static_assert(PJ_HAS_SSL_SOCK && PJ_SSL_SOCK_IMP == PJ_SSL_SOCK_IMP_APPLE,
+                          "Rebuild the iOS PJSIP stack with Apple TLS enabled");
+#else
+            tcp.tlsConfig.CaListFile = "/etc/ssl/cert.pem";
+#endif
+            tcp.tlsConfig.proto = PJ_SSL_SOCK_PROTO_TLS1_2 | PJ_SSL_SOCK_PROTO_TLS1_3;
+        }
         const auto type=c->transport==0 ? PJSIP_TRANSPORT_UDP : (c->transport==1 ? PJSIP_TRANSPORT_TCP : PJSIP_TRANSPORT_TLS);
-        transport=h->endpoint->transportCreate(type,tcp);
+
         std::string host(reinterpret_cast<const char*>(c->host),c->host_len);
         if (host.find(':') != std::string::npos) host="["+host+"]";
         const std::string protocol=c->transport==2 ? "sips:" : "sip:";
@@ -665,15 +758,70 @@ extern "C" int32_t yv_account_add(YvHandle* h, const YvAccountConfig* c) noexcep
         config.regConfig.registerOnAdd=false;config.regConfig.disableRegOnModify=true;
         config.regConfig.retryIntervalSec=0;config.regConfig.firstRetryIntervalSec=0;config.regConfig.randomRetryIntervalSec=0;
         config.regConfig.timeoutSec=300;config.regConfig.delayBeforeRefreshSec=30;config.regConfig.unregWaitMsec=1000;
-        config.sipConfig.transportId=transport;
         // Same media/NAT policy as yeyofone-android, live-verified against FreeSWITCH: without STUN/ICE,
         // advertise the address learned from REGISTER instead of a private device address; omit RFC 5626
-        // ";ob" (FreeSWITCH then sends no RTP at all on inbound or bridged calls); offer plain RTP only,
-        // since this bridge has no SRTP setting and SDES keys must not travel over UDP/TCP signaling.
+        // ";ob" (FreeSWITCH then sends no RTP at all on inbound or bridged calls).
         config.natConfig.sdpNatRewriteUse=1;config.natConfig.sipOutboundUse=0;
-        config.mediaConfig.srtpUse=PJMEDIA_SRTP_DISABLED;
+        config.mediaConfig.srtpUse = require_srtp ? PJMEDIA_SRTP_MANDATORY : PJMEDIA_SRTP_DISABLED;
+        if (require_srtp) {
+            config.mediaConfig.srtpSecureSignaling = 1;
+            config.mediaConfig.srtpOpt.keyings = {PJMEDIA_SRTP_KEYING_SDES};
+        }
+        if (network) {
+            const auto& n = *network;
+            if (!n.registrar || !n.proxy || !n.stun || !n.turn || !n.turn_user || !n.turn_password ||
+                n.expiry < 60 || n.expiry > 86400 || (n.ice != 0 && n.ice != 1) ||
+                (n.ice && !*n.stun && !*n.turn) ||
+                (*n.turn && (!n.ice || !*n.turn_user || !*n.turn_password))) return -6;
+            if (*n.registrar) config.regConfig.registrarUri = n.registrar;
+            if (*n.proxy) config.sipConfig.proxies.emplace_back(n.proxy);
+            config.regConfig.timeoutSec = n.expiry;
+            auto& nat = config.natConfig;
+            nat.sipStunUse = nat.mediaStunUse = *n.stun ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
+            nat.sdpNatRewriteUse = !*n.stun && !n.ice;
+            nat.iceEnabled = n.ice;
+            if (*n.turn) {
+                nat.turnEnabled = true;
+                nat.turnServer = n.turn;
+                nat.turnUserName = n.turn_user;
+                nat.turnPassword = n.turn_password;
+            }
+            if (*n.stun) {
+                // PJSUA has one STUN selection per endpoint. Never replace another live account's server.
+                bool shared = false;
+                for (const auto& item : h->accounts) {
+                    const auto& other = item.second->stun_server;
+                    if (other.empty()) continue;
+                    if (other != n.stun) return -12;
+                    shared = true;
+                }
+                if (!shared) {
+                    pj_str_t server = pj_str(const_cast<char*>(n.stun));
+                    const auto status = pjsua_update_stun_servers(1, &server, PJ_FALSE);
+                    if (status != PJ_SUCCESS) return status;
+                }
+            }
+        }
+        // A stable local port per account keeps the Contact the same across app restarts. If it is
+        // taken, fall back to any free port for this run rather than failing the account.
+        const auto requested = h->account_ports.find(c->token);
+        if (requested != h->account_ports.end()) {
+            tcp.port = requested->second;
+            // Right after a restart the previous process may still hold the port for a moment.
+            for (int attempt = 0; attempt < 10 && transport == PJSUA_INVALID_ID; ++attempt) {
+                try { transport = h->endpoint->transportCreate(type, tcp); }
+                catch (const pj::Error&) { std::this_thread::sleep_for(std::chrono::milliseconds(200)); }
+            }
+            tcp.port = 0;
+        }
+        if (transport == PJSUA_INVALID_ID) transport = h->endpoint->transportCreate(type, tcp);
+        config.sipConfig.transportId = transport;
+        // When the PBX reports the public address, replace the private-address binding in the same
+        // REGISTER (expires=0) instead of leaving it registered until it times out.
+        config.natConfig.contactRewriteMethod = PJSUA_CONTACT_REWRITE_NO_UNREG | PJSUA_CONTACT_REWRITE_ALWAYS_UPDATE;
         config.sipConfig.authCreds.emplace_back("digest","*",std::string(reinterpret_cast<const char*>(c->authentication_username),c->authentication_username_len),0,std::string(reinterpret_cast<const char*>(c->password),c->password_len));
         auto account=std::make_unique<NativeAccount>(c->token,h->endpoint.get(),h);account->transport=transport;
+        if (network) account->stun_server = network->stun;
         account->target_host=std::string(reinterpret_cast<const char*>(c->host),c->host_len);account->target_port=c->port;account->target_transport=type;
         account->username=std::string(reinterpret_cast<const char*>(c->username),c->username_len);account->own_uri=config.idUri;
         account->create(config,false);
@@ -816,6 +964,52 @@ extern "C" int32_t yv_peer_next(YvHandle* h,YvPeerMessage* out) noexcept {
         return 0;
     }catch(...){return -1;}
 }
+// Text chat: a plain-text SIP MESSAGE to another extension on the account's domain. The PBX's answer
+// arrives later through yv_text_next (kind 3). A receipt (kind 2 at the other end) confirms arrival.
+static int32_t send_text_message(YvHandle* h,uint64_t account,const uint8_t* user,uint32_t user_len,const uint8_t* body,uint32_t len,bool receipt) noexcept {
+    if(auto code=check(h))return code;
+    if(!h->running||!user||user_len==0||user_len>32||!body||len==0||len>TEXT_MAX)return -6;
+    for(uint32_t i=0;i<user_len;++i){const char c=static_cast<char>(user[i]);if(!(std::isalnum(static_cast<unsigned char>(c))||c=='.'||c=='_'||c=='+'||c=='-'))return -6;}
+    for(uint32_t i=0;i<len;++i)if(body[i]==0)return -6;
+    auto found=h->accounts.find(account);if(found==h->accounts.end())return -6;
+    bool tracked=false;
+    const std::string name(reinterpret_cast<const char*>(user),user_len),content_text(reinterpret_cast<const char*>(body),len);
+    try{
+        std::string to="sip:"+name+"@"+found->second->target_host,text=content_text;
+        pj_str_t to_str=pj_str(&to[0]),mime=pj_str(const_cast<char*>(receipt?RECEIPT_TYPE:TEXT_TYPE)),content=pj_str(&text[0]);
+        if(!receipt){found->second->add_pending_text(lower(name),content_text);tracked=true;}
+        const auto status=pjsua_im_send(found->second->getId(),&to_str,&mime,&content,nullptr,nullptr);
+        if(status!=PJ_SUCCESS&&tracked)found->second->drop_pending_text(lower(name),content_text);
+        return status;
+    }catch(const pj::Error& e){if(tracked)found->second->drop_pending_text(lower(name),content_text);return e.status;}catch(...){if(tracked)found->second->drop_pending_text(lower(name),content_text);return -1;}
+}
+extern "C" int32_t yv_text_send(YvHandle* h,uint64_t account,const uint8_t* user,uint32_t user_len,const uint8_t* body,uint32_t len) noexcept {
+    return send_text_message(h,account,user,user_len,body,len,false);
+}
+extern "C" int32_t yv_text_receipt(YvHandle* h,uint64_t account,const uint8_t* user,uint32_t user_len,const uint8_t* body,uint32_t len) noexcept {
+    return send_text_message(h,account,user,user_len,body,len,true);
+}
+extern "C" int32_t yv_text_next(YvHandle* h,YvTextEvent* out) noexcept {
+    if(auto code=check(h))return code;if(!out)return -3;
+    try{
+        NativeAccount::TextEvent item;
+        for(auto& account:h->accounts){
+            if(!account.second->next_text(item))continue;
+            *out=YvTextEvent{};out->account_token=account.first;out->kind=item.kind;out->code=item.code;
+            out->user_len=static_cast<uint32_t>(std::min(item.user.size(),sizeof(out->user)));
+            std::copy(item.user.begin(),item.user.begin()+out->user_len,out->user);
+            out->len=static_cast<uint32_t>(std::min(item.body.size(),sizeof(out->body)));
+            std::copy(item.body.begin(),item.body.begin()+out->len,out->body);
+            return 1;
+        }
+        return 0;
+    }catch(...){return -1;}
+}
+extern "C" int32_t yv_call_quality(YvHandle* h,uint64_t token,YvCallQuality* out) noexcept {
+    if(auto code=check(h))return code;if(!out)return -3;
+    auto found=h->calls.find(token);if(found==h->calls.end())return -6;
+    try{*out=found->second->quality();return 0;}catch(...){return -1;}
+}
 extern "C" int32_t yv_call_snapshot(YvHandle* h,uint64_t token,YvCall* out) noexcept {
     if(auto code=check(h))return code;if(!out)return -3;
     auto found=h->calls.find(token);if(found==h->calls.end())return -6;
@@ -891,6 +1085,10 @@ extern "C" int32_t yv_set_ringtone(YvHandle* h,int32_t enabled) noexcept {
  if(auto code=check(h))return code;if(enabled!=0&&enabled!=1)return -6;
  h->ringtone=enabled!=0;return 0;
 }
+extern "C" int32_t yv_set_call_waiting(YvHandle* h,int32_t enabled) noexcept {
+ if(auto code=check(h))return code;if(enabled!=0&&enabled!=1)return -6;
+ h->call_waiting=enabled!=0;return 0;
+}
 extern "C" int32_t yv_set_busy_callers(YvHandle* h,const uint8_t* users,uint32_t len) noexcept {
  if(auto code=check(h))return code;if(len>4096||(len>0&&!users))return -6;
  try{
@@ -915,6 +1113,23 @@ extern "C" int32_t yv_audio_device(YvHandle* h,int32_t open) noexcept {
   open_default_sound();
   return 0;
  }catch(const pj::Error&e){return e.status;}catch(...){return -1;}
+}
+extern "C" int32_t yv_handle_ip_change(YvHandle* h) noexcept {
+ if(auto code=check(h))return code;
+ if(!h->running)return 0;
+ try{
+  // Default AccountIpChangeConfig: shut the old transport, re-register, and re-INVITE calls with
+  // PJSUA_CALL_REINIT_MEDIA | UPDATE_CONTACT | UPDATE_VIA rather than hanging them up.
+  pj::IpChangeParam param;
+  h->endpoint->handleIpChange(param);
+  return 0;
+ }catch(const pj::Error&e){return e.status;}catch(...){return -1;}
+}
+extern "C" int32_t yv_set_account_port(YvHandle* h,uint64_t token,uint32_t port) noexcept {
+ if(auto code=check(h))return code;
+ if(token==0||(port!=0&&(port<1024||port>65535)))return -6;
+ if(port==0)h->account_ports.erase(token);else h->account_ports[token]=static_cast<uint16_t>(port);
+ return 0;
 }
 extern "C" int32_t yv_set_call_receive_gain(YvHandle* h,float gain) noexcept {
  if(auto code=check(h))return code;if(!std::isfinite(gain)||gain<0.5f||gain>1.5f)return -6;

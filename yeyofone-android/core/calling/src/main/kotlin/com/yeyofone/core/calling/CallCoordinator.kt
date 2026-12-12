@@ -46,6 +46,11 @@ class CallCoordinator(
     private val audioRoutes: AudioRouteManager? = null,
 ) : CallManager, MediaManager {
     private val mutableSessions = MutableStateFlow<List<CallSession>>(emptyList())
+    @Volatile private var busyCallers: Set<String> = emptySet()
+
+    override fun setBusyCallers(extensions: Set<String>) {
+        busyCallers = extensions
+    }
     override val sessions: StateFlow<List<CallSession>> = mutableSessions.asStateFlow()
     private val mediaStates = mutableMapOf<CallId, MutableStateFlow<MediaState>>()
     private val locallyEndedCalls = ConcurrentHashMap.newKeySet<CallId>()
@@ -404,8 +409,11 @@ class CallCoordinator(
             return
         }
         val prefs = preferences?.observe(accountId)?.first() ?: return
+        val caller = sessions.value.firstOrNull { it.id == id }?.remoteUri?.let { SIP_USER.find(it)?.groupValues?.get(1) }
         when {
             !prefs.allowIncoming || prefs.doNotDisturb -> reject(id)
+            // Call Waiting off: a second call gets busy, unless it's someone let through (rejoining a conference).
+            concurrentCalls > 0 && !prefs.callWaiting && caller !in busyCallers -> reject(id)
             // Only when nothing else is in progress: auto-answering a second call would connect
             // it without ever holding the first, and nothing else in the media pipeline expects
             // two simultaneously-unheld calls.
@@ -498,3 +506,4 @@ private const val DTMF_DIGITS = "0123456789*#"
 
 /** One foreground call plus one waiting/held call - see [CallCoordinator.applyIncomingPreferences]. */
 private const val MAX_CONCURRENT_CALLS = 2
+private val SIP_USER = Regex("sips?:([^@;>]+)@")

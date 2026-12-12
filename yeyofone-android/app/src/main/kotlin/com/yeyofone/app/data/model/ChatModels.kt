@@ -9,7 +9,7 @@ data class ChatContact(
 
 enum class MessageType { TEXT, VOICE }
 
-enum class MessageStatus { SENDING, SENT, DELIVERED, READ }
+enum class MessageStatus { SENDING, SENT, DELIVERED, READ, FAILED }
 
 data class ChatMessage(
     val id: String,

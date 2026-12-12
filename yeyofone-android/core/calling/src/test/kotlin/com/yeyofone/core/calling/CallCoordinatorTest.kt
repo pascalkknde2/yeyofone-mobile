@@ -366,6 +366,101 @@ class CallCoordinatorTest {
     }
 
     @Test
+    fun `with call waiting off a second call gets busy`() = runTest {
+        val id = SipAccountId("one")
+        val gateway = FakeGateway()
+        val prefs = FakePreferences(id to AccountPreferences(callWaiting = false))
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id))), gateway, backgroundScope, preferences = prefs)
+        runCurrent()
+        val outgoing = coordinator.call(id, "1001")
+        gateway.emit(outgoing.value, id, invState = PJSIP_INV_STATE_CONFIRMED, lastStatusCode = 200)
+        runCurrent()
+
+        gateway.emit("incoming-1", id, PJSIP_INV_STATE_INCOMING, 0, direction = CallDirection.INCOMING, remoteUri = "sip:1002@pbx.example.com")
+        runCurrent()
+
+        assertTrue(gateway.hungUp.contains("incoming-1"))
+    }
+
+    @Test
+    fun `with call waiting on a second call rings`() = runTest {
+        val id = SipAccountId("one")
+        val gateway = FakeGateway()
+        val prefs = FakePreferences(id to AccountPreferences(callWaiting = true))
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id))), gateway, backgroundScope, preferences = prefs)
+        runCurrent()
+        val outgoing = coordinator.call(id, "1001")
+        gateway.emit(outgoing.value, id, invState = PJSIP_INV_STATE_CONFIRMED, lastStatusCode = 200)
+        runCurrent()
+
+        gateway.emit("incoming-1", id, PJSIP_INV_STATE_INCOMING, 0, direction = CallDirection.INCOMING, remoteUri = "sip:1002@pbx.example.com")
+        runCurrent()
+
+        assertTrue(gateway.hungUp.isEmpty())
+        assertEquals(CallState.Incoming, coordinator.sessions.value.single { it.id.value == "incoming-1" }.state)
+    }
+
+    @Test
+    fun `with call waiting off someone let through still rings`() = runTest {
+        val id = SipAccountId("one")
+        val gateway = FakeGateway()
+        val prefs = FakePreferences(id to AccountPreferences(callWaiting = false))
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id))), gateway, backgroundScope, preferences = prefs)
+        runCurrent()
+        coordinator.setBusyCallers(setOf("1005"))
+        val outgoing = coordinator.call(id, "1001")
+        gateway.emit(outgoing.value, id, invState = PJSIP_INV_STATE_CONFIRMED, lastStatusCode = 200)
+        runCurrent()
+
+        gateway.emit("incoming-1", id, PJSIP_INV_STATE_INCOMING, 0, direction = CallDirection.INCOMING, remoteUri = "\"Sarah\" <sip:1005@pbx.example.com>")
+        runCurrent()
+
+        assertTrue(gateway.hungUp.isEmpty())
+    }
+
+    @Test
+    fun `a waiting call follows the receiving account's preferences, not the busy account's`() = runTest {
+        val busy = SipAccountId("one")
+        val receiving = SipAccountId("two")
+        val gateway = FakeGateway()
+        // The account in use has call waiting off; the account being called has it on.
+        val prefs = FakePreferences(busy to AccountPreferences(callWaiting = false), receiving to AccountPreferences(callWaiting = true))
+        val coordinator = CallCoordinator(
+            FakeAccounts(mapOf(busy to account(busy), receiving to account(receiving))), gateway, backgroundScope, preferences = prefs,
+        )
+        runCurrent()
+        val outgoing = coordinator.call(busy, "1001")
+        gateway.emit(outgoing.value, busy, invState = PJSIP_INV_STATE_CONFIRMED, lastStatusCode = 200)
+        runCurrent()
+
+        gateway.emit("incoming-1", receiving, PJSIP_INV_STATE_INCOMING, 0, direction = CallDirection.INCOMING, remoteUri = "sip:1002@pbx.example.com")
+        runCurrent()
+
+        assertTrue(gateway.hungUp.isEmpty())
+        assertEquals(CallState.Incoming, coordinator.sessions.value.single { it.id.value == "incoming-1" }.state)
+    }
+
+    @Test
+    fun `do not disturb on the receiving account turns a call away while another account is in a call`() = runTest {
+        val busy = SipAccountId("one")
+        val receiving = SipAccountId("two")
+        val gateway = FakeGateway()
+        val prefs = FakePreferences(busy to AccountPreferences(), receiving to AccountPreferences(doNotDisturb = true))
+        val coordinator = CallCoordinator(
+            FakeAccounts(mapOf(busy to account(busy), receiving to account(receiving))), gateway, backgroundScope, preferences = prefs,
+        )
+        runCurrent()
+        val outgoing = coordinator.call(busy, "1001")
+        gateway.emit(outgoing.value, busy, invState = PJSIP_INV_STATE_CONFIRMED, lastStatusCode = 200)
+        runCurrent()
+
+        gateway.emit("incoming-1", receiving, PJSIP_INV_STATE_INCOMING, 0, direction = CallDirection.INCOMING, remoteUri = "sip:1002@pbx.example.com")
+        runCurrent()
+
+        assertEquals(listOf("incoming-1"), gateway.hungUp)
+    }
+
+    @Test
     fun `auto-answer does not fire for a second call while one is already in progress`() = runTest {
         val id = SipAccountId("one")
         val gateway = FakeGateway()

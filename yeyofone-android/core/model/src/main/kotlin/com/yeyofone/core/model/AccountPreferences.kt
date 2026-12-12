@@ -3,9 +3,10 @@ package com.yeyofone.core.model
 enum class PreferenceToggle { AutoAnswer, CallWaiting, Voicemail, DoNotDisturb, AllowIncoming, Vibrate, FlipToMute, AnnounceCaller }
 
 /**
- * Per-account incoming-call behavior, persisted and enforced (see [[com.yeyofone.core.calling]]
- * `CallCoordinator` for [allowIncoming]/[doNotDisturb]/[autoAnswer] enforcement). [flipToMute] and
- * [announceCaller] are persisted but not yet enforced - see `CALL-FEATURES-AUDIT.md` Phase B.
+ * Per-account incoming-call behavior, persisted and enforced against the account a call arrives
+ * on. `CallCoordinator` applies [allowIncoming], [doNotDisturb], [callWaiting] and [autoAnswer]
+ * before the call rings. The app's `IncomingCallService` applies [vibrate], [flipToMute] and
+ * [announceCaller] while it rings.
  *
  * [autoAnswer] defaults to false: this preference was previously cosmetic (toggle existed but did
  * nothing), so defaulting it to true the moment it becomes real would silently make every

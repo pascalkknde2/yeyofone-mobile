@@ -51,6 +51,16 @@ struct YvAccountConfig {
     uint32_t port; int32_t transport; /* 0 UDP, 1 TCP, 2 TLS */
 };
 int32_t yv_account_add(struct YvHandle*, const struct YvAccountConfig*) YV_NOEXCEPT;
+/* Additive entry point. Required SDES-SRTP (1) is accepted only over verified TLS. */
+int32_t yv_account_add_with_media_policy(struct YvHandle*, const struct YvAccountConfig*, int32_t require_srtp) YV_NOEXCEPT;
+/* Strings are borrowed NUL-terminated UTF-8 for the duration of the call. Empty means unset. */
+struct YvAccountNetwork {
+    const char *registrar, *proxy, *stun, *turn, *turn_user, *turn_password;
+    uint32_t expiry;
+    int32_t ice;
+};
+int32_t yv_account_add_configured(struct YvHandle*, const struct YvAccountConfig*, int32_t require_srtp,
+                                  const struct YvAccountNetwork*) YV_NOEXCEPT;
 int32_t yv_account_remove(struct YvHandle*, uint64_t token) YV_NOEXCEPT;
 int32_t yv_account_register(struct YvHandle*, uint64_t token, int32_t renew) YV_NOEXCEPT;
 int32_t yv_registration(struct YvHandle*, uint64_t token, struct YvRegistration*) YV_NOEXCEPT;
@@ -69,10 +79,21 @@ int32_t yv_set_ringtone(struct YvHandle* handle, int32_t enabled) YV_NOEXCEPT;
  * ("1005\n1002"); everyone else is answered 486 Busy as before. An empty list (the default)
  * restores that for all callers. iOS uses it to let people who left a conference call back in. */
 int32_t yv_set_busy_callers(struct YvHandle* handle, const uint8_t* users, uint32_t len) YV_NOEXCEPT;
+/* Call waiting (default 0): when 1, one more incoming call may ring while a call is active; a
+ * call beyond that is still answered 486 Busy. The host shows and answers the waiting call. */
+int32_t yv_set_call_waiting(struct YvHandle* handle, int32_t enabled) YV_NOEXCEPT;
 /* Opens (1) or closes (0) the default sound devices for the active calls without changing their
  * media connections. iOS CallKit hosts call this when the system activates or deactivates the
  * audio session, since audio must not start before activation. */
 int32_t yv_audio_device(struct YvHandle* handle, int32_t open) YV_NOEXCEPT;
+/* The device changed network or address (Wi-Fi to cellular, or back after a loss). Restarts the
+ * SIP transports; each account re-registers and active calls are re-INVITEd with their new
+ * contact and media addresses instead of being hung up. Registration updates follow as usual. */
+int32_t yv_handle_ip_change(struct YvHandle* handle) YV_NOEXCEPT;
+/* Local SIP port (1024–65535) for the account with this token, applied when it is added; 0 clears it.
+ * Hosts pass the same port on every launch so the account re-registers the same Contact and the
+ * PBX replaces its old binding instead of keeping one per launch. A port in use falls back to any. */
+int32_t yv_set_account_port(struct YvHandle* handle, uint64_t token, uint32_t port) YV_NOEXCEPT;
 /* Sets remote call audio playback gain (0.5x–1.5x) for current and future calls. */
 int32_t yv_set_call_receive_gain(struct YvHandle* handle, float gain) YV_NOEXCEPT;
 /* Call handoff between devices of the same account. */
@@ -104,6 +125,23 @@ int32_t yv_peer_send(struct YvHandle*, uint64_t account, const uint8_t* user, ui
 /* Next roster received from another extension of the same domain (oldest first). Returns 1 with a message, 0 when none. */
 struct YvPeerMessage { uint64_t account_token; uint32_t user_len; uint8_t user[32]; uint32_t len; uint8_t body[1024]; };
 int32_t yv_peer_next(struct YvHandle*, struct YvPeerMessage*) YV_NOEXCEPT;
+/* Text chat between extensions of the account's domain: a text/plain SIP MESSAGE (user is the
+   extension, up to 32 characters of letters, digits and . _ + -; body at most 4096 bytes, no NUL).
+   The PBX answers 202 even when the recipient is offline, so arrival is only proven by a receipt. */
+int32_t yv_text_send(struct YvHandle*, uint64_t account, const uint8_t* user, uint32_t user_len, const uint8_t* body, uint32_t len) YV_NOEXCEPT;
+/* Tells the sender's app that the text `body` arrived. */
+int32_t yv_text_receipt(struct YvHandle*, uint64_t account, const uint8_t* user, uint32_t user_len, const uint8_t* body, uint32_t len) YV_NOEXCEPT;
+/* kind 1: a text from `user`; 2: a receipt from `user` for the text `body` sent to them;
+   3: the PBX's answer (`code`, a SIP status) to a text sent to `user`. */
+struct YvTextEvent { uint64_t account_token; int32_t kind; int32_t code; uint32_t user_len; uint8_t user[32]; uint32_t len; uint8_t body[4096]; };
+/* Next text event (oldest first). Returns 1 with an event, 0 when none. */
+int32_t yv_text_next(struct YvHandle*, struct YvTextEvent*) YV_NOEXCEPT;
+/* Media quality of a live call's audio stream. rtt_ms and jitter_ms are milliseconds, loss_tenths the
+ * share of packets lost in tenths of a percent (25 = 2.5%); each is -1 until it is known (the round
+ * trip needs the other end to send RTCP). srtp_active is 1 when the audio is carried over SRTP, 0 when not,
+ * -1 until the stream is known. codec is the negotiated codec name, empty when unknown. */
+struct YvCallQuality { int32_t rtt_ms; int32_t jitter_ms; int32_t loss_tenths; int32_t srtp_active; char codec[32]; };
+int32_t yv_call_quality(struct YvHandle*, uint64_t token, struct YvCallQuality*) YV_NOEXCEPT;
 #ifdef __cplusplus
 }
 #endif

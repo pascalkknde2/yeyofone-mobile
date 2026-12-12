@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.yeyofone.app.BuildConfig
 import com.yeyofone.app.R
 import com.yeyofone.app.ui.theme.AccentBlue
 import com.yeyofone.app.ui.theme.BorderLight
@@ -61,11 +60,8 @@ fun BottomNavigationBar(selectedIndex: Int, onItemSelected: (Int) -> Unit) {
         add(NavItem(KEYPAD_NAVIGATION, stringResource(R.string.keypad), Icons.Filled.Apps, Icons.Outlined.Apps))
         add(NavItem(CONTACTS_NAVIGATION, stringResource(R.string.contacts_navigation), Icons.Filled.Person, Icons.Outlined.Person))
         add(NavItem(CALLS_NAVIGATION, stringResource(R.string.calls_navigation), Icons.Filled.Call, Icons.Outlined.Call))
-        // CHAT-02 (CALL-FEATURES-AUDIT.md Phase E): chat isn't implemented, so this tab is left
-        // out of release builds entirely rather than advertising a capability that doesn't exist.
-        if (BuildConfig.DEBUG) {
-            add(NavItem(CHAT_NAVIGATION, stringResource(R.string.chat_navigation), Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline))
-        }
+        // Text chat with other extensions on the same PBX (M11); attachments are not built yet.
+        add(NavItem(CHAT_NAVIGATION, stringResource(R.string.chat_navigation), Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline))
         add(NavItem(SETTINGS_NAVIGATION, stringResource(R.string.settings_navigation), Icons.Filled.Settings, Icons.Outlined.Settings))
     }
     Row(

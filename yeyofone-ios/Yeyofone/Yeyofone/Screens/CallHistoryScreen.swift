@@ -15,7 +15,6 @@ struct CallHistoryScreen: View {
     private var calls: [CallLog] {
         switch selectedTab {
         case 1: store.history.filter { $0.callType == .missed }
-        case 2: store.history.filter(\.hasVoicemail)
         default: store.history
         }
     }
@@ -25,8 +24,34 @@ struct CallHistoryScreen: View {
         [
             String(localized: "filter.all", defaultValue: "All"),
             String(localized: "filter.missed", defaultValue: "Missed"),
-            String(localized: "filter.voicemail", defaultValue: "Voicemail"),
         ]
+    }
+
+    /// The mailbox of the first enabled account that has one set. The app doesn't list or play
+    /// individual messages (M13); it calls the mailbox like any number.
+    private var voicemailNumber: String? {
+        store.accounts.first { $0.enabled && !$0.voicemailNumber.trimmingCharacters(in: .whitespaces).isEmpty }?
+            .voicemailNumber.trimmingCharacters(in: .whitespaces)
+    }
+
+    private func voicemailRow(_ number: String) -> some View {
+        Button { store.startCall(to: number) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "recordingtape").foregroundStyle(Palette.accentBlue)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "filter.voicemail", defaultValue: "Voicemail"))
+                        .appFont(size: 15, weight: .semibold).foregroundStyle(Palette.textPrimary)
+                    Text("Call \(number)").appFont(size: 13).foregroundStyle(Palette.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "phone.fill").foregroundStyle(Palette.accentBlue)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Palette.glass))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 24)
+        .accessibilityLabel("Voicemail, call \(number)")
     }
 
     var body: some View {
@@ -44,6 +69,7 @@ struct CallHistoryScreen: View {
                 }
                 ChipTabs(titles: filterTitles, selection: $selectedTab)
                     .padding(.horizontal, 24)
+                if let mailbox = voicemailNumber { voicemailRow(mailbox) }
             }
             .padding(.top, 16)
             .padding(.bottom, 16)
@@ -110,10 +136,6 @@ struct CallHistoryItem: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             Spacer(minLength: 8)
-            if call.hasVoicemail {
-                roundButton(icon: "recordingtape", tint: Palette.textPrimary, background: Palette.backgroundGray) {}
-                    .accessibilityLabel("Play voicemail from \(call.contactName)")
-            }
             roundButton(icon: "phone.fill", tint: Palette.accentGreen, background: Palette.accentGreen.opacity(0.1), action: onCall)
                 .accessibilityLabel("Call \(call.contactName)")
         }
@@ -145,6 +167,9 @@ struct CallHistoryItem: View {
                 .foregroundStyle(tint)
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(background))
+                // The circle stays 36 pt; the tappable area is 44 pt.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
     }

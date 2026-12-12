@@ -55,6 +55,8 @@ sealed interface AppScreen {
     data object Accounts : AppScreen
     data object Contacts : AppScreen
     data object History : AppScreen
+    /** The Chat tab's contact list; picking someone opens [Chat]. */
+    data object Messages : AppScreen
     data object Chat : AppScreen
     data object Settings : AppScreen
     data object AudioSettings : AppScreen
@@ -73,7 +75,9 @@ sealed interface AppScreen {
     /** A setting release builds don't offer yet; [title] is its string resource. */
     data class Unavailable(val title: Int) : AppScreen
     data class Detail(val accountId: SipAccountId) : AppScreen
-    data class Edit(val accountId: SipAccountId?) : AppScreen
+    /** "Test your setup" for one account (registration, microphone, echo call). */
+    data class SetupTest(val accountId: SipAccountId) : AppScreen
+    data class Edit(val accountId: SipAccountId?, val scanned: ScannedSipAccount? = null) : AppScreen
     data class Dial(val accountId: SipAccountId, val destination: String = "") : AppScreen
 }
 
@@ -168,6 +172,8 @@ class YeyoFoneViewModel(
     /** Recordings the assistant started itself, so turning it off stops only those. */
     private val assistantStartedRecording = mutableSetOf<CallId>()
     private val dismissedIncomingCalls = MutableStateFlow<Set<CallId>>(emptySet())
+    /** Calls already seen ended, so a summary is only held back for calls that end while another is live. */
+    private val seenEnded = mutableSetOf<CallId>()
 
     private val _remoteConference = MutableStateFlow<com.yeyofone.app.conference.ConferenceRoster?>(null)
     /** The conference someone else organised that this phone is part of, shared by its organiser. */
@@ -249,6 +255,8 @@ class YeyoFoneViewModel(
     init {
         startSpeakerDetection()
         startRosterSharing()
+        // People who left my conference can ring back in even with Call Waiting off.
+        viewModelScope.launch { _conferenceLeft.collect { left -> calls.setBusyCallers(left.map { it.ext }.toSet()) } }
         // completeTransfer() hands both legs to the PBX and never clears the consultation, so
         // forget it once no call is live; otherwise the next call's More screen reopens the old,
         // ended consultation. (While a call is still live, an ended consultation is kept so the
@@ -258,6 +266,7 @@ class YeyoFoneViewModel(
                 if (consultationCallId.value != null && sessions.all { it.state.isTerminal() }) {
                     consultationCallId.value = null
                 }
+                followRemainingCall(sessions)
                 // Calls that ended with the assistant on get their notes made now.
                 sessions.filter { it.state.isTerminal() && it.id in assistantCallIds.value }.forEach { ended ->
                     assistantCallIds.update { it - ended.id }
@@ -271,6 +280,25 @@ class YeyoFoneViewModel(
                     if (sessions.none { !it.state.isTerminal() && it.remoteUri.toSipIdentity().extension == remote.host }) _remoteConference.value = null
                 }
             }
+        }
+    }
+
+    /**
+     * Call waiting: when a call ends while another is still live, the screen moves to the call that's left
+     * (still on hold until resumed), and the call that ended (or a waiting call that was declined or
+     * missed) doesn't take over the screen with its summary; it's still in the call history.
+     * Conferences and attended transfers manage their own calls, so they're left alone.
+     */
+    private fun followRemainingCall(sessions: List<CallSession>) {
+        val newlyEnded = sessions.filter { it.state.isTerminal() && it.id !in seenEnded }.map { it.id }
+        seenEnded += newlyEnded
+        if (conferenceMembers.value.isNotEmpty() || consultationCallId.value != null) return
+        val live = sessions.filter { !it.state.isTerminal() }
+        if (live.isEmpty()) return
+        if (newlyEnded.isNotEmpty()) dismissedIncomingCalls.update { it + newlyEnded }
+        val active = activeCallId.value ?: return
+        if (sessions.firstOrNull { it.id == active }?.state?.isTerminal() == true) {
+            live.firstOrNull { it.state != CallState.Incoming && it.state != CallState.Ringing }?.let { activeCallId.value = it.id }
         }
     }
 
@@ -519,6 +547,7 @@ class YeyoFoneViewModel(
     fun showContacts() { screen.value = AppScreen.Contacts }
     fun showHistory() { screen.value = AppScreen.History }
     fun showChat() { screen.value = AppScreen.Chat }
+    fun showMessages() { screen.value = AppScreen.Messages }
     fun showSettings() { screen.value = AppScreen.Settings }
     fun showAudioSettings() { screen.value = AppScreen.AudioSettings }
     fun showVideoSettings() { screen.value = AppScreen.VideoSettings }
@@ -535,7 +564,8 @@ class YeyoFoneViewModel(
     fun showTranslate() { screen.value = AppScreen.Translate }
     fun showUnavailable(title: Int) { screen.value = AppScreen.Unavailable(title) }
     fun showAccount(accountId: SipAccountId) { screen.value = AppScreen.Detail(accountId) }
-    fun editAccount(accountId: SipAccountId?) { screen.value = AppScreen.Edit(accountId) }
+    fun showSetupTest(accountId: SipAccountId) { screen.value = AppScreen.SetupTest(accountId) }
+    fun editAccount(accountId: SipAccountId?, scanned: ScannedSipAccount? = null) { screen.value = AppScreen.Edit(accountId, scanned) }
     fun dial(accountId: SipAccountId, destination: String = "") {
         activeCallId.value = null
         screen.value = AppScreen.Dial(accountId, destination)

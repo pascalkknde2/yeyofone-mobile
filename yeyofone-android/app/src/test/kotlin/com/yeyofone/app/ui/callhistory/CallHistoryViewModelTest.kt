@@ -49,8 +49,9 @@ class CallHistoryViewModelTest {
         viewModel.onTabSelected(MISSED_TAB)
         assertEquals(listOf(CallType.MISSED), viewModel.uiState.value.calls.map { it.callType })
 
-        viewModel.onTabSelected(VOICEMAIL_TAB)
-        assertEquals(emptyList(), viewModel.uiState.value.calls)
+        // There is no voicemail filter: messages live on the PBX and are reached by calling the mailbox.
+        viewModel.onTabSelected(2)
+        assertEquals(listOf(CallType.MISSED), viewModel.uiState.value.calls.map { it.callType })
     }
 
     private fun entry(id: String, direction: CallDirection, connected: Boolean) = CallHistoryEntry(

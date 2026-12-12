@@ -59,7 +59,6 @@ fun LanguageSettingsScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     var selectedLanguage by remember { mutableStateOf(LanguagePreferences.languageTag(context)) }
-    var autoTranslate by remember { mutableStateOf(LanguagePreferences.autoTranslate(context)) }
     var accentTag by remember { mutableStateOf(LanguagePreferences.voiceAccent(context)) }
     var accentDialog by remember { mutableStateOf(false) }
 
@@ -116,28 +115,15 @@ fun LanguageSettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 item {
+                    Text(
+                        stringResource(R.string.language_app_note),
+                        Modifier.padding(horizontal = 4.dp),
+                        fontSize = 13.sp,
+                        color = TextSecondary,
+                    )
+                }
+                item {
                     LanguageSection(stringResource(R.string.language_voice_section)) {
-                        LanguageSettingRow(
-                            icon = Icons.Default.Language,
-                            iconTint = Purple,
-                            iconBackground = PurpleLight,
-                            title = stringResource(R.string.language_auto_translate),
-                            subtitle = stringResource(R.string.language_auto_translate_subtitle),
-                            trailing = {
-                                Switch(
-                                    checked = autoTranslate,
-                                    onCheckedChange = {
-                                        autoTranslate = it
-                                        LanguagePreferences.setAutoTranslate(context, it)
-                                    },
-                                )
-                            },
-                            onClick = {
-                                autoTranslate = !autoTranslate
-                                LanguagePreferences.setAutoTranslate(context, autoTranslate)
-                            },
-                        )
-                        LanguageDivider()
                         LanguageSettingRow(
                             icon = Icons.Default.Mic,
                             iconTint = Pink,
@@ -291,14 +277,10 @@ private fun accentLabel(tag: String): Int = when (tag.lowercase()) {
 internal object LanguagePreferences {
     private const val PREFS = "language_settings"
     private const val KEY_LANGUAGE = "app_language"
-    private const val KEY_AUTO_TRANSLATE = "auto_translate"
     private const val KEY_VOICE_ACCENT = "voice_accent"
 
     fun languageTag(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getString(KEY_LANGUAGE, "en-US") ?: "en-US"
-
-    fun autoTranslate(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .getBoolean(KEY_AUTO_TRANSLATE, true)
 
     fun voiceAccent(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getString(KEY_VOICE_ACCENT, "en-US") ?: "en-US"
@@ -308,10 +290,6 @@ internal object LanguagePreferences {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tag)
         }
-    }
-
-    fun setAutoTranslate(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_AUTO_TRANSLATE, enabled) }
     }
 
     fun setVoiceAccent(context: Context, tag: String) {

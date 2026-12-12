@@ -31,13 +31,13 @@ while [ $# -gt 0 ]; do
 done
 
 # Audio-only profile matching the desktop and Android builds: G.711, G.722 and SRTP.
-# TLS is left out until it is verified on iOS.
+# Use Apple Network.framework TLS and the system trust store on all three slices.
 CONFIGURE_FLAGS=(
     --disable-video --disable-libyuv --disable-libwebrtc --disable-speex-aec
     --disable-l16-codec --disable-gsm-codec --disable-g7221-codec --disable-speex-codec
     --disable-ilbc-codec --disable-opencore-amr --disable-silk --disable-opus
     --disable-bcg729 --disable-lyra --disable-upnp --disable-sdl --disable-ffmpeg
-    --disable-v4l2 --disable-openh264 --disable-vpx --disable-libuuid --disable-ssl
+    --disable-v4l2 --disable-openh264 --disable-vpx --disable-libuuid --disable-darwin-ssl
 )
 
 sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
@@ -86,6 +86,8 @@ build_slice() {
     cat > "$source/pjlib/include/pj/config_site.h" <<'EOF'
 /* YeyoFone iOS profile: audio only, CoreAudio with the built-in voice-processing echo canceller. */
 #define PJ_CONFIG_IPHONE 1
+#define PJ_HAS_SSL_SOCK 1
+#define PJ_SSL_SOCK_IMP PJ_SSL_SOCK_IMP_APPLE
 #define PJ_HAS_FLOATING_POINT 1
 #define PJMEDIA_HAS_VIDEO 0
 #define PJMEDIA_AUDIO_DEV_HAS_PORTAUDIO 0

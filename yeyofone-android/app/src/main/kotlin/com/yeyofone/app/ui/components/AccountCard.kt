@@ -1,6 +1,10 @@
 package com.yeyofone.app.ui.components
 
 import androidx.compose.foundation.background
+import com.yeyofone.app.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,7 +81,9 @@ fun AccountCard(
                 maxLines = 1,
             )
         }
+        val enableLabel = stringResource(R.string.cd_account_enabled, account.displayName)
         Switch(
+            modifier = Modifier.semantics { contentDescription = enableLabel },
             checked = account.enabled,
             onCheckedChange = onEnabledChange,
             colors = SwitchDefaults.colors(

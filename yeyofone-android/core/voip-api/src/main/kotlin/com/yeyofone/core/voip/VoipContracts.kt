@@ -52,6 +52,13 @@ interface SipRegistrationGateway {
     suspend fun createOrUpdate(account: SipAccount, password: CharArray)
     suspend fun setRegistration(accountId: SipAccountId, renew: Boolean)
     suspend fun remove(accountId: SipAccountId)
+
+    /**
+     * The device moved to another network, or its address changed (Wi-Fi to cellular, or back
+     * after a loss). Restarts SIP transports, re-registers every account and re-INVITEs active
+     * calls with their new contact and media addresses. Registration events follow on [events].
+     */
+    suspend fun handleNetworkChange() = Unit
 }
 
 data class NativeCallEvent(
@@ -118,6 +125,18 @@ data class NativeTransferEvent(
 )
 
 /** Platform-neutral gateway; implementations keep all PJSUA2 objects internal. */
+/** What the media stream of a live call is doing now; null fields are not known yet. */
+data class CallQuality(
+    /** Round trip to the other end, from RTCP; needs the other side to send RTCP reports. */
+    val roundTripMs: Int? = null,
+    val jitterMs: Int? = null,
+    /** Packets lost since the call began, as a percentage of those expected. */
+    val lossPercent: Double? = null,
+    val codec: String? = null,
+    /** Whether the audio is carried over SRTP (encrypted); null until the stream is known. */
+    val srtpActive: Boolean? = null,
+)
+
 interface SipCallGateway {
     val callEvents: Flow<NativeCallEvent>
     val mediaEvents: Flow<NativeMediaEvent> get() = emptyFlow()
@@ -125,6 +144,8 @@ interface SipCallGateway {
     suspend fun makeCall(accountId: SipAccountId, destination: String): String
     suspend fun answer(callId: String)
     suspend fun hangup(callId: String)
+    /** The media quality of a live call, or null when it has no audio stream yet. */
+    suspend fun callQuality(callId: String): CallQuality? = null
     suspend fun sendDtmf(callId: String, digit: Char): Unit = error("DTMF is not supported")
     suspend fun transfer(callId: String, destination: String): Unit = error("Transfer is not supported")
     suspend fun attendedTransfer(callId: String, destinationCallId: String): Unit =
@@ -153,6 +174,11 @@ interface CallManager {
     suspend fun stopRecording(callId: CallId): Unit = error("Recording is not supported")
     /** Joins two connected calls into one three-way conference; the first one may be on hold. */
     suspend fun mergeCalls(callId: CallId, otherCallId: CallId): Unit = error("Conference is not supported")
+    /**
+     * Callers (extensions) who may ring while a call is in progress even with Call Waiting off,
+     * such as people rejoining a conference.
+     */
+    fun setBusyCallers(extensions: Set<String>) = Unit
     /** How loud the call's incoming voice (or, with a null id, the microphone) is right now, 0..1. */
     suspend fun inputLevel(callId: CallId?): Float = 0f
 }

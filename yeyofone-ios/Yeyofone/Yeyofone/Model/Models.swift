@@ -7,11 +7,6 @@
 
 import Foundation
 
-enum TransportProtocol: String, CaseIterable, Identifiable, Codable {
-    case udp = "UDP", tcp = "TCP", tls = "TLS"
-    var id: String { rawValue }
-}
-
 struct SipAccount: Identifiable, Equatable, Codable {
     let id: UUID
     var displayName: String
@@ -33,17 +28,6 @@ struct SipAccount: Identifiable, Equatable, Codable {
     var enabled: Bool
 
     var sipIdentity: String { "sip:\(username)@\(domain)" }
-}
-
-struct AccountPreferences: Equatable, Codable {
-    var autoAnswer = false
-    var callWaiting = true
-    var voicemail = true
-    var doNotDisturb = false
-    var allowIncoming = true
-    var vibrate = true
-    var flipToMute = false
-    var announceCaller = false
 }
 
 enum RegistrationState: Equatable {
@@ -76,7 +60,6 @@ struct CallLog: Identifiable, Equatable, Codable {
     var callType: CallType
     var timestamp: Date
     var duration: TimeInterval?
-    var hasVoicemail = false
 }
 
 enum CallState: Equatable {
@@ -102,6 +85,7 @@ struct CallSession: Identifiable, Equatable {
     var id = UUID()
     /// The engine's token for this call; 0 for a call that isn't backed by the engine (previews).
     var token: UInt64 = 0
+    var accountToken: UInt64 = 0
     var remoteName: String
     var remoteNumber: String
     var direction: CallDirection
@@ -140,10 +124,10 @@ enum AudioRoute: String, CaseIterable, Identifiable {
     }
 }
 
-enum MessageStatus { case sent, delivered, read }
+enum MessageStatus { case sending, sent, delivered, read, failed }
 
 struct ChatMessage: Identifiable, Equatable {
-    let id = UUID()
+    var id = UUID()
     var content: String
     var timestamp: String
     var isOutgoing: Bool

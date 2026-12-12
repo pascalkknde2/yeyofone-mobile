@@ -1,6 +1,7 @@
 package com.yeyofone.app.ui.settings
 
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +42,9 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
@@ -85,12 +89,20 @@ import com.yeyofone.app.ui.theme.BorderLight
 import com.yeyofone.app.ui.theme.CardWhite
 import com.yeyofone.app.ui.theme.GlassCard
 import com.yeyofone.app.ui.theme.InactiveGray
+import com.yeyofone.app.ui.theme.AccentRed
 import com.yeyofone.app.ui.theme.OrangeLight
 import com.yeyofone.app.ui.theme.PrimaryLight
 import com.yeyofone.app.ui.theme.SuccessLight
 import com.yeyofone.app.ui.theme.TextPrimary
 import com.yeyofone.app.ui.theme.TextSecondary
+import com.yeyofone.app.diagnostics.Cause
+import com.yeyofone.app.diagnostics.ReportAccount
+import com.yeyofone.app.diagnostics.buildDiagnosticsReport
+import com.yeyofone.app.diagnostics.diagnose
 import com.yeyofone.core.model.RegistrationState
+import com.yeyofone.core.model.AudioRoute
+import com.yeyofone.app.label
+import com.yeyofone.core.model.SecurityMode
 import com.yeyofone.core.model.SipAccount
 import com.yeyofone.core.model.SipAccountId
 import com.yeyofone.core.voip.pjsip.AudioCodecInfo
@@ -127,6 +139,8 @@ fun AdvancedSettingsScreen(
                 MoreRow(network.icon, AccentBlue, PrimaryLight, stringResource(R.string.advanced_connection), stringResource(network.label))
             }
         }
+        item { MicrophoneSection() }
+        item { AudioOutputSection(app) }
         item {
             MoreSection(stringResource(R.string.settings_accounts)) {
                 if (accounts.isEmpty()) {
@@ -138,6 +152,15 @@ fun AdvancedSettingsScreen(
                     if (index > 0) MoreDivider(start = 20.dp)
                     InfoRow(account.displayName, "sip:${account.username}@${account.server.domain}") {
                         StatusBadge(label, color)
+                    }
+                    // Say why, and what to do, when the account isn't simply working.
+                    val diagnosis = diagnose(account.enabled, network.label != R.string.network_offline, state)
+                    if (diagnosis.cause != Cause.WORKING && diagnosis.cause != Cause.CONNECTING && diagnosis.cause != Cause.TURNED_OFF) {
+                        val title = stringResource(diagnosis.cause.title) + (diagnosis.code?.let { " ($it)" } ?: "")
+                        MoreRow(
+                            Icons.Default.Warning, AccentRed, OrangeLight, title,
+                            diagnosis.cause.fix?.let { stringResource(it) }.orEmpty(),
+                        )
                     }
                 }
             }
@@ -159,6 +182,59 @@ fun AdvancedSettingsScreen(
             }
         }
         item {
+            MoreSection(stringResource(R.string.diag_support_section)) {
+                MoreRow(
+                    Icons.Default.Share, AccentBlue, PrimaryLight,
+                    stringResource(R.string.diag_share_summary), stringResource(R.string.diag_share_summary_hint),
+                    onClick = {
+                        val online = network.label != R.string.network_offline
+                        val micAllowed = androidx.core.content.ContextCompat.checkSelfPermission(
+                            context, android.Manifest.permission.RECORD_AUDIO,
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        val text = buildDiagnosticsReport(
+                            generatedAt = java.time.Instant.now(),
+                            app = "${BuildConfig.VERSION_NAME} (${if (BuildConfig.DEBUG) "debug" else "release"})",
+                            system = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                            device = "${Build.MANUFACTURER} ${Build.MODEL}",
+                            network = when (network.label) {
+                                R.string.network_wifi -> "wifi"
+                                R.string.network_mobile -> "mobile data"
+                                R.string.network_ethernet -> "ethernet"
+                                R.string.network_offline -> "offline"
+                                else -> "connected"
+                            },
+                            microphone = if (micAllowed) "allowed" else "not allowed",
+                            audioOutput = (app.audioRouteManager.selectedRoute.value?.reportWord() ?: "not chosen") +
+                                " (available: ${app.audioRouteManager.availableRoutes.value.joinToString(", ") { it.reportWord() }.ifEmpty { "none" }})",
+                            accounts = accounts.map { account ->
+                                ReportAccount(
+                                    identity = "${account.username}@${account.server.domain}",
+                                    transport = account.server.transport.name,
+                                    port = account.server.port,
+                                    encryption = when (account.server.securityMode) {
+                                        SecurityMode.REQUIRE_SECURE -> "required"
+                                        SecurityMode.PREFER_SECURE -> "preferred"
+                                        SecurityMode.ALLOW_INSECURE -> "optional"
+                                    },
+                                    srtp = account.nat.srtpEnabled,
+                                    ice = account.nat.iceEnabled,
+                                    enabled = account.enabled,
+                                    diagnosis = diagnose(account.enabled, online, observeRegistration(account.id).value),
+                                )
+                            },
+                            codecs = codecs.map { it.id },
+                        )
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "YeyoFone diagnostics")
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        context.startActivity(Intent.createChooser(send, null))
+                    },
+                )
+            }
+        }
+        item {
             MoreSection(stringResource(R.string.advanced_debugging)) {
                 val subtitle = when {
                     BuildConfig.DEBUG -> R.string.debug_log_always_on
@@ -175,6 +251,7 @@ fun AdvancedSettingsScreen(
                     }),
                 ) {
                     Switch(
+                        modifier = Modifier.semantics { contentDescription = context.getString(R.string.debug_log) },
                         checked = BuildConfig.DEBUG || debugLogSetting,
                         onCheckedChange = { enabled ->
                             debugLogSetting = enabled
@@ -246,11 +323,70 @@ private fun codecDetail(id: String): String {
     return stringResource(if (rate >= 16_000) R.string.codec_wideband else R.string.codec_narrowband, kHz)
 }
 
-private class NetworkType(val label: Int, val icon: ImageVector)
+/** Where call audio goes now, and what else is available. */
+@Composable
+private fun AudioOutputSection(app: YeyoFoneApplication) {
+    val available by app.audioRouteManager.availableRoutes.collectAsState()
+    val selected by app.audioRouteManager.selectedRoute.collectAsState()
+    MoreSection(stringResource(R.string.diag_audio_output_section)) {
+        MoreRow(
+            Icons.AutoMirrored.Filled.VolumeUp, AccentBlue, PrimaryLight,
+            selected?.label() ?: stringResource(R.string.diag_audio_output_chosen_at_call),
+            if (available.isEmpty()) stringResource(R.string.diag_audio_none_found)
+            else stringResource(R.string.diag_audio_available, available.map { it.label() }.joinToString(", ")),
+        )
+    }
+}
+
+/** Whether the microphone is allowed now; re-read when the app comes back to the foreground. */
+@Composable
+internal fun rememberMicrophoneAllowed(): Boolean {
+    val context = LocalContext.current
+    fun allowed() = androidx.core.content.ContextCompat.checkSelfPermission(
+        context, android.Manifest.permission.RECORD_AUDIO,
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(allowed()) }
+    // Back from the system settings page, the answer may have changed.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = allowed()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return granted
+}
+
+/** Opens this app's page in the system settings, where the microphone can be allowed. */
+internal fun openAppSettings(context: android.content.Context) {
+    context.startActivity(
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)),
+    )
+}
+
+/** Whether the microphone is allowed, with a way to the system setting when it isn't. */
+@Composable
+private fun MicrophoneSection() {
+    val context = LocalContext.current
+    val granted = rememberMicrophoneAllowed()
+    MoreSection(stringResource(R.string.diag_microphone_section)) {
+        MoreRow(
+            Icons.Default.Mic,
+            if (granted) AccentBlue else AccentRed,
+            if (granted) PrimaryLight else OrangeLight,
+            stringResource(if (granted) R.string.diag_mic_allowed else R.string.diag_mic_denied),
+            stringResource(if (granted) R.string.diag_mic_allowed_hint else R.string.diag_mic_denied_fix),
+            onClick = if (granted) null else ({ openAppSettings(context) }),
+        )
+    }
+}
+
+internal class NetworkType(val label: Int, val icon: ImageVector)
 
 /** The default network's type, updated as it changes. */
 @Composable
-private fun rememberNetworkType(): NetworkType {
+internal fun rememberNetworkType(): NetworkType {
     val context = LocalContext.current
     val manager = remember { context.getSystemService(ConnectivityManager::class.java) }
     var capabilities by remember { mutableStateOf(manager.getNetworkCapabilities(manager.activeNetwork)) }
@@ -554,4 +690,11 @@ internal fun PageButton(text: String, enabled: Boolean = true, color: Color = Ac
         shape = RoundedCornerShape(16.dp),
         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
     ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+private fun AudioRoute.reportWord(): String = when (this) {
+    AudioRoute.Earpiece -> "earpiece"
+    AudioRoute.Speaker -> "speaker"
+    is AudioRoute.WiredHeadset -> "wired headset"
+    is AudioRoute.Bluetooth -> "bluetooth"
 }

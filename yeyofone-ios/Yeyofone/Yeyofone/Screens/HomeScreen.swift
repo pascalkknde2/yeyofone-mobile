@@ -17,8 +17,8 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 header(name: account?.displayName ?? "YeyoFone", extensionNumber: account?.username, online: store.isPrimaryRegistered, doNotDisturb: dnd)
 
-                if let destination = store.forwardingDestination {
-                    ForwardingBanner(accountNumber: account?.username, destination: destination)
+                if let account, let state = store.forwardingState(for: account.id), state.enabled, let destination = state.destination {
+                    ForwardingBanner(accountNumber: account.username, destination: destination)
                         .padding(.horizontal, 20)
                 }
 
@@ -175,6 +175,13 @@ private struct AccountStatusCard: View {
 
     var body: some View {
         HStack {
+            // Decorative: the same bird as the Settings banner, so the two blue cards read as one family.
+            Image("PremiumBird")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 44, height: 44)
+                .padding(.trailing, 14)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Primary account")
                     .appFont(size: 11, weight: .bold)
@@ -248,9 +255,14 @@ private struct SectionHeader: View {
                 .appFont(size: 16, weight: .bold)
                 .foregroundStyle(Palette.textPrimary)
             Spacer()
-            Button(action, action: onAction)
-                .appFont(size: 13, weight: .semibold)
-                .foregroundStyle(Palette.accentBlue)
+            Button(action: onAction) {
+                Text(action)
+                    .appFont(size: 13, weight: .semibold)
+                    .foregroundStyle(Palette.accentBlue)
+                    // At least 44 pt to tap, though the word itself is small.
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
         }
         .padding(.horizontal, 20)
     }

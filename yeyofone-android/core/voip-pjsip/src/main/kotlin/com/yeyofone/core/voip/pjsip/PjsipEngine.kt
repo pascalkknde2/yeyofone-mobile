@@ -4,7 +4,12 @@ import com.yeyofone.core.model.VoipError
 import com.yeyofone.core.voip.EngineState
 import com.yeyofone.core.voip.CallDialog
 import com.yeyofone.core.voip.HandoffMessage
+import com.yeyofone.core.voip.CallQuality
+import com.yeyofone.core.voip.IncomingText
 import com.yeyofone.core.voip.PeerMessage
+import com.yeyofone.core.voip.SipTextGateway
+import com.yeyofone.core.voip.TextDelivery
+import com.yeyofone.core.voip.TextReceipt
 import com.yeyofone.core.voip.SipPeerMessageGateway
 import com.yeyofone.core.voip.SipEngine
 import com.yeyofone.core.voip.SipHandoffGateway
@@ -36,7 +41,7 @@ class PjsipEngine internal constructor(
     private val configuration: PjsipEngineConfiguration,
     private val dispatcher: CoroutineDispatcher,
     private val dispatcherOwner: Closeable? = null,
-) : SipEngine, SipRegistrationGateway, SipCallGateway, SipHandoffGateway, SipPeerMessageGateway, Closeable {
+) : SipEngine, SipRegistrationGateway, SipCallGateway, SipHandoffGateway, SipPeerMessageGateway, SipTextGateway, Closeable {
     private val lifecycleMutex = Mutex()
     private val mutableState = MutableStateFlow<EngineState>(EngineState.Uninitialized)
 
@@ -54,6 +59,24 @@ class PjsipEngine internal constructor(
 
     private val mutablePeerMessages = MutableSharedFlow<PeerMessage>(extraBufferCapacity = 32)
     override val peerMessages: SharedFlow<PeerMessage> = mutablePeerMessages.asSharedFlow()
+
+    private val mutableIncomingTexts = MutableSharedFlow<IncomingText>(extraBufferCapacity = 64)
+    override val incomingTexts: SharedFlow<IncomingText> = mutableIncomingTexts.asSharedFlow()
+    private val mutableTextDeliveries = MutableSharedFlow<TextDelivery>(extraBufferCapacity = 64)
+    override val textDeliveries: SharedFlow<TextDelivery> = mutableTextDeliveries.asSharedFlow()
+
+    private val mutableTextReceipts = MutableSharedFlow<TextReceipt>(extraBufferCapacity = 64)
+    override val textReceipts: SharedFlow<TextReceipt> = mutableTextReceipts.asSharedFlow()
+
+    override suspend fun sendTextReceipt(accountId: SipAccountId, toUser: String, body: String) {
+        withContext(dispatcher) { backend.sendTextReceipt(accountId, toUser, body) }
+    }
+
+    override suspend fun callQuality(callId: String): CallQuality? = withContext(dispatcher) { backend.callQuality(callId) }
+
+    override suspend fun sendText(accountId: SipAccountId, toUser: String, body: String) {
+        withContext(dispatcher) { backend.sendText(accountId, toUser, body) }
+    }
 
     override suspend fun sendPeerMessage(accountId: SipAccountId, toUser: String, body: String) {
         withContext(dispatcher) { backend.sendPeerMessage(accountId, toUser, body) }
@@ -86,6 +109,11 @@ class PjsipEngine internal constructor(
 
     override suspend fun remove(accountId: SipAccountId) {
         withContext(dispatcher) { backend.removeAccount(accountId) }
+    }
+
+    override suspend fun handleNetworkChange() {
+        if (state.value != EngineState.Running) return
+        withContext(dispatcher) { backend.handleIpChange() }
     }
 
     override suspend fun makeCall(accountId: SipAccountId, destination: String): String {
@@ -151,13 +179,16 @@ class PjsipEngine internal constructor(
             withContext(dispatcher) {
                 backend.create()
                 backend.initialize(configuration)
-                backend.createTransports(configuration.transports)
+                backend.createTransports(configuration.transports, configuration.localPorts)
                 backend.start()
                 backend.setCallEventListener { mutableCallEvents.tryEmit(it) }
                 backend.setMediaEventListener { mutableMediaEvents.tryEmit(it) }
                 backend.setTransferEventListener { mutableTransferEvents.tryEmit(it) }
                 backend.setHandoffListener { mutableHandoffMessages.tryEmit(it) }
                 backend.setPeerMessageListener { mutablePeerMessages.tryEmit(it) }
+                backend.setTextListener { mutableIncomingTexts.tryEmit(it) }
+                backend.setTextDeliveryListener { mutableTextDeliveries.tryEmit(it) }
+                backend.setTextReceiptListener { mutableTextReceipts.tryEmit(it) }
             }
             mutableState.value = EngineState.Running
         } catch (cancellation: CancellationException) {

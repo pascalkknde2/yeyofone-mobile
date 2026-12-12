@@ -3,6 +3,8 @@
 package com.yeyofone.app
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -313,8 +315,10 @@ private fun SwitchRow(labelRes: Int, checked: Boolean, onChecked: (Boolean) -> U
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(stringResource(labelRes), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Ink)
+        val label = stringResource(labelRes)
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Ink)
         Switch(
+            modifier = Modifier.semantics { contentDescription = label },
             checked = checked,
             onCheckedChange = onChecked,
             colors = SwitchDefaults.colors(
@@ -361,6 +365,14 @@ private fun ActionButtons(
                 )
             }
         }
+        Button(
+            onClick = { viewModel.showSetupTest(account.id) },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Ink.copy(alpha = 0.08f), contentColor = Ink),
+        ) {
+            Text(stringResource(R.string.setup_test_button), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
         if (account.enabled) {
             Button(
                 onClick = onSignOut,
@@ -373,6 +385,25 @@ private fun ActionButtons(
             ) {
                 Text(stringResource(R.string.sign_out), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
+        }
+        var confirmDelete by remember { mutableStateOf(false) }
+        TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.delete), color = Danger, fontWeight = FontWeight.SemiBold)
+        }
+        if (confirmDelete) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                text = { Text(stringResource(R.string.confirm_delete)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        viewModel.deleteAccount(account.id) { viewModel.showAccounts() }
+                    }) { Text(stringResource(R.string.delete), color = Danger) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) { Text(stringResource(android.R.string.cancel)) }
+                },
+            )
         }
     }
 }

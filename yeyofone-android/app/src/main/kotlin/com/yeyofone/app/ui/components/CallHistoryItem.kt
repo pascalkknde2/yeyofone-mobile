@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.outlined.CallMade
 import androidx.compose.material.icons.automirrored.outlined.CallMissed
 import androidx.compose.material.icons.automirrored.outlined.CallReceived
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -55,7 +54,6 @@ fun CallHistoryItem(
     call: CallLog,
     canCallBack: Boolean,
     onCallClick: () -> Unit,
-    onVoicemailClick: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(enabled = canCallBack, onClick = onCallClick),
@@ -76,13 +74,6 @@ fun CallHistoryItem(
                 Text(call.metadata(), fontSize = 13.sp, color = TextSecondary)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (call.hasVoicemail) {
-                    ActionButton(
-                        Icons.Default.Voicemail,
-                        stringResource(R.string.play_voicemail, call.contactName),
-                        onVoicemailClick,
-                    )
-                }
                 ActionButton(
                     Icons.Default.Call,
                     stringResource(R.string.call_contact, call.contactName),

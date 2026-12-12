@@ -2,6 +2,10 @@
 
 package com.yeyofone.app
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.lifecycle.lifecycleScope
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
@@ -92,6 +96,7 @@ import com.yeyofone.app.ui.splash.AnimatedSplash
 import com.yeyofone.app.ui.callhistory.CallHistoryScreen
 import com.yeyofone.app.ui.callhistory.CallHistoryViewModel
 import com.yeyofone.app.ui.chat.ChatScreen
+import com.yeyofone.app.ui.chat.MessagesScreen
 import com.yeyofone.app.ui.chat.ChatViewModel
 import com.yeyofone.app.ui.contacts.ContactsScreen
 import com.yeyofone.app.ui.components.BottomNavigationBar
@@ -153,6 +158,8 @@ import com.yeyofone.core.model.TransportProtocol
 class MainActivity : ComponentActivity() {
     /** A pending notification Accept request; validated against live call state before answering. */
     private val acceptRequest = MutableStateFlow<CallId?>(null)
+    /** The extension of a chat the person opened from a message notification. */
+    private val chatRequest = MutableStateFlow<String?>(null)
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(LanguagePreferences.wrap(newBase))
@@ -162,6 +169,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         NotificationAccept.callIdFrom(intent)?.let { acceptRequest.value = it }
+        com.yeyofone.app.chat.ChatNotifications.peerFrom(intent)?.let { chatRequest.value = it }
     }
 
     override fun onStart() {
@@ -200,23 +208,36 @@ class MainActivity : ComponentActivity() {
         window.setBackgroundDrawable(ColorDrawable(if (dark) WINDOW_BACKGROUND_DARK else WINDOW_BACKGROUND_LIGHT))
     }
 
+    private fun showOverLockScreen(show: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(show)
+            setTurnScreenOn(show)
+        } else {
+            val flags = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            @Suppress("DEPRECATION")
+            if (show) window.addFlags(flags) else window.clearFlags(flags)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         AppearancePreferences.load(this)
         applySystemBars(dark = startsDark())
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
-            )
+        val app = application as YeyoFoneApplication
+        // Over the lock screen only while a call rings or is in progress: the incoming-call and
+        // in-call screens must show on a locked phone, but contacts, history and the dialler must
+        // not stay usable there once the call ends (M19).
+        showOverLockScreen(app.callManager.sessions.value.any { !it.state.isTerminal() } || NotificationAccept.callIdFrom(intent) != null)
+        lifecycleScope.launch {
+            app.callManager.sessions
+                .map { sessions -> sessions.any { !it.state.isTerminal() } }
+                .distinctUntilChanged()
+                .collect(::showOverLockScreen)
         }
         IncomingCallService.start(this)
         NotificationAccept.callIdFrom(intent)?.let { acceptRequest.value = it }
-        val app = application as YeyoFoneApplication
+        com.yeyofone.app.chat.ChatNotifications.peerFrom(intent)?.let { chatRequest.value = it }
         val startWithSplash = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN &&
             NotificationAccept.callIdFrom(intent) == null
         setContent {
@@ -231,13 +252,16 @@ class MainActivity : ComponentActivity() {
                     factory = CallHistoryViewModel.Factory(CallRepository(app.callHistory)),
                 )
                 val dialPadViewModel: DialPadViewModel = viewModel()
-                val chatViewModel: ChatViewModel = viewModel()
+                val chatViewModel: ChatViewModel = viewModel(factory = ChatViewModel.Factory(app.chat))
                 val pendingAccept by acceptRequest.collectAsStateWithLifecycle()
+                val pendingChat by chatRequest.collectAsStateWithLifecycle()
                 AppBackdrop {
                     AccountsApp(
                         viewModel, callHistoryViewModel, dialPadViewModel, chatViewModel,
                         pendingAccept = pendingAccept,
                         onAcceptHandled = { acceptRequest.value = null },
+                        pendingChat = pendingChat,
+                        onChatHandled = { chatRequest.value = null },
                     )
                 }
                 if (showSplash) AnimatedSplash(onFinished = { showSplash = false })
@@ -294,8 +318,19 @@ private fun AccountsApp(
     chatViewModel: ChatViewModel,
     pendingAccept: CallId?,
     onAcceptHandled: () -> Unit,
+    pendingChat: String? = null,
+    onChatHandled: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // A tap on a message notification opens that conversation.
+    if (pendingChat != null) {
+        val known by viewModel.contacts.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingChat) {
+            chatViewModel.openConversation(pendingChat, known.firstOrNull { it.number.trim() == pendingChat }?.displayName.orEmpty())
+            viewModel.showChat()
+            onChatHandled()
+        }
+    }
     val callErrorContext = LocalContext.current
     LaunchedEffect(viewModel) {
         viewModel.callErrors.collect {
@@ -323,6 +358,7 @@ private fun AccountsApp(
     val preferences by viewModel.accountPreferences.collectAsStateWithLifecycle()
     val forwarding by viewModel.forwardingState.collectAsStateWithLifecycle()
     val contacts by viewModel.contacts.collectAsStateWithLifecycle()
+    val chatState by chatViewModel.uiState.collectAsStateWithLifecycle()
     val callHistoryState by callHistoryViewModel.uiState.collectAsStateWithLifecycle()
 
     // Call waiting: at most one call is ever "in the foreground" (full-screen ring, or the
@@ -421,7 +457,7 @@ private fun AccountsApp(
             CALLS_NAVIGATION -> viewModel.showHistory()
             CONTACTS_NAVIGATION -> viewModel.showContacts()
             KEYPAD_NAVIGATION -> state.accounts.firstOrNull()?.let { viewModel.dial(it.id) }
-            CHAT_NAVIGATION -> viewModel.showChat()
+            CHAT_NAVIGATION -> viewModel.showMessages()
             SETTINGS_NAVIGATION -> viewModel.showSettings()
         }
     }
@@ -458,6 +494,7 @@ private fun AccountsApp(
         AppScreen.Accounts -> AccountsScreen(
             accounts = state.accounts,
             onAdd = { viewModel.editAccount(null) },
+            onScan = { viewModel.editAccount(null, it) },
             onOpen = { viewModel.showAccount(it.id) },
             onEnabledChange = { account, enabled -> viewModel.setAccountEnabled(account.id, enabled) },
             onNavigationItemSelected = navigateFromMenu,
@@ -473,7 +510,16 @@ private fun AccountsApp(
         is AppScreen.Detail -> state.accounts.firstOrNull { it.id == current.accountId }?.let { account ->
             AccountDetail(account, viewModel)
         }
+        is AppScreen.SetupTest -> state.accounts.firstOrNull { it.id == current.accountId }?.let { account ->
+            com.yeyofone.app.ui.settings.SetupTestScreen(
+                account = account,
+                observeRegistration = viewModel::observeRegistration,
+                onCallEcho = { number -> viewModel.dial(account.id, number) },
+                onBack = { viewModel.showAccount(account.id) },
+            )
+        }
         is AppScreen.Edit -> AccountEditor(
+            current.scanned,
             state.accounts.firstOrNull { it.id == current.accountId },
             viewModel,
             viewModel::showAccounts,
@@ -503,6 +549,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
                 val conferenceLeft by viewModel.conferenceLeft.collectAsStateWithLifecycle()
                 OutgoingCallHost(
                     session = activeSession,
+                    overTls = state.accounts.firstOrNull { it.id == activeSession.accountId }?.server?.transport == TransportProtocol.TLS,
                     media = media,
                     speakerOn = state.selectedRoute == AudioRoute.Speaker,
                     availableRoutes = state.availableRoutes,
@@ -546,13 +593,29 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
                 viewModel.dial(entry.accountId, entry.dialDestination)
             },
             onClear = callHistoryViewModel::clear,
+            voicemail = state.accounts.firstOrNull { it.enabled && !it.voicemailNumber.isNullOrBlank() }
+                ?.let { com.yeyofone.app.ui.callhistory.VoicemailMailbox(it.id, it.voicemailNumber.orEmpty().trim()) },
+            onCallVoicemail = { mailbox -> viewModel.dial(mailbox.accountId, mailbox.number) },
+        )
+        AppScreen.Messages -> MessagesScreen(
+            contacts = contacts,
+            conversations = chatState.conversations,
+            unread = chatState.unread,
+            onOpen = { contact ->
+                chatViewModel.openConversation(contact.number, contact.displayName)
+                viewModel.showChat()
+            },
+            onNavigationItemSelected = navigateFromMenu,
         )
         AppScreen.Chat -> ChatScreen(
             viewModel = chatViewModel,
-            onBack = viewModel::showAccounts,
-            onVoiceCall = { state.accounts.firstOrNull()?.let { viewModel.dial(it.id) } },
+            onBack = viewModel::showMessages,
+            onVoiceCall = {
+                state.accounts.firstOrNull()?.let { account ->
+                    viewModel.dial(account.id, chatState.contact?.id.orEmpty())
+                }
+            },
             onVideoCall = viewModel::openTeamRoom,
-            onNavigationItemSelected = navigateFromMenu,
         )
         AppScreen.Settings -> SettingsScreen(
             accountCount = state.accounts.count { it.enabled },
@@ -610,7 +673,11 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
             )
         }
         AppScreen.LanguageSettings -> LanguageSettingsScreen(onBack = viewModel::showSettings)
-        AppScreen.Recordings -> RecordingsScreen(onBack = viewModel::showSettings)
+        AppScreen.Recordings -> RecordingsScreen(
+            onBack = viewModel::showSettings,
+            // Playing a file would take over the call's audio; deleting could hit the file being recorded.
+            inCall = state.sessions.any { !it.state.isTerminal() },
+        )
         AppScreen.AdvancedSettings -> AdvancedSettingsScreen(
             accounts = state.accounts,
             observeRegistration = viewModel::observeRegistration,
@@ -804,6 +871,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
                 val conferenceLeft by viewModel.conferenceLeft.collectAsStateWithLifecycle()
         OutgoingCallHost(
             session = current,
+            overTls = state.accounts.firstOrNull { it.id == current.accountId }?.server?.transport == TransportProtocol.TLS,
             media = media,
             speakerOn = state.selectedRoute == AudioRoute.Speaker,
             availableRoutes = state.availableRoutes,
@@ -940,6 +1008,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
 @Composable
 private fun OutgoingCallHost(
     session: CallSession,
+    overTls: Boolean,
     media: MediaState,
     speakerOn: Boolean,
     availableRoutes: List<AudioRoute>,
@@ -964,6 +1033,7 @@ private fun OutgoingCallHost(
     onMergeCalls: () -> Unit,
     onEndCall: () -> Unit,
 ) {
+    val context = LocalContext.current
     var transferOpen by remember(session.id) { mutableStateOf(false) }
     var moreOpen by remember(session.id) { mutableStateOf(false) }
     var keypadOpen by remember(session.id) { mutableStateOf(false) }
@@ -1036,6 +1106,8 @@ private fun OutgoingCallHost(
             onOpenMore = { moreOpen = true },
             recording = recording,
             assistant = assistant,
+            loadQuality = { (context.applicationContext as YeyoFoneApplication).callQuality(session.id.value) },
+            overTls = overTls,
             onEndCall = onEndCall,
         )
     }
@@ -1294,21 +1366,21 @@ internal fun CallState.statusLabel(): Int = when (this) {
 private fun CallState.isTerminal(): Boolean = this is CallState.Disconnected || this is CallState.Failed
 
 @Composable
-private fun AccountEditor(existing: SipAccount?, viewModel: YeyoFoneViewModel, onDone: () -> Unit) {
-    var displayName by remember { mutableStateOf(existing?.displayName.orEmpty()) }
-    var username by remember { mutableStateOf(existing?.username.orEmpty()) }
-    var authUsername by remember { mutableStateOf(existing?.authenticationUsername.orEmpty()) }
+private fun AccountEditor(scanned: ScannedSipAccount?, existing: SipAccount?, viewModel: YeyoFoneViewModel, onDone: () -> Unit) {
+    var displayName by remember { mutableStateOf(scanned?.displayName ?: existing?.displayName.orEmpty()) }
+    var username by remember { mutableStateOf(scanned?.username ?: existing?.username.orEmpty()) }
+    var authUsername by remember { mutableStateOf(scanned?.username ?: existing?.authenticationUsername.orEmpty()) }
     var password by remember { mutableStateOf("") }
-    var domain by remember { mutableStateOf(existing?.server?.domain.orEmpty()) }
-    var registrar by remember { mutableStateOf(existing?.server?.registrarUri.orEmpty()) }
+    var domain by remember { mutableStateOf(scanned?.domain ?: existing?.server?.domain.orEmpty()) }
+    var registrar by remember { mutableStateOf(scanned?.registrar ?: existing?.server?.registrarUri.orEmpty()) }
     var proxy by remember { mutableStateOf(existing?.server?.outboundProxyUri.orEmpty()) }
-    var port by remember { mutableStateOf(existing?.server?.port?.toString() ?: "5060") }
-    var transport by remember { mutableStateOf(existing?.server?.transport ?: TransportProtocol.UDP) }
+    var port by remember { mutableStateOf(scanned?.port?.toString() ?: existing?.server?.port?.toString() ?: "5060") }
+    var transport by remember { mutableStateOf(scanned?.transport ?: existing?.server?.transport ?: TransportProtocol.UDP) }
     var stun by remember { mutableStateOf(existing?.nat?.stunServer.orEmpty()) }
     var turn by remember { mutableStateOf(existing?.nat?.turnServer.orEmpty()) }
     var turnUsername by remember { mutableStateOf(existing?.nat?.turnUsername.orEmpty()) }
     var ice by remember { mutableStateOf(existing?.nat?.iceEnabled ?: false) }
-    var srtp by remember { mutableStateOf(existing?.nat?.srtpEnabled ?: false) }
+    var srtp by remember { mutableStateOf(scanned?.requiredSRTP ?: existing?.nat?.srtpEnabled ?: false) }
     var expiry by remember { mutableStateOf(existing?.registrationExpirySeconds?.toString() ?: "300") }
     var voicemail by remember { mutableStateOf(existing?.voicemailNumber.orEmpty()) }
     var callerId by remember { mutableStateOf(existing?.callerId.orEmpty()) }

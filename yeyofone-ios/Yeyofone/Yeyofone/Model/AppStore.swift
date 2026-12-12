@@ -17,11 +17,14 @@ import os
 nonisolated private let log = Logger(subsystem: "com.yeyofone.app", category: "sip")
 
 enum AppScreen: Equatable {
-    case home, contacts, history, chat, settings
+    /// `messages` is the Chat tab's contact list; picking someone opens `chat`.
+    case home, contacts, history, messages, chat, settings
     case dial(destination: String)
     case accounts
     case accountDetail(UUID)
-    case accountEditor(UUID?)
+    /// "Test your setup" for one account (registration, microphone, echo call).
+    case setupTest(UUID)
+    case accountEditor(UUID?, scanned: ScannedSipAccount? = nil)
     case audioSettings, videoSettings, incomingCallsSettings, languageSettings, recordings
     case advancedSettings, socialSettings, about, licenses
     case appearanceSettings, premium, enterprise, translate
@@ -32,14 +35,8 @@ enum AppScreen: Equatable {
 enum Tab: Int, CaseIterable {
     case home, keypad, contacts, calls, chat, settings
 
-    /// Chat isn't implemented, so like Android's release builds the tab only shows in debug builds.
-    static var visible: [Tab] {
-        #if DEBUG
-        allCases
-        #else
-        allCases.filter { $0 != .chat }
-        #endif
-    }
+    /// Every tab. Text chat (M11) works between extensions; attachments are not built yet.
+    static var visible: [Tab] { allCases }
 }
 
 /// Which page of the in-call flow is showing over the active call.
@@ -50,11 +47,21 @@ final class AppStore {
     var screen: AppScreen = .home
 
     var accounts: [SipAccount] = [] {
-        didSet { save(accounts, to: "accounts") }
+        didSet {
+            save(accounts, to: "accounts")
+            applyCallWaiting()
+        }
     }
     var registration: [UUID: RegistrationState] = [:]
+    /// The engine's last registration answer per account (failure kind, SIP status), for Advanced › diagnosis.
+    var registrationDetail: [UUID: EngineRegistration] = [:]
+    /// Round trip, jitter and loss of connected calls, by engine call token (refreshed about every 2 s).
+    var callQualities: [UInt64: CallQuality] = [:]
     var preferences: [UUID: AccountPreferences] = [:] {
-        didSet { save(preferences, to: "preferences") }
+        didSet {
+            save(preferences, to: "preferences")
+            applyCallWaiting()
+        }
     }
     var contacts: [Contact] = [] {
         didSet { save(contacts, to: "contacts") }
@@ -62,7 +69,12 @@ final class AppStore {
     var history: [CallLog] = [] {
         didSet { save(history, to: "history") }
     }
-    var forwardingDestination: String?
+    /// Call forwarding per account, exactly as the relay last confirmed it; never what was typed.
+    var forwarding: [UUID: ForwardingState] = [:] {
+        didSet { save(forwarding, to: "forwarding") }
+    }
+    /// Accounts with a relay credential in the Keychain (it authorizes forwarding changes).
+    private(set) var relayCredentialAccounts: Set<UUID> = []
 
     var activeCall: CallSession? {
         didSet {
@@ -96,6 +108,8 @@ final class AppStore {
     /// A call on another device of the account that can be continued here ("Continue call on this device?").
     var handoffOffer: HandoffOffer?
     var incomingCall: CallSession?
+    /// Call waiting: the call put on hold when a waiting call was answered. Swap brings it back.
+    var heldCall: CallSession?
     var consultationCall: CallSession? {
         // The conference is over once the second leg is gone.
         didSet {
@@ -136,13 +150,23 @@ final class AppStore {
         }
     }
 
-    /// Empty until a conversation is opened (e.g. from a call summary).
+    /// Empty until a conversation is opened from the contact list or a call summary.
     var chatContactName = ""
+    var chatContactNumber = ""
+    /// Saved text history; see `ChatLog` for the status rules.
+    var chatLog = ChatLog()
+    /// Unread incoming texts per contact number, cleared when the conversation is opened.
+    var chatUnread: [String: Int] = [:]
     var chatContactOnline = false
-    var chatMessages: [ChatMessage] = []
     var contactTyping = false
 
+    /// Every conversation, keyed by the contact's number.
+    var chatConversations: [String: [ChatMessage]] { chatLog.peers.mapValues { $0.map(Self.chatMessage) } }
+    /// The open conversation.
+    var chatMessages: [ChatMessage] { chatLog.conversation(chatContactNumber).map(Self.chatMessage) }
+
     @ObservationIgnored private let persists: Bool
+    @ObservationIgnored private var chatTimers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var engine: SipEngine?
     @ObservationIgnored private var accountTokens: [UUID: UInt64] = [:]
     @ObservationIgnored private var nextAccountToken: UInt64 = 1
@@ -164,6 +188,8 @@ final class AppStore {
     @ObservationIgnored private var ownsAudioSession = false
     @ObservationIgnored private var refreshingAudioRoutes = false
     @ObservationIgnored private var audioRouteTask: Task<Void, Never>?
+    /// Tells the engine when the device changes network, so registrations and calls follow (M08).
+    @ObservationIgnored private var networkMonitor: NetworkChangeMonitor?
 
     init(demo: Bool = false) {
         persists = !demo
@@ -180,6 +206,9 @@ final class AppStore {
         preferences = LocalStore.load([UUID: AccountPreferences].self, from: "preferences") ?? [:]
         contacts = LocalStore.load([Contact].self, from: "contacts") ?? []
         history = LocalStore.load([CallLog].self, from: "history") ?? []
+        forwarding = LocalStore.load([UUID: ForwardingState].self, from: "forwarding") ?? [:]
+        chatLog = ChatLog(saved: LocalStore.load([StoredText].self, from: "chat") ?? [])
+        relayCredentialAccounts = Set(accounts.map(\.id).filter { relayCredential(for: $0) != nil })
         startEngine()
         audioRouteTask = Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification) {
@@ -190,7 +219,18 @@ final class AppStore {
         refreshAudioRoutes()
     }
 
-    deinit { audioRouteTask?.cancel() }
+    deinit {
+        audioRouteTask?.cancel()
+        networkMonitor?.cancel()
+    }
+
+    var selectedOutgoingAccountID: UUID?
+    var outgoingAccount: SipAccount? {
+        if let id = selectedOutgoingAccountID {
+            return accounts.first { $0.id == id && $0.enabled }
+        }
+        return accounts.first { $0.enabled && accountTokens[$0.id] != nil }
+    }
 
     var primaryAccount: SipAccount? { accounts.first }
 
@@ -204,7 +244,7 @@ final class AppStore {
         case .dial: .keypad
         case .contacts: .contacts
         case .history: .calls
-        case .chat: .chat
+        case .messages, .chat: .chat
         case .settings, .accounts: .settings
         default: nil
         }
@@ -216,7 +256,7 @@ final class AppStore {
         case .keypad: screen = .dial(destination: "")
         case .contacts: screen = .contacts
         case .calls: screen = .history
-        case .chat: screen = .chat
+        case .chat: screen = .messages
         case .settings: screen = .settings
         }
     }
@@ -234,7 +274,13 @@ final class AppStore {
             register(id)
         } else {
             retries.removeValue(forKey: id)?.cancel()
-            if let token = accountTokens[id] { engine?.register(token: token, renew: false) }
+            if let token = accountTokens[id] {
+                if [activeCall, heldCall, consultationCall, incomingCall].contains(where: { $0?.accountToken == token }) {
+                    engine?.register(token: token, renew: false)
+                } else {
+                    removeFromEngine(id)
+                }
+            }
             registration[id] = .notRegistered
         }
     }
@@ -252,9 +298,34 @@ final class AppStore {
     }
 
     /// Saves the account; a non-empty `password` replaces the stored one.
-    func save(_ account: SipAccount, password: String?) {
-        if let password, !password.isEmpty {
-            PasswordStore.setPassword(password, for: account.id)
+    @discardableResult
+    func save(_ account: SipAccount, password: String?, turnPassword: String? = nil) -> Bool {
+        let network: AccountNetworkSettings
+        do { network = try AccountNetworkSettings(account) } catch { notice = error.localizedDescription; return false }
+        if let turnPassword, turnPassword.contains("\0") || turnPassword.utf8.count > 4096 {
+            notice = AccountNetworkSettings.Invalid.turnCredentials.localizedDescription
+            return false
+        }
+        let previous = accounts.first { $0.id == account.id }
+        let previousTurn = PasswordStore.password(for: account.id, kind: .relay(for: account))
+        let replacingTurn = !(turnPassword ?? "").isEmpty && !network.turn.isEmpty
+        if !network.turn.isEmpty && !replacingTurn {
+            guard previousTurn?.isEmpty == false else {
+                notice = AccountNetworkSettings.Invalid.turnCredentials.localizedDescription
+                return false
+            }
+        }
+        if replacingTurn, let turnPassword, !PasswordStore.setPassword(turnPassword, for: account.id, kind: .relay(for: account)) {
+            notice = String(localized: "Could not save the TURN password in Keychain.")
+            return false
+        }
+        if let password, !password.isEmpty, !PasswordStore.setPassword(password, for: account.id) {
+            if replacingTurn {
+                if let previousTurn { PasswordStore.setPassword(previousTurn, for: account.id, kind: .relay(for: account)) }
+                else { PasswordStore.deletePassword(for: account.id, kind: .relay(for: account)) }
+            }
+            notice = String(localized: "Could not save the SIP password in Keychain.")
+            return false
         }
         if let index = accounts.firstIndex(where: { $0.id == account.id }) {
             accounts[index] = account
@@ -262,38 +333,138 @@ final class AppStore {
             accounts.append(account)
         }
         removeFromEngine(account.id)
+        if let previous, !previous.turnServer.isEmpty,
+           PasswordStore.Kind.relay(for: previous) != .relay(for: account) {
+            PasswordStore.deletePassword(for: previous.id, kind: .relay(for: previous))
+        }
         if account.enabled { addToEngine(account) } else { registration[account.id] = .notRegistered }
+        return true
     }
 
     func deleteAccount(_ id: UUID) {
         removeFromEngine(id)
         PasswordStore.deletePassword(for: id)
+        if let account = accounts.first(where: { $0.id == id }) {
+            PasswordStore.deletePassword(for: id, kind: .relay(for: account))
+        }
+        removeRelayCredential(for: id)
+        SipPortStore.forget(id)
         accounts.removeAll { $0.id == id }
         registration[id] = nil
         preferences[id] = nil
         screen = .accounts
     }
 
+    // MARK: Call forwarding
+
+    /// Whether this build has a relay to save forwarding through.
+    var forwardingAvailable: Bool { ForwardingRelay.isConfigured }
+
+    func forwardingState(for id: UUID) -> ForwardingState? { forwarding[id] }
+
+    func hasRelayCredential(_ id: UUID) -> Bool { relayCredentialAccounts.contains(id) }
+
+    func relayCredentialScope(for id: UUID) -> (tenant: String, device: String)? {
+        relayCredential(for: id).map { ($0.tenant, $0.device) }
+    }
+
+    private func relayCredential(for id: UUID) -> RelayCredential? {
+        guard let account = accounts.first(where: { $0.id == id }),
+              let json = PasswordStore.password(for: id, kind: .relayCredential) else { return nil }
+        return try? RelayCredential.parse(json, sipUsername: account.username)
+    }
+
+    /// Checks and stores an operator-issued relay credential, then reads the account's forwarding.
+    /// Returns a message to show when the credential can't be used.
+    func importRelayCredential(_ json: String, for id: UUID) -> String? {
+        guard let account = accounts.first(where: { $0.id == id }) else { return nil }
+        do {
+            _ = try RelayCredential.parse(json, sipUsername: account.username)
+        } catch let problem as RelayCredential.Problem {
+            return problem.message
+        } catch {
+            return RelayCredential.Problem.notJSON.message
+        }
+        let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard PasswordStore.setPassword(trimmed, for: id, kind: .relayCredential) else {
+            return String(localized: "Could not save the credential in Keychain.")
+        }
+        relayCredentialAccounts.insert(id)
+        forwarding[id] = nil
+        Task { await refreshForwarding(id) }
+        return nil
+    }
+
+    func removeRelayCredential(for id: UUID) {
+        PasswordStore.deletePassword(for: id, kind: .relayCredential)
+        relayCredentialAccounts.remove(id)
+        forwarding[id] = nil
+    }
+
+    /// Reads the account's forwarding from the relay. The cached state is kept when the relay
+    /// can't be reached, and cleared when it no longer accepts the credential.
+    @discardableResult
+    func refreshForwarding(_ id: UUID) async -> ForwardingResult {
+        let result = await ForwardingRelay.get(relayCredential(for: id))
+        apply(result, to: id)
+        return result
+    }
+
+    /// Saves forwarding through the relay; the shown state changes only once the relay confirms it.
+    func setForwarding(_ state: ForwardingState, for id: UUID) async -> ForwardingResult {
+        let result = await ForwardingRelay.set(state, relayCredential(for: id))
+        apply(result, to: id)
+        return result
+    }
+
+    private func apply(_ result: ForwardingResult, to id: UUID) {
+        switch result {
+        case let .success(state): forwarding[id] = state
+        case .rejected, .notFound, .notConfigured: forwarding[id] = nil
+        case .invalid, .failed: break
+        }
+        log.info("Forwarding for account \(id): \(result.kind)")
+    }
+
     /// Registration can lapse while iOS suspends the app, so refresh it when the app comes back.
     func refreshRegistrations() {
         for account in accounts where account.enabled { register(account.id) }
+        // Forwarding may have changed on the phone system or another device while the app was away.
+        if forwardingAvailable {
+            for id in relayCredentialAccounts { Task { await refreshForwarding(id) } }
+        }
     }
 
     private func addToEngine(_ account: SipAccount) {
         guard let engine else { return }
-        // The iOS engine is built without TLS for now; see docs/pjsip-build.md.
-        guard account.transport != .tls, let password = PasswordStore.password(for: account.id) else {
+        guard let password = PasswordStore.password(for: account.id) else {
             registration[account.id] = .failed
+            return
+        }
+        let network: AccountNetworkSettings
+        do { network = try AccountNetworkSettings(account) } catch {
+            registration[account.id] = .failed
+            notice = error.localizedDescription
+            return
+        }
+        let turnPassword = network.turn.isEmpty ? "" : PasswordStore.password(for: account.id, kind: .relay(for: account))
+        guard let turnPassword, network.turn.isEmpty || !turnPassword.isEmpty else {
+            registration[account.id] = .failed
+            notice = AccountNetworkSettings.Invalid.turnCredentials.localizedDescription
             return
         }
         let token = nextAccountToken
         nextAccountToken += 1
         accountTokens[account.id] = token
         registration[account.id] = .registering
+        // The same local port on every launch keeps the account's Contact stable, so the PBX replaces
+        // the previous launch's binding instead of ringing it until it expires.
+        engine.setAccountPort(token: token, port: SipPortStore.port(for: account.id))
         engine.addAccount(
             token: token, username: account.username, authenticationUsername: account.authenticationUsername,
             host: account.domain, password: password,
-            port: account.port, transport: account.transport == .tcp ? .tcp : .udp
+            port: account.port, transport: account.transport, requireSRTP: account.srtpEnabled, network: network,
+            expiry: account.registrationExpirySeconds, ice: account.iceEnabled, turnPassword: turnPassword
         ) { [weak self] code in
             guard let self, accountTokens[account.id] == token else { return }
             log.info("Account \(token) added to engine: \(code)")
@@ -302,6 +473,9 @@ final class AppStore {
             } else {
                 accountTokens[account.id] = nil
                 registration[account.id] = .failed
+                if code == -12 {
+                    notice = String(localized: "Enabled accounts must use the same STUN server on this device.")
+                }
             }
         }
     }
@@ -348,18 +522,19 @@ final class AppStore {
     func startCall(to destination: String) {
         let number = destination.trimmingCharacters(in: .whitespaces)
         guard !number.isEmpty, activeCall == nil, incomingCall == nil, let engine else { return }
-        guard let account = callingAccount, let accountToken = accountTokens[account.id] else {
+        guard let account = outgoingAccount, let accountToken = accountTokens[account.id] else {
             notice = String(localized: "Add a SIP account to make calls")
             return
         }
+        guard let uri = sipUri(number, account: account) else { return }
         Task {
             guard await AudioController.requestMicrophone() else {
                 notice = String(localized: "Microphone permission is required to place a call")
                 return
             }
-            guard activeCall == nil else { return }
+            guard activeCall == nil, incomingCall == nil, accountTokens[account.id] == accountToken else { return }
             let token = newCallToken()
-            activeCall = CallSession(token: token, remoteName: contactName(for: number) ?? number,
+            activeCall = CallSession(token: token, accountToken: accountToken, remoteName: contactName(for: number) ?? number,
                                      remoteNumber: number, direction: .outgoing, state: .calling)
             callPage = .main
             do {
@@ -372,7 +547,7 @@ final class AppStore {
             }
             ownsAudioSession = true
             prepareAudioRoutes()
-            engine.startCall(account: accountToken, token: token, uri: sipUri(number, account: account)) { [weak self] code in
+            engine.startCall(account: accountToken, token: token, uri: uri) { [weak self] code in
                 log.info("Call \(token) start: \(code)")
                 guard let self, code != 0, activeCall?.token == token else { return }
                 activeCall = nil
@@ -455,6 +630,13 @@ final class AppStore {
             incomingCall = nil
             var answered = call
             answered.state = .connecting
+            // Call waiting: the current call goes on hold (unless it is already ending) and waits in heldCall.
+            if let current = activeCall {
+                if !current.held, !endingAllCalls { requestHold(current, true) }
+                heldCall = activeCall
+                endingAllCalls = false
+                callPage = .main
+            }
             activeCall = answered
             callPage = .main
             if !viaCallKit {
@@ -492,6 +674,8 @@ final class AppStore {
             rejectIncoming(call)
         } else if activeCall?.id == id {
             hangUpActive()
+        } else if let held = heldCall, held.id == id {
+            engine?.hangup(token: held.token)
         }
     }
 
@@ -502,6 +686,20 @@ final class AppStore {
     }
 
     private func applyHold(id: UUID, _ held: Bool, completion: @escaping (Bool) -> Void) {
+        if var waiting = heldCall, waiting.id == id {
+            waiting.held = held
+            if waiting.connectedAt != nil { waiting.state = held ? .held : .connected }
+            if !held, let current = activeCall {
+                // Taking the held call off hold brings it to the front (the current call is held by now).
+                heldCall = current
+                activeCall = waiting
+            } else {
+                heldCall = waiting
+            }
+            guard let engine else { return completion(true) }
+            engine.hold(token: waiting.token, held: held) { code in completion(code == 0) }
+            return
+        }
         guard var call = activeCall, call.id == id else {
             completion(false)
             return
@@ -542,15 +740,8 @@ final class AppStore {
     func setRecording(_ on: Bool) {
         guard let engine, let call = activeCall, call.token != 0, call.recording != on else { return }
         if on {
-            let folder = URL.documentsDirectory.appending(path: "recordings", directoryHint: .isDirectory)
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let who = call.remoteName.replacingOccurrences(of: "[^A-Za-z0-9._-]+", with: "-", options: .regularExpression)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = "yyyyMMdd-HHmmss"
-            let stamp = formatter.string(from: .now)
-            let file = folder.appending(path: "\(who.isEmpty ? "call" : who)-\(stamp).wav")
+            try? FileManager.default.createDirectory(at: SavedRecording.folder, withIntermediateDirectories: true)
+            let file = SavedRecording.newFile(for: call.remoteName)
             engine.recordStart(token: call.token, path: file.path) { [weak self] code in
                 if code == 0 {
                     self?.activeCall?.recording = true
@@ -590,13 +781,11 @@ final class AppStore {
     func blindTransfer(to destination: String) {
         let number = destination.trimmingCharacters(in: .whitespaces)
         guard !number.isEmpty, let call = activeCall else { return }
+        guard let engine else { endCall(); return }
+        guard let account = accountForCall(call), let uri = sipUri(number, account: account, forTransfer: true) else { return }
         callPage = .main
-        guard let engine, let account = callingAccount else {
-            endCall()
-            return
-        }
         pendingTransfers.insert(call.token)
-        engine.transfer(token: call.token, uri: sipUri(number, account: account)) { [weak self] code in
+        engine.transfer(token: call.token, uri: uri) { [weak self] code in
             guard let self, code != 0 else { return }
             pendingTransfers.remove(call.token)
             notice = String(localized: "Transfer failed")
@@ -605,17 +794,18 @@ final class AppStore {
 
     func startConsultation(to destination: String, keepingCallLive: Bool = false) {
         let number = destination.trimmingCharacters(in: .whitespaces)
-        guard !number.isEmpty, activeCall != nil, consultationCall == nil else { return }
+        guard !number.isEmpty, let original = activeCall, consultationCall == nil else { return }
         guard let engine else {
             consultationCall = CallSession(remoteName: contactName(for: number) ?? number, remoteNumber: number,
                                            direction: .outgoing, state: .connected, connectedAt: Date())
             return
         }
-        guard let account = callingAccount, let accountToken = accountTokens[account.id] else { return }
+        guard let account = accountForCall(original), let uri = sipUri(number, account: account) else { return }
+        let accountToken = original.accountToken
         let token = newCallToken()
-        consultationCall = CallSession(token: token, remoteName: contactName(for: number) ?? number,
+        consultationCall = CallSession(token: token, accountToken: accountToken, remoteName: contactName(for: number) ?? number,
                                        remoteNumber: number, direction: .outgoing, state: .calling)
-        engine.startCall(account: accountToken, token: token, uri: sipUri(number, account: account), keepingCallLive: keepingCallLive) { [weak self] code in
+        engine.startCall(account: accountToken, token: token, uri: uri, keepingCallLive: keepingCallLive) { [weak self] code in
             guard let self, code != 0, consultationCall?.token == token else { return }
             consultationCall = nil
             notice = String(localized: "Call failed")
@@ -754,6 +944,54 @@ final class AppStore {
         callPage = .main
     }
 
+    /// Whether the call screen has room for a waiting call: no held or second call, and not in a
+    /// conference (where only people rejoining get through).
+    private var roomForWaiting: Bool {
+        heldCall == nil && consultationCall == nil && !inConference && !addingPerson
+    }
+
+    /// Tells the engine whether a waiting call may reach the app at all. The engine's switch is global,
+    /// so it stays on while any account wants call waiting; `incomingDecision` then applies the
+    /// receiving account's own setting.
+    private func applyCallWaiting() {
+        engine?.setCallWaiting(accounts.contains { $0.enabled && preferences(for: $0.id).callWaiting })
+    }
+
+    /// Applies the receiving account's Allow Incoming, Do Not Disturb, Call Waiting and Auto Answer.
+    private func incomingDecision(for call: EngineCall) -> IncomingCallDecision {
+        guard let account = accounts.first(where: { accountTokens[$0.id] == call.accountToken }) else {
+            return .reject(status: IncomingCallPolicy.busy)
+        }
+        let otherCalls = [activeCall, heldCall, consultationCall, incomingCall].compactMap { $0 }.count
+        return IncomingCallPolicy.decide(preferences(for: account.id), otherCalls: otherCalls, roomForWaiting: roomForWaiting)
+    }
+
+    /// Turns away a call the receiving account's preferences block, without ringing; it shows as missed.
+    private func turnAway(_ call: EngineCall, number: String, status: Int32) {
+        log.info("Call \(call.token) turned away by account preferences (\(status))")
+        finishedCalls.insert(call.token)
+        engine?.reject(token: call.token, status: status)
+        logHistory(CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
+                               remoteNumber: number, direction: .incoming, state: .ringing))
+    }
+
+    /// Swaps the current call and the held one: the current call goes on hold and the held call resumes.
+    func swapCalls() {
+        guard let current = activeCall, let waiting = heldCall else { return }
+        requestHold(current, true)
+        requestHold(waiting, false)
+    }
+
+    /// Ends the call that is on hold; the current call carries on.
+    func endHeldCall() {
+        guard let held = heldCall else { return }
+        if let callKit, callKit.isManaged(held.id) { callKit.requestEnd(held.id) } else { engine?.hangup(token: held.token) }
+    }
+
+    private func requestHold(_ session: CallSession, _ held: Bool) {
+        if let callKit, callKit.isManaged(session.id) { callKit.requestHold(session.id, held) } else { applyHold(id: session.id, held) { _ in } }
+    }
+
     /// Calls someone who left back into the conference; they are merged in as soon as they answer.
     func callBack(_ ext: String) {
         guard activeCall != nil, consultationCall == nil, !conferenceMerged else { return }
@@ -840,17 +1078,29 @@ final class AppStore {
         startCall(to: summary.callerNumber)
     }
 
-    /// The account calls go out on: the first enabled account the engine knows about.
-    private var callingAccount: SipAccount? {
-        accounts.first { $0.enabled && accountTokens[$0.id] != nil }
+    private func accountForCall(_ call: CallSession) -> SipAccount? {
+        guard let account = accounts.first(where: { accountTokens[$0.id] == call.accountToken }) else {
+            notice = String(localized: "This call’s SIP account is unavailable")
+            return nil
+        }
+        return account
     }
 
-    /// Like Android, a short number or user part is dialled at the account's own domain and port.
-    private func sipUri(_ destination: String, account: SipAccount) -> String {
-        let user = destination.split(separator: "@").first.map(String.init) ?? destination
-        let bare = user.replacingOccurrences(of: "sip:", with: "")
-        let transport = account.transport == .tcp ? ";transport=tcp" : ""
-        return "sip:\(bare)@\(account.domain):\(account.port)\(transport)"
+    private var callingAccount: SipAccount? {
+        if let activeCall { return accounts.first { accountTokens[$0.id] == activeCall.accountToken } }
+        return outgoingAccount
+    }
+
+    private func sipUri(_ destination: String, account: SipAccount, forTransfer: Bool = false) -> String? {
+        do {
+            return try SipDestination.resolve(destination, host: account.domain, port: account.port,
+                                              transport: account.transport, forTransfer: forTransfer)
+        } catch SipDestination.Failure.differentServer {
+            notice = String(localized: "The address must match this account’s SIP server, port and transport.")
+        } catch {
+            notice = String(localized: "Enter a valid extension or SIP address.")
+        }
+        return nil
     }
 
     private func newCallToken() -> UInt64 {
@@ -875,16 +1125,18 @@ final class AppStore {
     /// `elsewhere`: the PBX moved the call to another device of the account, or that device answered it.
     private func finish(_ call: CallSession, elsewhere: Bool = false) {
         let answered = call.connectedAt != nil
-        if activeCall == nil, incomingCall == nil, consultationCall == nil {
+        if activeCall == nil, incomingCall == nil, consultationCall == nil, heldCall == nil {
             AudioController.resetRoute()
         }
         callKit?.reportEnded(id: call.id, answered: answered, elsewhere: elsewhere)
-        if ownsAudioSession, activeCall == nil, incomingCall == nil {
+        if ownsAudioSession, activeCall == nil, incomingCall == nil, heldCall == nil {
             ownsAudioSession = false
             AudioController.deactivateSession()
         }
         let duration = call.connectedAt.map { Date().timeIntervalSince($0) } ?? 0
         logHistory(call, elsewhere: elsewhere)
+        // A waiting call that was declined or missed while another call carries on: no summary screen.
+        guard activeCall == nil, heldCall == nil else { return }
         guard !elsewhere else {
             notice = String(localized: "Call continued on another device")
             return
@@ -1015,6 +1267,7 @@ final class AppStore {
     func continueHandoff() {
         guard let offer = handoffOffer, activeCall == nil, incomingCall == nil, let engine,
               let account = accounts.first(where: { accountTokens[$0.id] == offer.accountToken }) else { return }
+        guard let uri = sipUri(offer.remote, account: account) else { return }
         handoffOffers[offer.id] = nil
         refreshHandoffOffer()
         Task {
@@ -1024,7 +1277,7 @@ final class AppStore {
             }
             guard activeCall == nil else { return }
             let token = newCallToken()
-            var session = CallSession(token: token,
+            var session = CallSession(token: token, accountToken: offer.accountToken,
                                       remoteName: offer.remoteName ?? contactName(for: offer.remote) ?? offer.remote,
                                       remoteNumber: offer.remote, direction: .outgoing, state: .connecting)
             session.connectedAt = offer.connectedAt
@@ -1040,7 +1293,7 @@ final class AppStore {
             }
             ownsAudioSession = true
             prepareAudioRoutes()
-            engine.startCallReplacing(account: offer.accountToken, token: token, uri: sipUri(offer.remote, account: account),
+            engine.startCallReplacing(account: offer.accountToken, token: token, uri: uri,
                                       callId: offer.id, toTag: offer.remoteTag, fromTag: offer.localTag) { [weak self] code in
                 log.info("Call \(token) handoff start: \(code)")
                 guard let self, code != 0, activeCall?.token == token else { return }
@@ -1069,6 +1322,9 @@ final class AppStore {
             },
             onPeerMessage: { _, user, data in
                 Task { @MainActor [weak self] in self?.receiveRoster(from: user, data: data) }
+            },
+            onText: { event in
+                Task { @MainActor [weak self] in self?.receiveText(event) }
             }
         )
         self.engine = engine
@@ -1076,6 +1332,7 @@ final class AppStore {
         let savedVolume = UserDefaults.standard.object(forKey: "speakerVolume") == nil
             ? 0.7 : UserDefaults.standard.double(forKey: "speakerVolume")
         engine.setCallReceiveGain(Float(0.5 + min(max(savedVolume, 0), 1)))
+        applyCallWaiting()
         #if !targetEnvironment(simulator)
         // CallKit rings for incoming calls; the Simulator has no CallKit ringing, so keep the bridge's tone there.
         engine.setRingtone(false)
@@ -1099,16 +1356,46 @@ final class AppStore {
                     log.error("Call audio device failed: \(code)")
                     self?.notice = String(localized: "Call audio could not start. Check your audio device.")
                 }
+                // A CallKit call (say a waiting call) ended while a call CallKit doesn't manage carries on:
+                // iOS turned the audio session off, so turn it back on for that call.
+                if !active, let self, let call = activeCall, callKit?.isManaged(call.id) != true {
+                    try? AudioController.activateSession()
+                    ownsAudioSession = true
+                    self.engine?.audioDevice(open: true)
+                }
                 self?.refreshAudioRoutes()
             },
             reset: { [weak self] in self?.endAllCalls() }
         ))
+        networkMonitor?.cancel()
+        let monitor = NetworkChangeMonitor { Task { @MainActor [weak self] in self?.networkChanged() } }
+        monitor.start()
+        networkMonitor = monitor
         log.info("Engine started with \(self.accounts.count) account(s)")
         for account in accounts where account.enabled { addToEngine(account) }
     }
 
+    /// The device moved to another network or address: PJSIP restarts its transports, re-registers
+    /// each account and re-INVITEs active calls with their new addresses instead of dropping them.
+    private func networkChanged() {
+        guard let engine else { return }
+        log.info("Network changed; handing the IP change to the engine")
+        engine.handleIpChange { [weak self] code in
+            guard code != 0 else { return }
+            log.error("IP change handling failed: \(code)")
+            if self?.activeCall != nil {
+                self?.notice = String(localized: "The network changed and the call may not recover. Hang up and call again if you can't hear each other.")
+            }
+        }
+    }
+
     func setSpeakerVolume(_ value: Double) {
         engine?.setCallReceiveGain(Float(0.5 + min(max(value, 0), 1)))
+    }
+
+    /// Whether a call's account signals over TLS, for the encryption indicator.
+    func callOverTLS(_ session: CallSession) -> Bool {
+        accounts.first { accountTokens[$0.id] == session.accountToken }?.transport == .tls
     }
 
     private func apply(_ snapshot: EngineSnapshot) {
@@ -1116,6 +1403,7 @@ final class AppStore {
             guard let update = snapshot.registrations[token],
                   let account = accounts.first(where: { $0.id == id }) else { continue }
             let state = Self.registrationState(update, enabled: account.enabled)
+            if registrationDetail[id] != update { registrationDetail[id] = update }
             if registration[id] != state {
                 // Ask the account's other devices for calls that could be continued here.
                 if state == .registered, let body = CallHandoff.query(device: handoffDevice) {
@@ -1124,8 +1412,13 @@ final class AppStore {
                 log.info("Account \(token): \(String(describing: state)) (status \(update.status), SIP \(update.sipCode), expires \(update.expires)s, failure kind \(update.failureKind))")
                 registration[id] = state
             }
+            if !account.enabled, state == .notRegistered,
+               !snapshot.calls.contains(where: { $0.accountToken == token && $0.state != InviteState.disconnected }) {
+                removeFromEngine(id)
+            }
             if state == .failed, account.enabled { scheduleRetry(id) }
         }
+        if callQualities != snapshot.qualities { callQualities = snapshot.qualities }
         engineCalls = Dictionary(snapshot.calls.map { ($0.token, $0) }, uniquingKeysWith: { $1 })
         for call in snapshot.calls { apply(call) }
         finishedCalls.formIntersection(snapshot.calls.map(\.token))
@@ -1160,14 +1453,34 @@ final class AppStore {
                 consultationCall = updated
                 if addingPerson, updated.state == .connected { mergeCalls() }
             }
+        } else if let current = heldCall, current.token == call.token {
+            let updated = Self.merge(current, call)
+            if updated != current { heldCall = updated }
         } else if let current = incomingCall, current.token == call.token {
             let updated = Self.merge(current, call)
             if updated != current { incomingCall = updated }
+        } else if call.incoming, incomingCall == nil, activeCall != nil, !finishedCalls.contains(call.token),
+                  call.state == InviteState.incoming || call.state == InviteState.early,
+                  !(inConference && conferenceLeft.contains { $0.ext == call.caller }) {
+            // Call waiting (people rejoining my conference are handled below instead): ring through CallKit (Hold & Accept / End & Accept) when there is room for it.
+            let number = call.caller.isEmpty ? String(localized: "Unknown caller") : call.caller
+            if case .reject(let status) = incomingDecision(for: call) {
+                turnAway(call, number: number, status: status)
+                return
+            }
+            let session = CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
+                                      remoteNumber: number, direction: .incoming, state: .ringing)
+            incomingCall = session
+            callKit?.reportIncoming(id: session.id, number: number, name: session.remoteName) { [weak self] outcome in
+                log.info("Waiting call \(call.token) reported to CallKit: \(String(describing: outcome))")
+                guard let self, outcome == .declined, let current = incomingCall, current.id == session.id else { return }
+                rejectIncoming(current)
+            }
         } else if call.incoming, inConference, consultationCall == nil, !conferenceMerged, !finishedCalls.contains(call.token),
                   call.state == InviteState.incoming || call.state == InviteState.early,
                   conferenceLeft.contains(where: { $0.ext == call.caller }) {
             // Someone who left is calling back: answer and merge them into the conference straight away.
-            let session = CallSession(token: call.token, remoteName: contactName(for: call.caller) ?? call.caller,
+            let session = CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: call.caller) ?? call.caller,
                                       remoteNumber: call.caller, direction: .incoming, state: .connecting)
             addingPerson = true
             consultationCall = session
@@ -1179,13 +1492,32 @@ final class AppStore {
         } else if call.incoming, incomingCall == nil, activeCall == nil, !finishedCalls.contains(call.token),
                   call.state == InviteState.incoming || call.state == InviteState.early {
             let number = call.caller.isEmpty ? String(localized: "Unknown caller") : call.caller
-            let session = CallSession(token: call.token, remoteName: contactName(for: number) ?? number,
+            let decision = incomingDecision(for: call)
+            if case .reject(let status) = decision {
+                turnAway(call, number: number, status: status)
+                return
+            }
+            let session = CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
                                       remoteNumber: number, direction: .incoming, state: .ringing)
             incomingCall = session
-            callKit?.reportIncoming(id: session.id, number: number, name: session.remoteName) { [weak self] outcome in
+            let answer = { [weak self] in
+                guard let self, incomingCall?.id == session.id else { return }
+                log.info("Call \(call.token) auto-answered")
+                acceptIncoming()
+            }
+            guard let callKit else {
+                if decision == .autoAnswer { answer() }
+                return
+            }
+            callKit.reportIncoming(id: session.id, number: number, name: session.remoteName) { [weak self] outcome in
                 log.info("Call \(call.token) reported to CallKit: \(String(describing: outcome))")
-                guard let self, outcome == .declined, let current = incomingCall, current.id == session.id else { return }
-                rejectIncoming(current)
+                guard let self, let current = incomingCall, current.id == session.id else { return }
+                if outcome == .declined {
+                    rejectIncoming(current)
+                } else if decision == .autoAnswer {
+                    // Through CallKit when it took the call, so it activates the audio session.
+                    answer()
+                }
             }
         }
     }
@@ -1193,6 +1525,22 @@ final class AppStore {
     private func callEnded(_ call: EngineCall) {
         pendingTransfers.remove(call.token)
         stopAnnouncing(call.token)
+        if let held = heldCall, held.token == call.token {
+            heldCall = nil
+            callKit?.reportEnded(id: held.id, answered: held.connectedAt != nil)
+            logHistory(held)
+            return
+        }
+        if let session = activeCall, session.token == call.token, consultationCall == nil, let held = heldCall {
+            // Call waiting: the current call ended, so the held call comes to the front (still on hold until resumed).
+            callKit?.reportEnded(id: session.id, answered: session.connectedAt != nil)
+            logHistory(session)
+            heldCall = nil
+            activeCall = held
+            endingAllCalls = false
+            callPage = .main
+            return
+        }
         if let consultation = consultationCall, consultation.token == call.token {
             // In a conference, someone who hangs up stays on the screen as "Left" and can rejoin.
             if conferenceMerged, !endingAllCalls { markLeft(consultation) }
@@ -1274,6 +1622,7 @@ final class AppStore {
         case "keypad": screen = .dial(destination: "1001")
         case "contacts": screen = .contacts
         case "history": screen = .history
+        case "messages": screen = .messages
         case "chat": screen = .chat
         case "settings": screen = .settings
         case "accounts": screen = .accounts
@@ -1314,13 +1663,107 @@ final class AppStore {
 
     // MARK: Chat
 
-    func sendChatMessage(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        let time = Date().formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        chatMessages.append(ChatMessage(content: String(trimmed.prefix(2_000)), timestamp: time, isOutgoing: true))
-        contactTyping = false
+    /// How long the PBX has to answer a text, and then the other app to confirm it, before it counts as not delivered.
+    private static let answerTimeout: Duration = .seconds(20)
+    private static let receiptTimeout: Duration = .seconds(30)
+
+    private static func chatMessage(_ text: StoredText) -> ChatMessage {
+        var message = ChatMessage(content: text.body, timestamp: text.at.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)),
+                                  isOutgoing: text.outgoing)
+        message.id = text.id
+        message.status = switch text.status {
+        case .sending: .sending
+        case .failed: .failed
+        case .delivered: .delivered
+        default: .sent
+        }
+        return message
     }
+
+    /// Opens (or reopens, keeping its messages) the conversation with `number`.
+    func openChat(number: String, name: String) {
+        let key = number.trimmingCharacters(in: .whitespaces)
+        chatContactNumber = key
+        chatContactName = name.isEmpty ? key : name
+        chatContactOnline = false
+        chatUnread[key] = nil
+        contactTyping = false
+        screen = .chat
+    }
+
+    func sendChatMessage(_ text: String) {
+        guard !chatContactNumber.isEmpty,
+              let stored = chatLog.addOutgoing(peer: chatContactNumber, body: String(text.prefix(2_000))) else { return }
+        contactTyping = false
+        saveChat()
+        dispatchText(stored)
+    }
+
+    /// Sends a text that failed again.
+    func retryChat(_ id: UUID) {
+        guard let stored = chatLog.text(id), stored.status == .failed else { return }
+        chatLog.setStatus(id, .sending)
+        dispatchText(stored)
+    }
+
+    func deleteChat(_ id: UUID) {
+        chatTimers[id]?.cancel()
+        chatLog.remove(id)
+        saveChat()
+    }
+
+    private func dispatchText(_ stored: StoredText) {
+        chatTimers[stored.id]?.cancel()
+        guard let engine, let account = outgoingAccount, let token = accountTokens[account.id] else {
+            failText(stored.id)
+            return
+        }
+        startChatTimer(stored.id, after: Self.answerTimeout, from: .sending)
+        engine.sendText(account: token, user: stored.peer, body: stored.body) { [weak self] code in
+            if code != 0 { self?.failText(stored.id) }
+        }
+    }
+
+    private func startChatTimer(_ id: UUID, after delay: Duration, from status: TextStatus) {
+        chatTimers[id]?.cancel()
+        chatTimers[id] = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.chatLog.setStatus(id, .failed, onlyIf: status)
+            self?.saveChat()
+        }
+    }
+
+    private func failText(_ id: UUID) {
+        chatTimers[id]?.cancel()
+        chatLog.setStatus(id, .failed)
+        saveChat()
+    }
+
+    private func receiveText(_ event: TextEvent) {
+        switch event.kind {
+        case 1:
+            chatLog.addIncoming(peer: event.user, body: event.body)
+            if screen != .chat || chatContactNumber != event.user { chatUnread[event.user, default: 0] += 1 }
+            // Lets the sender's app know it arrived; the PBX answers 202 whether or not it did.
+            if let engine { engine.sendText(account: event.account, user: event.user, body: event.body, receipt: true) }
+        case 2:
+            if let id = chatLog.receipt(peer: event.user, body: event.body) {
+                chatTimers[id]?.cancel()
+                chatTimers[id] = nil
+            }
+        case 3:
+            let accepted = (200...299).contains(Int(event.code))
+            guard let id = chatLog.answered(peer: event.user, body: event.body, accepted: accepted) else { break }
+            chatTimers[id]?.cancel()
+            if accepted { startChatTimer(id, after: Self.receiptTimeout, from: .sent) } else { chatTimers[id] = nil }
+        default:
+            return
+        }
+        saveChat()
+    }
+
+    private func saveChat() { save(chatLog.messages, to: "chat") }
 }
 
 /// Sample content for SwiftUI previews and screenshots; the real app starts empty.
@@ -1347,7 +1790,7 @@ enum SampleData {
             CallLog(id: UUID(), contactName: "Noah Anderson", number: "1001", callType: .incoming,
                     timestamp: now.addingTimeInterval(-1_800), duration: 245),
             CallLog(id: UUID(), contactName: "Reception", number: "1000", callType: .missed,
-                    timestamp: now.addingTimeInterval(-5_400), duration: nil, hasVoicemail: true),
+                    timestamp: now.addingTimeInterval(-5_400), duration: nil),
             CallLog(id: UUID(), contactName: "Amina Diallo", number: "1002", callType: .outgoing,
                     timestamp: now.addingTimeInterval(-9_000), duration: 42),
         ]

@@ -49,7 +49,9 @@ class YeyoFoneApplication : Application() {
             buildDefault = BuildConfig.VOIP_BACKEND,
             remoteValue = null,
             pjsip = PjsipEngineConfiguration(
-                transports = setOf(SipTransport.UDP, SipTransport.TCP, SipTransport.TLS),
+                transports = SIP_TRANSPORTS,
+                // Same Contact on every launch, so restarts don't leave stale PBX bindings.
+                localPorts = SipPortPreference.ports(this, SIP_TRANSPORTS),
                 // Release: PJSIP errors only and no network identifiers in media logs (SEC-08),
                 // unless the user turned on the debug log.
                 logLevel = if (debugLogActive) 3 else 1,
@@ -61,6 +63,25 @@ class YeyoFoneApplication : Application() {
     private val engine get() = voip.engine
     /** Messages between this app and apps on other extensions (conference rosters). */
     val peerMessages: com.yeyofone.core.voip.SipPeerMessageGateway get() = voip.peers
+    /** Round trip, jitter and loss of a live call, for the call screen (null on a stack that does not measure it). */
+    suspend fun callQuality(callId: String): com.yeyofone.core.voip.CallQuality? = voip.calls.callQuality(callId)
+    /** Text chat with other extensions, kept on this device. Started with the application so texts arrive while a screen is closed. */
+    val chat by lazy {
+        com.yeyofone.app.chat.ChatCoordinator(
+            applicationScope,
+            com.yeyofone.app.chat.ChatStore(java.io.File(filesDir, "chat.json")),
+            voip.texts,
+            senderAccount = { accountRepository.observeAccounts().first().firstOrNull { it.enabled }?.id },
+            onIncomingText = { peer, body ->
+                // While a screen is showing, the unread count is enough; otherwise notify.
+                if (startedActivities == 0) applicationScope.launch {
+                    val name = contacts.observeAll().first().firstOrNull { it.number.trim() == peer }?.displayName ?: peer
+                    com.yeyofone.app.chat.ChatNotifications.show(this@YeyoFoneApplication, peer, name, body)
+                }
+            },
+            onRead = { peer -> com.yeyofone.app.chat.ChatNotifications.cancel(this, peer) },
+        )
+    }
     val registration by lazy {
         RegistrationCoordinator(
             accountRepository,
@@ -83,10 +104,28 @@ class YeyoFoneApplication : Application() {
     }
     val audioRouteManager by lazy { AndroidAudioRouteManager(this) }
     internal val pushRegistrar by lazy { PushRegistrar(this, applicationScope) }
-    internal val relayPushHandler by lazy { RelayPushHandler(this, applicationScope, callManager) }
+    internal val relayPushHandler by lazy {
+        RelayPushHandler(
+            this, applicationScope, callManager,
+            reregisterAccounts = { accountRepository.observeAccounts().first().filter { it.enabled }.forEach { registration.register(it.id) } },
+        )
+    }
+
+    /** Activities that are visible now; zero means the app is in the background. */
+    @Volatile private var startedActivities = 0
 
     override fun onCreate() {
         super.onCreate()
+        com.yeyofone.app.chat.ChatNotifications.ensureChannel(this)
+        registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: android.app.Activity) { startedActivities++ }
+            override fun onActivityStopped(activity: android.app.Activity) { startedActivities-- }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityResumed(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
         // Starting here (not just from MainActivity.onCreate()) ensures the SIP registration and
         // incoming-call notification path come up whenever the process is created for any reason
         // - including a push-triggered cold start - not only when the user opens the UI.
@@ -94,6 +133,7 @@ class YeyoFoneApplication : Application() {
         pushRegistrar.resumePendingRevocations()
         relayPushHandler.start()
         handoff.start()
+        chat.start()
         // onNewToken is only guaranteed when Firebase creates or rotates a token. Fetch the
         // existing token too, so accounts added after the initial FCM registration can enroll.
         runCatching { FirebaseMessaging.getInstance().token }
@@ -155,3 +195,5 @@ class YeyoFoneApplication : Application() {
         const val TAG = "YeyoFonePush"
     }
 }
+
+private val SIP_TRANSPORTS = setOf(SipTransport.UDP, SipTransport.TCP, SipTransport.TLS)

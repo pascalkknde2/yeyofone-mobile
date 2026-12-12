@@ -49,8 +49,10 @@ enum Palette {
     static let textPrimary = Color(light: 0x0F172A, dark: 0xF1F5F9)
     /// Text on a `textPrimary` fill: white in light mode, dark slate in dark mode.
     static let textOnPrimary = Color(light: 0xFFFFFF, dark: 0x0F172A)
-    static let textSecondary = Color(light: 0x64748B, dark: 0x94A3B8)
-    static let inactiveGray = Color(light: 0x94A3B8, dark: 0x64748B)
+    // Darkened from 0x64748B: on the light backgrounds it was 4.4:1, just under the 4.5:1 text minimum.
+    static let textSecondary = Color(light: 0x55657A, dark: 0x94A3B8)
+    // Darkened from 0x94A3B8 (2.6:1 on white): small captions and section labels use it and failed the contrast audit.
+    static let inactiveGray = Color(light: 0x64748B, dark: 0x64748B)
     static let accentBlue = Color(light: 0x2563EB, dark: 0x3B82F6)
     static let primaryLight = Color(light: 0xEFF6FF, dark: 0x1E3A5F)
     static let primaryBorder = Color(light: 0xBFDBFE, dark: 0x1D4ED8)
@@ -58,6 +60,11 @@ enum Palette {
     static let successLight = Color(light: 0xECFDF5, dark: 0x064E3B)
     static let accentRed = Color(light: 0xEF4444, dark: 0xF87171)
     static let dangerLight = Color(light: 0xFEF2F2, dark: 0x450A0A)
+    // Text on a pale tint of the same hue (status chips): the bright accents are only about 2.5:1 there,
+    // so light mode uses darker shades that reach 4.5:1; dark mode keeps the accents.
+    static let chipGreen = Color(light: 0x047857, dark: 0x34D399)
+    static let chipOrange = Color(light: 0xB45309, dark: 0xFB923C)
+    static let chipRed = Color(light: 0xB91C1C, dark: 0xF87171)
     static let accentOrange = Color(light: 0xF97316, dark: 0xFB923C)
     static let orangeLight = Color(light: 0xFFF7ED, dark: 0x431407)
     static let borderLight = Color(light: 0xE2E8F0, dark: 0x334155)

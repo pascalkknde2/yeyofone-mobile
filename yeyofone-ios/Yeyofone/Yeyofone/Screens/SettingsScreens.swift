@@ -34,12 +34,12 @@ struct SettingsScreen: View {
                 SettingEntry(icon: "person.crop.circle.fill", color: Palette.accentBlue, title: String(localized: "Accounts"),
                              subtitle: String(localized: "\(accountCount) accounts connected")) { store.screen = .accounts },
                 SettingEntry(icon: "building.2.fill", color: Palette.textPrimary, title: String(localized: "Enterprise Sign In"),
-                             subtitle: String(localized: "Connect with your work account"), badge: String(localized: "New")) { store.screen = .enterprise },
+                             subtitle: String(localized: "Connect with your work account")) { store.screen = .enterprise },
             ]),
             (String(localized: "Audio & Video"), [
                 SettingEntry(icon: "music.note", color: Palette.accentOrange, title: String(localized: "Audio"),
                              subtitle: String(localized: "Speaker, Microphone, Ringtones")) { store.screen = .audioSettings },
-                // Video, chat and recording aren't implemented; debug builds only, as on Android.
+                // Video isn't implemented; debug builds only, as on Android.
                 SettingEntry(icon: "video.fill", color: Palette.accentRed, title: String(localized: "Video"), subtitle: String(localized: "Camera, Resolution, Layout"),
                              action: debugOnly(String(localized: "Video")) { store.screen = .videoSettings }),
                 SettingEntry(icon: "character.bubble.fill", color: Palette.accentRed, title: String(localized: "Translate"),
@@ -47,9 +47,10 @@ struct SettingsScreen: View {
             ]),
             (String(localized: "Call Settings"), [
                 SettingEntry(icon: "phone.arrow.down.left.fill", color: Palette.accentGreen, title: String(localized: "Incoming Calls"),
-                             subtitle: String(localized: "Ringtone, Call Waiting, Forwarding")) { store.screen = .incomingCallsSettings },
-                SettingEntry(icon: "record.circle", color: Palette.accentBlue, title: String(localized: "Recording Calls"), subtitle: String(localized: "Auto-record, Storage, Format"),
-                             action: debugOnly(String(localized: "Recording Calls")) { store.screen = .recordings }),
+                             subtitle: String(localized: "Do Not Disturb, Call Waiting, Forwarding")) { store.screen = .incomingCallsSettings },
+                // Recording ships in release: the in-call Record action and this library go together.
+                SettingEntry(icon: "record.circle", color: Palette.accentBlue, title: String(localized: "Recording Calls"),
+                             subtitle: String(localized: "Saved recordings, Storage")) { store.screen = .recordings },
             ]),
             (String(localized: "More"), [
                 SettingEntry(icon: "circle.lefthalf.filled", color: Palette.purple, title: String(localized: "Appearance"),
@@ -215,9 +216,7 @@ struct SettingsScreen: View {
 struct AudioSettingsScreen: View {
     @Environment(AppStore.self) private var store
     @AppStorage("speakerVolume") private var volume = 0.7
-    @AppStorage("ringtone") private var ringtone = "Default"
     @State private var showDevices = false
-    @State private var showRingtones = false
 
     var body: some View {
         if showDevices {
@@ -229,15 +228,6 @@ struct AudioSettingsScreen: View {
                     }
                 }
                 PageNote(text: "Calls play through the device you choose. Connect headphones or a Bluetooth headset to see them here.")
-            }
-        } else if showRingtones {
-            SettingsPageLayout(title: "Ringtone", onBack: { showRingtones = false }) {
-                GroupSection(title: "Ringtones") {
-                    ForEach(Array(Ringtone.all.enumerated()), id: \.element) { index, name in
-                        if index > 0 { RowDivider(leading: 20) }
-                        ChoiceRow(title: Ringtone.label(name), selected: name == ringtone) { ringtone = name }
-                    }
-                }
             }
         } else {
             main
@@ -277,31 +267,12 @@ struct AudioSettingsScreen: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    GroupSection(title: "Ringtones") {
-                        Button { showRingtones = true } label: {
-                            IconRow(icon: "music.note", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
-                                    title: "Ringtone", subtitle: Ringtone.label(ringtone))
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    PageNote(text: "Calls ring with the ringtone chosen in your iPhone’s Settings › Sounds & Haptics.")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 24)
                 .padding(.bottom, 32)
             }
-        }
-    }
-}
-
-/// Ringtone choices are stored by English name and shown in the current language.
-private enum Ringtone {
-    static let all = ["Default", "Chime", "Silent"]
-
-    static func label(_ name: String) -> String {
-        switch name {
-        case "Chime": String(localized: "Chime")
-        case "Silent": String(localized: "Silent")
-        default: String(localized: "Default")
         }
     }
 }
@@ -464,13 +435,14 @@ private struct FlowLayout: Layout {
 
 struct IncomingCallsSettingsScreen: View {
     @Environment(AppStore.self) private var store
-    @AppStorage("ringtone") private var ringtone = "Default"
     @State private var showForwarding = false
 
     var body: some View {
         if showForwarding {
-            ForwardingPage(current: store.forwardingDestination, onClose: { showForwarding = false }) {
-                store.forwardingDestination = $0
+            if let accountId = store.primaryAccount?.id {
+                CallForwardingPage(accountId: accountId, onClose: { showForwarding = false })
+            } else {
+                Color.clear.onAppear { showForwarding = false }
             }
         } else {
             main
@@ -491,14 +463,8 @@ struct IncomingCallsSettingsScreen: View {
                         ToggleRow(icon: "bell.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
                                   title: "Allow Incoming Calls", subtitle: "Receive calls on this device", isOn: prefs.allowIncoming)
                         RowDivider()
-                        Button { store.screen = .audioSettings } label: {
-                            IconRow(icon: "music.note", tint: Palette.accentOrange, tileBackground: Palette.orangeLight,
-                                    title: "Ringtone", subtitle: Ringtone.label(ringtone))
-                        }
-                        .buttonStyle(.plain)
-                        RowDivider()
-                        ToggleRow(icon: "iphone.radiowaves.left.and.right", tint: Palette.purple, tileBackground: Palette.purpleLight,
-                                  title: "Vibrate", subtitle: "Vibrate when receiving calls", isOn: prefs.vibrate)
+                        ToggleRow(icon: "phone.arrow.down.left.fill", tint: Palette.accentGreen, tileBackground: Palette.successLight,
+                                  title: "Auto Answer", subtitle: "Answer calls when no other call is in progress", isOn: prefs.autoAnswer)
                     }
                     GroupSection(title: "Call Handling") {
                         ToggleRow(icon: "phone.badge.waveform.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
@@ -507,21 +473,14 @@ struct IncomingCallsSettingsScreen: View {
                         Button { showForwarding = true } label: {
                             IconRow(icon: "phone.arrow.right.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
                                     title: "Call Forwarding",
-                                    subtitle: store.forwardingDestination.map { String(localized: "Forwarding to \($0)") }
-                                        ?? String(localized: "Forward calls to another number"))
+                                    subtitle: store.primaryAccount.flatMap { store.forwardingState(for: $0.id) }.forwardingSummary)
                         }
                         .buttonStyle(.plain)
                         RowDivider()
                         ToggleRow(icon: "moon.fill", tint: Palette.pink, tileBackground: Palette.pinkLight,
-                                  title: "Do Not Disturb", subtitle: "Silence incoming calls and messages", isOn: prefs.doNotDisturb)
+                                  title: "Do Not Disturb", subtitle: "Turn calls away as busy", isOn: prefs.doNotDisturb)
                     }
-                    GroupSection(title: "Advanced") {
-                        ToggleRow(icon: "iphone.gen3", tint: Palette.purple, tileBackground: Palette.purpleLight,
-                                  title: "Flip to Mute", subtitle: "Mute ringing by flipping device", isOn: prefs.flipToMute)
-                        RowDivider()
-                        ToggleRow(icon: "speaker.wave.2.bubble.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
-                                  title: "Call Announce", subtitle: "Speak caller name when ringing", isOn: prefs.announceCaller)
-                    }
+                    PageNote(text: "Your iPhone rings and vibrates for calls using Settings › Sounds & Haptics. To hear who’s calling, turn on Announce Calls in your iPhone’s Siri settings.")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 24)
@@ -531,56 +490,123 @@ struct IncomingCallsSettingsScreen: View {
     }
 }
 
-/// Settings › Incoming Calls › Call Forwarding, as a page instead of a sheet.
-private struct ForwardingPage: View {
-    let current: String?
+/// Call forwarding for one account, read from and saved through the relay. Opened from
+/// Settings › Incoming Calls (first account) and from Account Details.
+struct CallForwardingPage: View {
+    @Environment(AppStore.self) private var store
+    let accountId: UUID
     let onClose: () -> Void
-    let onSave: (String?) -> Void
     @State private var enabled = false
     @State private var number = ""
+    @State private var loading = false
+    @State private var saving = false
     @State private var error: String?
 
     var body: some View {
-        SettingsPageLayout(title: "Call Forwarding", onBack: onClose) {
-            GroupSection(title: "Call Forwarding") {
-                Toggle("Enable call forwarding", isOn: $enabled)
-                    .tint(Palette.accentGreen)
-                    .appFont(size: 15, weight: .medium)
-                    .foregroundStyle(Palette.textPrimary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                RowDivider(leading: 20)
-                TextField("Forward to number", text: $number)
-                    .keyboardType(.phonePad)
-                    .disabled(!enabled)
-                    .appFont(size: 16)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
-                    .opacity(enabled ? 1 : 0.5)
-            }
-            if let error {
-                Text(verbatim: error)
-                    .appFont(size: 13)
-                    .foregroundStyle(Palette.accentRed)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-            }
-            PageNote(text: "Calls go to this number when forwarding is on. Your phone system saves the change.")
-            PageButton(title: "Save") {
-                let trimmed = number.trimmingCharacters(in: .whitespaces)
-                let valid = trimmed.count >= 2 && trimmed.allSatisfy { $0.isNumber || $0 == "+" || $0 == "*" || $0 == "#" }
-                if enabled && !valid {
-                    error = String(localized: "Enter a valid phone number or extension")
-                    return
-                }
-                onSave(enabled ? trimmed : nil)
-                onClose()
+        SettingsPageLayout(title: "Call Forwarding", onBack: { if !saving { onClose() } }) {
+            if !store.forwardingAvailable {
+                status("Not available", "Call forwarding isn’t available in this build.")
+            } else if !store.hasRelayCredential(accountId) {
+                status("Not set up", ForwardingResult.notConfigured.message ?? "")
+                PageButton(title: "Open Account Details") { store.screen = .accountDetail(accountId) }
+            } else {
+                form
             }
         }
-        .onAppear {
-            enabled = current != nil
-            number = current ?? ""
+        .task {
+            guard store.forwardingAvailable, store.hasRelayCredential(accountId) else { return }
+            show(store.forwardingState(for: accountId))
+            loading = true
+            let result = await store.refreshForwarding(accountId)
+            loading = false
+            if case let .success(state) = result { show(state) } else { error = result.message }
         }
+    }
+
+    @ViewBuilder private var form: some View {
+        GroupSection(title: "Call Forwarding") {
+            Toggle("Enable call forwarding", isOn: $enabled)
+                .tint(Palette.accentGreen)
+                .appFont(size: 15, weight: .medium)
+                .foregroundStyle(Palette.textPrimary)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .disabled(busy)
+            RowDivider(leading: 20)
+            TextField("Forward to number", text: $number)
+                .keyboardType(.phonePad)
+                .disabled(!enabled || busy)
+                .appFont(size: 16)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+                .opacity(enabled ? 1 : 0.5)
+        }
+        HStack(spacing: 8) {
+            if loading { ProgressView().controlSize(.small) }
+            Text(verbatim: loading ? String(localized: "Checking with your phone system…")
+                 : store.forwardingState(for: accountId).confirmedSummary)
+                .appFont(size: 13)
+                .foregroundStyle(Palette.textSecondary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        if let error {
+            Text(verbatim: error)
+                .appFont(size: 13)
+                .foregroundStyle(Palette.accentRed)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+        }
+        PageNote(text: "Your phone system forwards the calls, so forwarding works even when this app is closed.")
+        PageButton(title: saving ? "Saving…" : "Save", enabled: !busy) { save() }
+    }
+
+    private var busy: Bool { loading || saving }
+
+    private func status(_ title: LocalizedStringKey, _ detail: String) -> some View {
+        GroupSection(title: "Status") {
+            IconRow(icon: "phone.arrow.right.fill", tint: Palette.inactiveGray, tileBackground: Palette.backgroundGray,
+                    title: title, subtitle: detail) { EmptyView() }
+        }
+    }
+
+    private func show(_ state: ForwardingState?) {
+        enabled = state?.enabled ?? false
+        number = state?.destination ?? ""
+    }
+
+    private func save() {
+        let trimmed = number.trimmingCharacters(in: .whitespaces)
+        if enabled && !ForwardingRelay.isValidDestination(trimmed) {
+            error = String(localized: "Enter a valid phone number or extension")
+            return
+        }
+        error = nil
+        saving = true
+        Task {
+            let result = await store.setForwarding(ForwardingState(enabled: enabled, destination: enabled ? trimmed : nil), for: accountId)
+            saving = false
+            if case .success = result { onClose() } else { error = result.message }
+        }
+    }
+}
+
+extension Optional where Wrapped == ForwardingState {
+    /// One-line summary for settings rows.
+    var forwardingSummary: String {
+        if let state = self, state.enabled, let destination = state.destination {
+            return String(localized: "Forwarding to \(destination)")
+        }
+        return String(localized: "Forward calls to another number")
+    }
+
+    /// What the phone system last confirmed, for the forwarding page.
+    var confirmedSummary: String {
+        guard let state = self else { return String(localized: "Your phone system hasn’t confirmed a setting yet.") }
+        if state.enabled, let destination = state.destination {
+            return String(localized: "Your phone system confirmed: forwarding to \(destination).")
+        }
+        return String(localized: "Your phone system confirmed: forwarding is off.")
     }
 }
 
@@ -620,30 +646,9 @@ struct LanguageSettingsScreen: View {
     @Environment(AppStore.self) private var store
     @State private var languageTag = AppLanguagePreference.current
     @State private var restartNeeded = false
-    @AppStorage("autoTranslate") private var autoTranslate = true
-    @AppStorage("voiceAccent") private var accentTag = "en-US"
     @State private var expanded = false
-    @State private var showAccents = false
 
     var body: some View {
-        if showAccents {
-            SettingsPageLayout(title: "Voice Accent", onBack: { showAccents = false }) {
-                GroupSection(title: "Voice Accent") {
-                    ForEach(Array(appLanguages.enumerated()), id: \.element.id) { index, language in
-                        if index > 0 { RowDivider(leading: 20) }
-                        ChoiceRow(title: "\(language.flag)  \(language.label)", selected: language.tag == accentTag) {
-                            accentTag = language.tag
-                        }
-                    }
-                }
-                PageNote(text: "The accent used for spoken announcements, such as the caller's name.")
-            }
-        } else {
-            main
-        }
-    }
-
-    @ViewBuilder private var main: some View {
         let selected = appLanguages.first { $0.tag == languageTag } ?? appLanguages[0]
         VStack(spacing: 0) {
             BackHeader(title: "Language") { store.screen = .settings }
@@ -680,27 +685,18 @@ struct LanguageSettingsScreen: View {
                             .padding(.horizontal, 4)
                             .padding(.top, -12)
                     }
-                    GroupSection(title: "Voice & Translation", bordered: true) {
-                        ToggleRow(icon: "globe", tint: Palette.purple, tileBackground: Palette.purpleLight,
-                                  title: "Auto-Translate", subtitle: "Translate incoming messages", isOn: $autoTranslate)
-                        RowDivider(leading: 20)
-                        Button { showAccents = true } label: {
-                            IconRow(icon: "mic.fill", tint: Palette.pink, tileBackground: Palette.pinkLight,
-                                    title: "Voice Accent", subtitle: accentLabel)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    Text("This changes the text and menus in YeyoFone only. It doesn't translate calls or messages; see Translate.")
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .padding(.top, -12)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 24)
                 .padding(.bottom, 32)
             }
         }
-    }
-
-    private var accentLabel: String {
-        let american = String(localized: "American English")
-        return accentTag == "en-US" ? american : appLanguages.first { $0.tag == accentTag }?.label ?? american
     }
 
     private func languageRow(_ language: AppLanguage, trailing: String?, tint: Color) -> some View {
@@ -730,6 +726,11 @@ struct RecordingsScreen: View {
     @State private var recordings: [SavedRecording] = []
     @State private var player: AVAudioPlayer?
     @State private var playingID: URL?
+    @State private var pendingDelete: SavedRecording?
+    @State private var problem: String?
+
+    /// Playing a file would take over the call's audio, and deleting could hit the file being recorded.
+    private var inCall: Bool { store.activeCall != nil || store.incomingCall != nil }
 
     private var filtered: [SavedRecording] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -741,25 +742,14 @@ struct RecordingsScreen: View {
             BackHeader(title: "Recordings") { stopPlayback(); store.screen = .settings }
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    GroupSection(title: "Storage") {
-                        VStack(alignment: .leading, spacing: 0) {
-                            HStack {
-                                Text("Storage Used")
-                                    .appFont(size: 14, weight: .semibold)
-                                    .foregroundStyle(Palette.textPrimary)
-                                Spacer()
-                                Text(verbatim: "\(ByteCountFormatter.string(fromByteCount: recordings.reduce(0) { $0 + $1.bytes }, countStyle: .file)) / \(totalStorage)")
-                                    .appFont(size: 13)
-                                    .foregroundStyle(Palette.textSecondary)
-                            }
-                            Capsule().fill(Palette.borderLight).frame(height: 8).padding(.top, 12)
-                            Text("\(recordings.count) recordings saved")
-                                .appFont(size: 12)
-                                .foregroundStyle(Palette.inactiveGray)
-                                .padding(.top, 8)
-                        }
-                        .padding(20)
+                    if inCall {
+                        banner(String(localized: "Recordings can be played after the call ends."), color: Palette.accentBlue)
                     }
+                    if let problem {
+                        banner(problem, color: Palette.accentRed).onTapGesture { self.problem = nil }
+                    }
+                    storage
+                    PageNote(text: "Recordings are saved only on this phone. The other person isn’t told when you record, so check the rules where you and they are before recording.")
                     SearchField(placeholder: "Search recordings…", text: $query, background: Palette.glass)
                         .clipShape(Capsule())
                     Text("Recent Recordings").sectionLabelStyle().padding(.leading, 4)
@@ -778,6 +768,54 @@ struct RecordingsScreen: View {
         }
         .onAppear(perform: load)
         .onDisappear(perform: stopPlayback)
+        .onChange(of: inCall) { _, calling in if calling { stopPlayback() } }
+        .confirmationDialog("Delete recording?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible, presenting: pendingDelete) { recording in
+            Button("Delete", role: .destructive) { delete(recording) }
+        } message: { recording in
+            Text("Delete the recording of \(recording.title)? This can’t be undone.")
+        }
+    }
+
+    private var storage: some View {
+        let used = recordings.reduce(0) { $0 + $1.bytes }
+        let total = totalCapacity
+        return GroupSection(title: "Storage") {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Storage Used")
+                        .appFont(size: 14, weight: .semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                    Spacer()
+                    Text(verbatim: "\(ByteCountFormatter.string(fromByteCount: used, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))")
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                GeometryReader { geometry in
+                    let fraction = total > 0 ? min(max(Double(used) / Double(total), 0), 1) : 0
+                    Capsule().fill(Palette.borderLight)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Palette.accentBlue).frame(width: geometry.size.width * fraction)
+                        }
+                }
+                .frame(height: 8)
+                .padding(.top, 12)
+                Text("\(recordings.count) recordings saved")
+                    .appFont(size: 12)
+                    .foregroundStyle(Palette.inactiveGray)
+                    .padding(.top, 8)
+            }
+            .padding(20)
+        }
+    }
+
+    private func banner(_ text: String, color: Color) -> some View {
+        Text(verbatim: text)
+            .appFont(size: 14)
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 14).fill(color.opacity(0.12)))
     }
 
     private var emptyState: some View {
@@ -801,25 +839,40 @@ struct RecordingsScreen: View {
 
     private func row(_ recording: SavedRecording) -> some View {
         let playing = playingID == recording.url
-        return Button { toggle(recording) } label: {
-            HStack(spacing: 14) {
-                IconTile(icon: playing ? "pause.fill" : "play.fill", tint: Palette.accentBlue, background: Palette.primaryLight)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: recording.title)
-                        .appFont(size: 15, weight: .semibold)
-                        .foregroundStyle(Palette.textPrimary)
-                    Text(verbatim: "\(recording.durationText) · \(recording.date.formatted(date: .abbreviated, time: .shortened))")
-                        .appFont(size: 13)
-                        .foregroundStyle(Palette.textSecondary)
+        return HStack(spacing: 14) {
+            Button { toggle(recording) } label: {
+                HStack(spacing: 14) {
+                    IconTile(icon: playing ? "pause.fill" : "play.fill", tint: inCall ? Palette.inactiveGray : Palette.accentBlue,
+                             background: Palette.primaryLight)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: recording.title)
+                            .appFont(size: 15, weight: .semibold)
+                            .foregroundStyle(Palette.textPrimary)
+                            .lineLimit(1)
+                        Text(verbatim: "\(recording.durationText) · \(recording.date.formatted(date: .abbreviated, time: .shortened)) · \(ByteCountFormatter.string(fromByteCount: recording.bytes, countStyle: .file))")
+                            .appFont(size: 13)
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
                 }
-                Spacer(minLength: 8)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
-            .background(RoundedRectangle(cornerRadius: 20).fill(Palette.glass))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(playing ? Text("Pause \(recording.title)") : Text("Play \(recording.title)"))
+            Button { pendingDelete = recording } label: {
+                Image(systemName: "trash")
+                    .appFont(size: 16)
+                    .foregroundStyle(inCall ? Palette.inactiveGray : Palette.textSecondary)
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Delete \(recording.title)"))
         }
-        .buttonStyle(.plain)
+        .disabled(inCall)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Palette.glass))
     }
 
     private func load() { recordings = SavedRecording.all() }
@@ -827,12 +880,24 @@ struct RecordingsScreen: View {
     private func toggle(_ recording: SavedRecording) {
         if playingID == recording.url { stopPlayback(); return }
         stopPlayback()
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-        if let next = try? AVAudioPlayer(contentsOf: recording.url) {
+        guard !inCall else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let next = try AVAudioPlayer(contentsOf: recording.url)
+            guard next.play() else { throw CocoaError(.fileReadCorruptFile) }
             player = next
             playingID = recording.url
-            next.play()
+            problem = nil
+        } catch {
+            problem = String(localized: "This recording could not be played.")
         }
+    }
+
+    private func delete(_ recording: SavedRecording) {
+        if playingID == recording.url { stopPlayback() }
+        if !recording.delete() { problem = String(localized: "This recording could not be deleted.") }
+        load()
     }
 
     private func stopPlayback() {
@@ -841,35 +906,7 @@ struct RecordingsScreen: View {
         playingID = nil
     }
 
-    private var totalStorage: String {
-        let bytes = (try? URL.documentsDirectory.resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity) ?? 0
-        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-    }
-}
-
-/// A call recording saved in Documents/recordings.
-struct SavedRecording: Identifiable {
-    let url: URL
-    let bytes: Int64
-    let date: Date
-    let duration: TimeInterval
-
-    var id: URL { url }
-    var title: String { url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-", with: " ") }
-    var durationText: String { String(format: "%02d:%02d", Int(duration) / 60, Int(duration) % 60) }
-
-    static func all() -> [SavedRecording] {
-        let folder = URL.documentsDirectory.appending(path: "recordings", directoryHint: .isDirectory)
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
-        return files
-            .filter { ["wav", "m4a", "mp3"].contains($0.pathExtension.lowercased()) }
-            .map { url in
-                let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                let duration = (try? AVAudioPlayer(contentsOf: url))?.duration ?? 0
-                return SavedRecording(url: url, bytes: Int64(values?.fileSize ?? 0),
-                                      date: values?.contentModificationDate ?? .distantPast, duration: duration)
-            }
-            .sorted { $0.date > $1.date }
+    private var totalCapacity: Int64 {
+        Int64((try? URL.documentsDirectory.resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity) ?? 0)
     }
 }

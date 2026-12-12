@@ -5,6 +5,7 @@
 //  Settings › More: Advanced (diagnostics), Social (invite and share) and About (version and licenses).
 //
 
+import AVFoundation
 import Network
 import SwiftUI
 import UIKit
@@ -14,6 +15,9 @@ import UIKit
 struct AdvancedSettingsScreen: View {
     @Environment(AppStore.self) private var store
     @State private var network = NetworkMonitor()
+    @State private var microphone = AVAudioApplication.shared.recordPermission
+    @State private var currentOutput = AdvancedSettingsScreen.outputName()
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(EngineLog.settingKey) private var debugLog = false
     @State private var logSize: Int64 = 0
 
@@ -26,6 +30,14 @@ struct AdvancedSettingsScreen: View {
                         IconRow(icon: network.icon, tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
                                 title: "Connection", subtitle: network.label) { EmptyView() }
                     }
+                    GroupSection(title: "Microphone") {
+                        microphoneRow
+                    }
+                    GroupSection(title: "Audio output") {
+                        IconRow(icon: "speaker.wave.2.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
+                                title: LocalizedStringKey(currentOutput.isEmpty ? String(localized: "Chosen when a call starts") : currentOutput),
+                                subtitle: String(localized: "Available: \(store.availableRoutes.map(\.label).joined(separator: ", "))")) { EmptyView() }
+                    }
                     GroupSection(title: "Accounts") {
                         if store.accounts.isEmpty {
                             InfoRow(title: String(localized: "No accounts"), detail: String(localized: "Add a SIP account in Settings › Accounts"))
@@ -36,6 +48,17 @@ struct AdvancedSettingsScreen: View {
                             InfoRow(title: account.displayName, detail: "sip:\(account.username)@\(account.domain)") {
                                 StatusBadge(label: label, color: color)
                             }
+                            // Say why, and what to do, when the account isn't simply working.
+                            let detail = store.registrationDetail[account.id]
+                            let diagnosis = AccountDiagnosis.make(
+                                enabled: account.enabled, online: network.isOnline,
+                                state: store.registration[account.id] ?? .notRegistered,
+                                failureKind: detail?.failureKind ?? 0, sipCode: detail?.sipCode ?? 0)
+                            if ![.working, .connecting, .turnedOff].contains(diagnosis.cause) {
+                                RowDivider(leading: 16)
+                                InfoRow(title: diagnosis.cause.title + (diagnosis.code.map { " (\($0))" } ?? ""),
+                                        detail: diagnosis.cause.fix ?? "")
+                            }
                         }
                     }
                     GroupSection(title: "Audio codecs") {
@@ -43,6 +66,14 @@ struct AdvancedSettingsScreen: View {
                             if index > 0 { RowDivider(leading: 16) }
                             InfoRow(title: codec.name, detail: codec.detail)
                         }
+                    }
+                    GroupSection(title: "Support") {
+                        ShareLink(item: supportReport, subject: Text("YeyoFone diagnostics")) {
+                            IconRow(icon: "square.and.arrow.up", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
+                                    title: "Share diagnostics",
+                                    subtitle: String(localized: "Your extension and server address, no passwords."))
+                        }
+                        .buttonStyle(.plain)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         GroupSection(title: "Debugging") {
@@ -69,6 +100,10 @@ struct AdvancedSettingsScreen: View {
                 .padding(.bottom, 32)
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            // Back from Settings, the answer may have changed.
+            if phase == .active { microphone = AVAudioApplication.shared.recordPermission; currentOutput = Self.outputName() }
+        }
         .onChange(of: debugLog) { _, on in
             if on { EngineLog.start() } else { EngineLog.stop() }
             refreshLogSize()
@@ -82,6 +117,59 @@ struct AdvancedSettingsScreen: View {
         }
     }
 
+    /// The name of the output the system is using right now, such as "Speaker" or "AirPods".
+    static func outputName() -> String {
+        AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portName).joined(separator: ", ")
+    }
+
+    /// The text shared with support: facts about this phone and each account, never a password.
+    private var supportReport: String {
+        var system = utsname()
+        uname(&system)
+        let model = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let info = Bundle.main.infoDictionary
+        let accounts = store.accounts.map { account in
+            let detail = store.registrationDetail[account.id]
+            return ReportAccount(
+                identity: "\(account.username)@\(account.domain)", transport: account.transport.rawValue.uppercased(),
+                port: account.port, encryption: account.srtpEnabled ? "required" : "optional", srtp: account.srtpEnabled,
+                ice: account.iceEnabled, enabled: account.enabled,
+                diagnosis: AccountDiagnosis.make(
+                    enabled: account.enabled, online: network.isOnline, state: store.registration[account.id] ?? .notRegistered,
+                    failureKind: detail?.failureKind ?? 0, sipCode: detail?.sipCode ?? 0))
+        }
+        return DiagnosticsReport.build(
+            generatedAt: Date(),
+            app: "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))",
+            system: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)", device: model,
+            network: network.reportWord,
+            microphone: { switch microphone { case .granted: "allowed"; case .denied: "not allowed"; default: "not asked" } }(),
+            audioOutput: "\(currentOutput.isEmpty ? "not chosen" : currentOutput) (available: \(store.availableRoutes.map { $0.rawValue.lowercased() }.joined(separator: ", ")))",
+            accounts: accounts, codecs: Codec.supported.map(\.reportName))
+    }
+
+    /// Whether the microphone is allowed, with a way to the system setting when it isn't.
+    @ViewBuilder private var microphoneRow: some View {
+        switch microphone {
+        case .granted:
+            IconRow(icon: "mic.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
+                    title: "Allowed", subtitle: String(localized: "Other people can hear you on calls.")) { EmptyView() }
+        case .denied:
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            } label: {
+                IconRow(icon: "mic.slash.fill", tint: Palette.accentRed, tileBackground: Palette.orangeLight,
+                        title: "Not allowed",
+                        subtitle: String(localized: "Tap to open settings and allow the microphone, or people won't hear you.")) { EmptyView() }
+            }
+            .buttonStyle(.plain)
+        default:
+            IconRow(icon: "mic", tint: Palette.textSecondary, tileBackground: Palette.backgroundGray,
+                    title: "Not asked yet",
+                    subtitle: String(localized: "You'll be asked when you make or answer your first call.")) { EmptyView() }
+        }
+    }
+
     private func refreshLogSize() {
         let attributes = try? FileManager.default.attributesOfItem(atPath: EngineLog.url.path())
         logSize = attributes?[.size] as? Int64 ?? 0
@@ -92,11 +180,13 @@ struct AdvancedSettingsScreen: View {
 private struct Codec {
     let name: String
     let detail: String
+    /// The name as the SDP uses it, for support summaries.
+    let reportName: String
 
     static let supported = [
-        Codec(name: "G.722", detail: String(localized: "Wideband, 16 kHz")),
-        Codec(name: "G.711 μ-law (PCMU)", detail: String(localized: "Narrowband, 8 kHz")),
-        Codec(name: "G.711 A-law (PCMA)", detail: String(localized: "Narrowband, 8 kHz")),
+        Codec(name: "G.722", detail: String(localized: "Wideband, 16 kHz"), reportName: "G722/16000"),
+        Codec(name: "G.711 μ-law (PCMU)", detail: String(localized: "Narrowband, 8 kHz"), reportName: "PCMU/8000"),
+        Codec(name: "G.711 A-law (PCMA)", detail: String(localized: "Narrowband, 8 kHz"), reportName: "PCMA/8000"),
     ]
 }
 
@@ -114,6 +204,17 @@ private final class NetworkMonitor {
     }
 
     deinit { monitor.cancel() }
+
+    var isOnline: Bool { path?.status == .satisfied }
+
+    /// A fixed English word for support summaries.
+    var reportWord: String {
+        guard let path, path.status == .satisfied else { return "offline" }
+        if path.usesInterfaceType(.wifi) { return "wifi" }
+        if path.usesInterfaceType(.cellular) { return "mobile data" }
+        if path.usesInterfaceType(.wiredEthernet) { return "ethernet" }
+        return "connected"
+    }
 
     var label: String {
         guard let path, path.status == .satisfied else { return String(localized: "Offline") }

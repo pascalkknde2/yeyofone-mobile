@@ -12,13 +12,21 @@ import SwiftUI
 
 struct AccountsScreen: View {
     @Environment(AppStore.self) private var store
-    @State private var selectedTab = 0
-    private let tabs = ["SIP", "IAX", "WebRTC"]
+    @State private var scanning = false
+    @State private var manualEntry = false
+    @State private var draft: ScannedSipAccount?
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
+                // Only SIP accounts can be created and registered. IAX and WebRTC were listed as empty
+                // choices; they come back only with a concrete provider and an interoperability test (M17).
                 TabHeader(title: "SIP accounts") {
+                    Button { scanning = true } label: {
+                        Image(systemName: "qrcode.viewfinder")
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Scan SIP account QR code")
                     Button { store.screen = .accountEditor(nil) } label: {
                         Image(systemName: "plus")
                             .appFont(size: 20, weight: .medium)
@@ -27,13 +35,10 @@ struct AccountsScreen: View {
                     }
                     .accessibilityLabel("Add account")
                 }
-                ChipTabs(titles: tabs, selection: $selectedTab, fontSize: 12)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 16)
             }
             .padding(.top, 6)
 
-            if selectedTab == 0, !store.accounts.isEmpty {
+            if !store.accounts.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         ForEach(store.accounts) { account in
@@ -45,9 +50,26 @@ struct AccountsScreen: View {
                 }
             } else {
                 EmptyStateView(
-                    title: "No \(tabs[selectedTab]) accounts found",
-                    subtitle: selectedTab == 0 ? "Tap the + button to add a SIP account" : "This account type is not supported yet"
+                    title: "No SIP accounts found",
+                    subtitle: "Tap + to enter account details or scan a SIP account QR code."
                 )
+            }
+        }
+        .sheet(isPresented: $scanning, onDismiss: {
+            if let draft {
+                self.draft = nil
+                store.screen = .accountEditor(nil, scanned: draft)
+            } else if manualEntry {
+                manualEntry = false
+                store.screen = .accountEditor(nil)
+            }
+        }) {
+            AccountScanner(onManual: {
+                manualEntry = true
+                scanning = false
+            }) { result in
+                draft = result
+                scanning = false
             }
         }
     }
@@ -92,10 +114,29 @@ struct AccountDetailScreen: View {
     @Environment(AppStore.self) private var store
     let accountId: UUID
     @State private var confirmSignOut = false
+    @State private var showForwarding = false
+    @State private var importingCredential = false
+    @State private var confirmRemoveCredential = false
 
     var body: some View {
         if let account = store.accounts.first(where: { $0.id == accountId }) {
-            if confirmSignOut {
+            if showForwarding {
+                CallForwardingPage(accountId: account.id, onClose: { showForwarding = false })
+            } else if importingCredential {
+                ImportRelayCredentialPage(accountId: account.id, onClose: { importingCredential = false })
+            } else if confirmRemoveCredential {
+                ConfirmPage(
+                    title: "Remove Credential",
+                    heading: String(localized: "Remove the relay credential?"),
+                    message: String(localized: "This device will no longer be able to change call forwarding for this account. Forwarding already set on your phone system stays as it is."),
+                    actionTitle: "Remove",
+                    onConfirm: {
+                        confirmRemoveCredential = false
+                        store.removeRelayCredential(for: account.id)
+                    },
+                    onCancel: { confirmRemoveCredential = false }
+                )
+            } else if confirmSignOut {
                 ConfirmPage(
                     title: "Sign Out",
                     heading: String(localized: "Sign out of \(account.displayName)?"),
@@ -161,11 +202,69 @@ struct AccountDetailScreen: View {
                         HairlineDivider()
                         SwitchRow(label: "Do Not Disturb", isOn: preferences.doNotDisturb)
                     }
+                    if store.forwardingAvailable {
+                        forwardingSection(account)
+                    }
                     actionButtons(account, state: state)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 40)
             }
+        }
+    }
+
+    private func forwardingSection(_ account: SipAccount) -> some View {
+        let hasCredential = store.hasRelayCredential(account.id)
+        return DetailSection(title: "Call Forwarding") {
+            Button { showForwarding = true } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Call Forwarding")
+                            .appFont(size: 15, weight: .medium)
+                            .foregroundStyle(Palette.textPrimary)
+                        Text(verbatim: hasCredential ? store.forwardingState(for: account.id).forwardingSummary
+                             : String(localized: "Not set up"))
+                            .appFont(size: 13)
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(Palette.inactiveGray)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            HairlineDivider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Relay credential")
+                    .appFont(size: 15, weight: .medium)
+                    .foregroundStyle(Palette.textPrimary)
+                if let scope = store.relayCredentialScope(for: account.id) {
+                    Text(verbatim: String(localized: "Tenant \(scope.tenant) · device \(scope.device)"))
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                } else {
+                    Text("Not set up. Import the credential from your administrator.")
+                        .appFont(size: 13)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                HStack(spacing: 20) {
+                    Button(hasCredential ? "Replace" : "Import") { importingCredential = true }
+                    if hasCredential {
+                        Button("Remove", role: .destructive) { confirmRemoveCredential = true }
+                            .foregroundStyle(Palette.accentRed)
+                    }
+                }
+                .appFont(size: 15, weight: .semibold)
+                .padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
+        .task(id: account.id) {
+            if hasCredential { await store.refreshForwarding(account.id) }
         }
     }
 
@@ -225,6 +324,14 @@ struct AccountDetailScreen: View {
             }
             .disabled(state == .registering)
             .opacity(state == .registering ? 0.6 : 1)
+
+            Button { store.screen = .setupTest(account.id) } label: {
+                Text("Test your setup")
+                    .appFont(size: 16, weight: .semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(Palette.textPrimary.opacity(0.08)))
+            }
 
             if account.enabled {
                 Button { confirmSignOut = true } label: {
@@ -325,6 +432,7 @@ private struct SwitchRow: View {
 struct AccountEditorScreen: View {
     @Environment(AppStore.self) private var store
     let existing: SipAccount?
+    var scanned: ScannedSipAccount? = nil
 
     @State private var displayName = ""
     @State private var username = ""
@@ -338,6 +446,7 @@ struct AccountEditorScreen: View {
     @State private var stun = ""
     @State private var turn = ""
     @State private var turnUsername = ""
+    @State private var turnPassword = ""
     @State private var ice = false
     @State private var srtp = false
     @State private var expiry = "300"
@@ -387,14 +496,16 @@ struct AccountEditorScreen: View {
                         EditorField(label: "Registrar URI", text: $registrar, keyboard: .URL)
                         EditorField(label: "Outbound proxy URI (optional)", text: $proxy, keyboard: .URL)
                         EditorField(label: "Port", text: $port, keyboard: .numberPad)
-                        Picker("Transport", selection: $transport) {
+                        Picker("Transport", selection: Binding(get: { transport }, set: { next in
+                            if port == (transport == .tls ? "5061" : "5060") {
+                                port = next == .tls ? "5061" : "5060"
+                            }
+                            transport = next
+                            srtp = next == .tls
+                        })) {
                             ForEach(TransportProtocol.allCases) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
-                        .onChange(of: transport) { _, new in
-                            // SRTP needs TLS signaling; new TLS accounts default to it.
-                            if new != .tls { srtp = false } else if existing == nil { srtp = true }
-                        }
                         EditorField(label: "Registration expiry seconds", text: $expiry, keyboard: .numberPad)
                     }
                     EditorLabel("Network & security")
@@ -402,6 +513,9 @@ struct AccountEditorScreen: View {
                         EditorField(label: "STUN server (optional)", text: $stun, keyboard: .URL)
                         EditorField(label: "TURN server (optional)", text: $turn, keyboard: .URL)
                         EditorField(label: "TURN username (optional)", text: $turnUsername)
+                        if !turn.isEmpty {
+                            EditorField(label: "TURN password", text: $turnPassword, secure: true)
+                        }
                         CheckRow(label: "Enable ICE", isOn: $ice)
                         CheckRow(label: "Require SRTP media (TLS only)", isOn: $srtp, enabled: transport == .tls)
                     }
@@ -442,6 +556,17 @@ struct AccountEditorScreen: View {
     }
 
     private func load() {
+        if let scanned {
+            displayName = scanned.displayName
+            username = scanned.username
+            authUsername = scanned.username
+            domain = scanned.domain
+            registrar = scanned.registrar
+            port = String(scanned.port)
+            transport = scanned.transport
+            srtp = scanned.requiredSRTP
+            return
+        }
         guard let existing else { return }
         displayName = existing.displayName
         username = existing.username
@@ -475,11 +600,6 @@ struct AccountEditorScreen: View {
             error = String(localized: "Display name, SIP username and domain are required")
             return
         }
-        guard transport != .tls else {
-            // The iOS engine is built without TLS for now; see docs/pjsip-build.md.
-            error = String(localized: "TLS isn't available on iOS yet. Use UDP or TCP.")
-            return
-        }
         guard existing != nil || !password.isEmpty else {
             error = String(localized: "A password is required for a new account")
             return
@@ -492,24 +612,19 @@ struct AccountEditorScreen: View {
             error = String(localized: "Registration expiry must be between 60 and 86400 seconds")
             return
         }
-        if ice, stun.trimmingCharacters(in: .whitespaces).isEmpty {
-            error = String(localized: "ICE needs a STUN server")
-            return
-        }
-        let trimmedRegistrar = registrar.trimmingCharacters(in: .whitespaces)
         let account = SipAccount(
             id: existing?.id ?? UUID(),
             displayName: name,
             username: user,
             authenticationUsername: authUsername.isEmpty ? user : authUsername,
             domain: host,
-            registrarUri: trimmedRegistrar.isEmpty || trimmedRegistrar.hasPrefix("sip:") ? trimmedRegistrar : "sip:\(trimmedRegistrar)",
-            outboundProxyUri: proxy,
+            registrarUri: registrar.trimmingCharacters(in: .whitespaces),
+            outboundProxyUri: proxy.trimmingCharacters(in: .whitespaces),
             port: portValue,
             transport: transport,
-            stunServer: stun,
-            turnServer: turn,
-            turnUsername: turnUsername,
+            stunServer: stun.trimmingCharacters(in: .whitespaces).lowercased(),
+            turnServer: turn.trimmingCharacters(in: .whitespaces).lowercased(),
+            turnUsername: turnUsername.trimmingCharacters(in: .whitespaces),
             iceEnabled: ice,
             srtpEnabled: srtp,
             registrationExpirySeconds: expiryValue,
@@ -517,10 +632,12 @@ struct AccountEditorScreen: View {
             callerId: callerId,
             enabled: existing?.enabled ?? true
         )
-        // The password goes straight to the Keychain and isn't kept in UI state.
-        let secret = password
+        guard store.save(account, password: password, turnPassword: turnPassword) else {
+            error = store.notice
+            return
+        }
         password = ""
-        store.save(account, password: secret)
+        turnPassword = ""
         store.screen = existing == nil ? .accounts : .accountDetail(account.id)
     }
 }
@@ -609,6 +726,43 @@ private struct CheckRow: View {
 }
 
 /// A destructive action confirmed on its own page instead of an alert.
+/// Paste the relay device credential an administrator issued for this account.
+private struct ImportRelayCredentialPage: View {
+    @Environment(AppStore.self) private var store
+    let accountId: UUID
+    let onClose: () -> Void
+    @State private var json = ""
+    @State private var error: String?
+
+    var body: some View {
+        SettingsPageLayout(title: "Relay Credential", onBack: onClose) {
+            PageNote(text: "Paste the device credential your administrator issued for this account. It lets this device change call forwarding on your phone system.")
+            TextEditor(text: $json)
+                .appFont(size: 13, design: .monospaced)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .frame(minHeight: 160)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Palette.glass))
+                .onChange(of: json) { error = nil }
+            if let error {
+                Text(verbatim: error)
+                    .appFont(size: 13)
+                    .foregroundStyle(Palette.accentRed)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+            }
+            PageButton(title: "Import", enabled: !json.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                if let message = store.importRelayCredential(json, for: accountId) {
+                    error = message
+                } else {
+                    onClose()
+                }
+            }
+        }
+    }
+}
+
 private struct ConfirmPage: View {
     let title: LocalizedStringKey
     let heading: String

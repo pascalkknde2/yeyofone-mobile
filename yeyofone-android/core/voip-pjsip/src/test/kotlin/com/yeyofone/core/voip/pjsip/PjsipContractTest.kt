@@ -45,7 +45,7 @@ class PjsipContractTest {
 
         override fun create() = Unit
         override fun initialize(configuration: PjsipEngineConfiguration) = Unit
-        override fun createTransports(transports: Set<SipTransport>) = Unit
+        override fun createTransports(transports: Set<SipTransport>, localPorts: Map<SipTransport, Int>) = Unit
         override fun start() = Unit
         override fun destroy() = Unit
         override fun setCallEventListener(callback: (NativeCallEvent) -> Unit) { callListener = callback }

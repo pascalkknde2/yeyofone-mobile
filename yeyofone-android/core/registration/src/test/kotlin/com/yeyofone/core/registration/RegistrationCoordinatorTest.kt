@@ -163,6 +163,56 @@ class RegistrationCoordinatorTest {
     }
 
     @Test
+    fun `a network switch hands PJSIP the IP change and follows its re-registration`() = runTest {
+        val id = SipAccountId("one")
+        val gateway = FakeGateway { NativeRegistrationEvent(id, 200, "OK", 300) }
+        val changes = MutableSharedFlow<Unit>()
+        val manager = manager(mapOf(id to account(id)), gateway, changes) { awaitCancellation() }
+        manager.register(id)
+        runCurrent()
+        assertEquals(1, gateway.registrationRequests[id])
+
+        gateway.onNetworkChange = { gateway.emit(NativeRegistrationEvent(id, 200, "OK", 600)) }
+        changes.emit(Unit)
+        runCurrent()
+
+        assertEquals(1, gateway.networkChanges)
+        // The IP change's own REGISTER is followed; no second registration is requested.
+        assertEquals(1, gateway.registrationRequests[id])
+        val state = assertIs<RegistrationState.Registered>(manager.observe(id).value)
+        assertEquals(Instant.parse("2026-09-15T12:10:00Z"), state.expiresAt)
+    }
+
+    @Test
+    fun `a failed re-registration after a network switch falls back to registering again`() = runTest {
+        val id = SipAccountId("one")
+        val gateway = FakeGateway { NativeRegistrationEvent(id, 200, "OK", 300) }
+        val changes = MutableSharedFlow<Unit>()
+        val manager = manager(mapOf(id to account(id)), gateway, changes) { awaitCancellation() }
+        manager.register(id)
+        runCurrent()
+
+        gateway.onNetworkChange = { gateway.emit(NativeRegistrationEvent(id, 408, "Request Timeout", 0)) }
+        changes.emit(Unit)
+        runCurrent()
+
+        assertEquals(2, gateway.registrationRequests[id])
+        assertIs<RegistrationState.Registered>(manager.observe(id).value)
+    }
+
+    @Test
+    fun `network changes ignore the first network and report switches and returns`() = runTest {
+        val seen = mutableListOf<Unit>()
+        networkChanges(kotlinx.coroutines.flow.flowOf("wifi|1", "wifi|1", "cell|2", null, "cell|2", "cell|3", "wifi|1"))
+            .collect { seen += it }
+        // cell|2 (switch), cell|2 after a loss (return), cell|3 (new address), wifi|1 (switch back).
+        assertEquals(4, seen.size)
+        val none = mutableListOf<Unit>()
+        networkChanges(kotlinx.coroutines.flow.flowOf(null, "wifi|1", "wifi|1")).collect { none += it }
+        assertTrue(none.isEmpty())
+    }
+
+    @Test
     fun `SIP and native failures map to typed safe errors`() {
         val id = SipAccountId("mapping")
         assertIs<VoipError.Authentication>(NativeRegistrationEvent(id, 401, "raw", 0).toVoipError())
@@ -185,12 +235,16 @@ class RegistrationCoordinatorTest {
     private fun kotlinx.coroutines.test.TestScope.manager(
         accounts: Map<SipAccountId, SipAccount>,
         gateway: FakeGateway,
+        changes: Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
         delay: suspend (Long) -> Unit,
     ) = RegistrationCoordinator(
         FakeAccounts(accounts),
         AccountSecretProvider { _, consumer -> consumer("test-only".toCharArray()); true },
         gateway,
-        NetworkStatus { MutableStateFlow(true) },
+        object : NetworkStatus {
+            override fun online(): Flow<Boolean> = MutableStateFlow(true)
+            override fun changes(): Flow<Unit> = changes
+        },
         backgroundScope,
         Clock.fixed(Instant.parse("2026-09-15T12:00:00Z"), ZoneOffset.UTC),
         Random(1),
@@ -221,6 +275,9 @@ class RegistrationCoordinatorTest {
         override val events: Flow<NativeRegistrationEvent> = mutableEvents
         val registrationRequests = mutableMapOf<SipAccountId, Int>()
         val removed = mutableListOf<SipAccountId>()
+        var networkChanges = 0
+        var onNetworkChange: suspend () -> Unit = {}
+        override suspend fun handleNetworkChange() { networkChanges++; onNetworkChange() }
         override suspend fun createOrUpdate(account: SipAccount, password: CharArray) { createCount++ }
         override suspend fun setRegistration(accountId: SipAccountId, renew: Boolean) {
             if (renew) {

@@ -6,11 +6,13 @@ import com.yeyofone.core.voip.SipEngine
 import com.yeyofone.core.voip.SipHandoffGateway
 import com.yeyofone.core.voip.SipPeerMessageGateway
 import com.yeyofone.core.voip.SipRegistrationGateway
+import com.yeyofone.core.voip.SipTextGateway
 import com.yeyofone.core.voip.VoipBackend
 import com.yeyofone.core.voip.VoipBackendSelection
 import com.yeyofone.core.voip.nexacore.NexaCoreEngine
 import com.yeyofone.core.voip.nexacore.NexaCorePort
 import com.yeyofone.core.voip.nexacore.UnsupportedPeerMessages
+import com.yeyofone.core.voip.nexacore.UnsupportedTextMessages
 import com.yeyofone.core.voip.pjsip.AudioCodecInfo
 import com.yeyofone.core.voip.pjsip.PjsipEngine
 import com.yeyofone.core.voip.pjsip.PjsipEngineConfiguration
@@ -23,6 +25,7 @@ internal class VoipStack(
     val calls: SipCallGateway,
     val handoff: SipHandoffGateway,
     val peers: SipPeerMessageGateway,
+    val texts: SipTextGateway,
     val audioCodecs: suspend () -> List<AudioCodecInfo>,
     private val nativeLibraryMessage: String,
     val close: () -> Unit,
@@ -49,7 +52,7 @@ internal class VoipStack(
         private fun pjsip(configuration: PjsipEngineConfiguration): VoipStack {
             val engine = PjsipEngine.create(configuration)
             return VoipStack(
-                VoipBackend.PJSIP, engine, engine, engine, engine, engine, engine::audioCodecs,
+                VoipBackend.PJSIP, engine, engine, engine, engine, engine, engine, engine::audioCodecs,
                 PjsipEngine.NATIVE_LIBRARY_UNAVAILABLE, engine::close,
             )
         }
@@ -57,7 +60,7 @@ internal class VoipStack(
         private fun nexaCore(port: () -> NexaCorePort): VoipStack {
             val engine = NexaCoreEngine.create(portFactory = port)
             return VoipStack(
-                VoipBackend.NEXACORE, engine, engine, engine, engine, UnsupportedPeerMessages, { emptyList() },
+                VoipBackend.NEXACORE, engine, engine, engine, engine, UnsupportedPeerMessages, UnsupportedTextMessages, { emptyList() },
                 NexaCoreEngine.NATIVE_LIBRARY_UNAVAILABLE, engine::close,
             )
         }

@@ -22,6 +22,12 @@ internal class RelayPushHandler(
     private val context: Context,
     private val scope: CoroutineScope,
     private val callManager: CallManager,
+    /**
+     * Sends a fresh SIP REGISTER for every enabled account. The PBX holds a wake-up call until it
+     * sees one, and a phone that is awake but whose registration went stale would otherwise never
+     * send it, because starting the already-running service does nothing.
+     */
+    private val reregisterAccounts: suspend () -> Unit = {},
     private val now: () -> Double = { System.currentTimeMillis() / 1000.0 },
 ) {
     private val lock = Any()
@@ -39,7 +45,10 @@ internal class RelayPushHandler(
         }
         Log.i(TAG, "relay push type=${push.javaClass.simpleName} call=${push.callId} decision=$decision")
         when (decision) {
-            PushLedger.Decision.WAKE -> IncomingCallService.start(context)
+            PushLedger.Decision.WAKE -> {
+                IncomingCallService.start(context)
+                scope.launch { runCatching { reregisterAccounts() } }
+            }
             PushLedger.Decision.CANCEL -> scope.launch { reconcileCancel(push.callId) }
             else -> Unit
         }

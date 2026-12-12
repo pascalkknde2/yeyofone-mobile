@@ -3,7 +3,7 @@
 //  Yeyofone
 //
 //  Port of yeyofone-android ui/chat/ChatScreen.kt and components/ChatComponents.kt.
-//  Chat has no backend yet; the screen starts empty until a conversation is opened.
+//  Text goes through the PBX (see TextChat.swift); the screen starts empty until a conversation is opened.
 //
 
 import SwiftUI
@@ -30,7 +30,8 @@ struct ChatScreen: View {
                                 .padding(.vertical, 8)
                         }
                         ForEach(store.chatMessages) { message in
-                            MessageBubble(message: message) { toast = String(localized: "Coming soon") }
+                            MessageBubble(message: message, onPlayVoice: { toast = String(localized: "Coming soon") },
+                                          onRetry: { store.retryChat(message.id) })
                                 .id(message.id)
                         }
                         if store.contactTyping {
@@ -63,7 +64,7 @@ struct ChatScreen: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Button { store.screen = .home } label: {
+            Button { store.screen = .messages } label: {
                 Image(systemName: "arrow.left").frame(width: 40, height: 40)
             }
             .accessibilityLabel("Back")
@@ -90,14 +91,17 @@ struct ChatScreen: View {
                 }
             }
             Spacer()
-            Button { store.startCall(to: store.contacts.first { $0.displayName == store.chatContactName }?.number ?? store.chatContactName) } label: {
+            Button { store.startCall(to: store.chatContactNumber.isEmpty ? store.chatContactName : store.chatContactNumber) } label: {
                 Image(systemName: "phone.fill").frame(width: 40, height: 40)
             }
             .accessibilityLabel("Voice call")
+            #if DEBUG
+            // The Team room is a preview with sample participants (M12): reachable in debug builds only.
             Button { store.teamRoomOpen = true } label: {
                 Image(systemName: "video.fill").frame(width: 40, height: 40)
             }
             .accessibilityLabel("Video call")
+            #endif
         }
         .appFont(size: 17, weight: .medium)
         .foregroundStyle(Palette.textPrimary)
@@ -107,34 +111,53 @@ struct ChatScreen: View {
 
     private var inputBar: some View {
         let canSend = !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return HStack(alignment: .bottom, spacing: 10) {
+        return HStack(alignment: .bottom, spacing: 4) {
             Button { toast = String(localized: "Coming soon") } label: {
-                Image(systemName: "paperclip")
-                    .foregroundStyle(Palette.textSecondary)
+                Image(systemName: "plus")
+                    .appFont(size: 22, weight: .medium)
+                    .foregroundStyle(Palette.accentBlue)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(Palette.backgroundGray))
             }
             .accessibilityLabel("Attach file")
             TextField("Type a message…", text: $input, axis: .vertical)
                 .appFont(size: 15)
                 .lineLimit(1...5)
                 .tint(Palette.accentBlue)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 22).fill(Palette.backgroundGray))
-                .onSubmit(send)
-            Button(action: send) {
-                Image(systemName: "paperplane.fill")
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(canSend ? Palette.accentBlue : Palette.inactiveGray))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(RoundedRectangle(cornerRadius: 20).fill(Palette.backgroundGray))
+                .padding(.vertical, 2)
+                .onSubmit { if canSend { send() } }
+            if canSend {
+                Button(action: send) {
+                    Image(systemName: "paperplane.fill")
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(Palette.accentBlue))
+                }
+                .padding(.leading, 4)
+                .accessibilityLabel("Send message")
+                .transition(.scale.combined(with: .opacity))
+            } else {
+                Group {
+                    Button { toast = String(localized: "Coming soon") } label: {
+                        Image(systemName: "camera").frame(width: 40, height: 40)
+                    }
+                    .accessibilityLabel("Camera")
+                    Button { toast = String(localized: "Coming soon") } label: {
+                        Image(systemName: "mic").frame(width: 40, height: 40)
+                    }
+                    .accessibilityLabel("Record voice message")
+                }
+                .appFont(size: 19)
+                .foregroundStyle(Palette.textSecondary)
+                .transition(.opacity)
             }
-            .disabled(!canSend)
-            .accessibilityLabel("Send message")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Palette.glass)
+        .animation(.easeOut(duration: 0.15), value: canSend)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .background(Palette.glass.ignoresSafeArea(edges: .bottom))
     }
 
     private func send() {
@@ -146,6 +169,7 @@ struct ChatScreen: View {
 private struct MessageBubble: View {
     let message: ChatMessage
     let onPlayVoice: () -> Void
+    let onRetry: () -> Void
 
     var body: some View {
         let outgoing = message.isOutgoing
@@ -170,11 +194,7 @@ private struct MessageBubble: View {
                 }
                 HStack(spacing: 3) {
                     Text(message.timestamp).appFont(size: 10)
-                    if outgoing {
-                        Image(systemName: message.status == .sent ? "checkmark" : "checkmark.circle.fill")
-                            .appFont(size: 10, weight: .semibold)
-                            .accessibilityLabel("Message status")
-                    }
+                    if outgoing { statusMark }
                 }
                 .foregroundStyle(meta)
             }
@@ -187,6 +207,23 @@ private struct MessageBubble: View {
             if !outgoing { Spacer(minLength: 60) }
         }
         .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private var statusMark: some View {
+        switch message.status {
+        case .sending:
+            Text("Sending…").appFont(size: 10).accessibilityLabel("Sending")
+        case .failed:
+            Button(action: onRetry) {
+                Text("Not delivered · Tap to retry").appFont(size: 10, weight: .bold).foregroundStyle(.white)
+            }
+            .accessibilityLabel("Not delivered, retry")
+        case .sent:
+            Image(systemName: "checkmark").appFont(size: 10, weight: .semibold).accessibilityLabel("Sent")
+        default:
+            Image(systemName: "checkmark.circle.fill").appFont(size: 10, weight: .semibold).accessibilityLabel("Delivered")
+        }
     }
 
     private func voiceMessage(foreground: Color) -> some View {

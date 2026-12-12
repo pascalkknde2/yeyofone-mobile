@@ -144,20 +144,22 @@ private struct DialKeyStyle: ButtonStyle {
 
 /// The large typed number with its backspace button, shared by the dial, transfer and consult screens.
 struct DialedNumberDisplay: View {
-    let number: String
+    @Binding var number: String
     var placeholder: LocalizedStringKey = "Enter number"
-    let onBackspace: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
-            (number.isEmpty ? Text(placeholder) : Text(verbatim: number))
+            TextField(placeholder, text: $number)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
                 .appFont(size: number.isEmpty ? 16 : 32, weight: number.isEmpty ? .regular : .medium)
                 .tracking(number.isEmpty ? 0 : 1)
                 .foregroundStyle(number.isEmpty ? Palette.inactiveGray : Palette.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.6)
-            Button(action: onBackspace) {
+            Button { number = String(number.dropLast()) } label: {
                 Image(systemName: "delete.left")
                     .appFont(size: 24)
                     .foregroundStyle(Palette.textSecondary)
@@ -289,6 +291,8 @@ struct CenteredBackHeader: View {
                     .foregroundStyle(Palette.textPrimary)
                     .frame(width: 48, height: 48)
             }
+            // Without a label VoiceOver reads the symbol name ("arrow left").
+            .accessibilityLabel(icon == "xmark" ? Text("Close") : Text("Back"))
             Spacer()
             Text(title)
                 .appFont(size: 18, weight: .bold)
@@ -441,7 +445,8 @@ struct ToggleRow: View {
 
     var body: some View {
         IconRow(icon: icon, tint: tint, tileBackground: tileBackground, title: title, subtitle: String(localized: subtitle)) {
-            Toggle("", isOn: $isOn)
+            // The title stays visually hidden (the row shows it) but names the switch for VoiceOver.
+            Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(Palette.accentGreen)
         }
