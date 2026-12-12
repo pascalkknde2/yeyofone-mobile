@@ -14,7 +14,8 @@ import com.yeyofone.core.voip.NativeTransferEvent
 internal interface EndpointBackend {
     fun create()
     fun initialize(configuration: PjsipEngineConfiguration)
-    fun createTransports(transports: Set<SipTransport>)
+    /** [localPorts]: preferred local port per transport; a port that is taken falls back to any free one. */
+    fun createTransports(transports: Set<SipTransport>, localPorts: Map<SipTransport, Int> = emptyMap())
     fun start()
     fun destroy()
     fun createOrUpdateAccount(account: SipAccount, password: CharArray, callback: (NativeRegistrationEvent) -> Unit): Unit =
@@ -77,6 +78,12 @@ data class PjsipEngineConfiguration(
      * Release logs carry call IDs, codec and SRTP state, never addresses or caller identities.
      */
     val verboseDiagnostics: Boolean = false,
+    /**
+     * Local port per transport, kept the same on every launch so accounts re-register the same
+     * Contact and the PBX replaces the previous launch's binding instead of ringing it until it
+     * expires. Empty means any free port (the old behaviour).
+     */
+    val localPorts: Map<SipTransport, Int> = emptyMap(),
 ) {
     init {
         require(userAgent.isNotBlank()) { "User agent must not be blank" }

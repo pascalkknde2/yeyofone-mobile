@@ -156,7 +156,7 @@ class PjsipEngine internal constructor(
             withContext(dispatcher) {
                 backend.create()
                 backend.initialize(configuration)
-                backend.createTransports(configuration.transports)
+                backend.createTransports(configuration.transports, configuration.localPorts)
                 backend.start()
                 backend.setCallEventListener { mutableCallEvents.tryEmit(it) }
                 backend.setMediaEventListener { mutableMediaEvents.tryEmit(it) }

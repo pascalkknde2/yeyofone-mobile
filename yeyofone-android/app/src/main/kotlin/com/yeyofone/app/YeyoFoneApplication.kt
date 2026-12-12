@@ -44,7 +44,9 @@ class YeyoFoneApplication : Application() {
     private val engine by lazy {
         PjsipEngine.create(
             PjsipEngineConfiguration(
-                transports = setOf(SipTransport.UDP, SipTransport.TCP, SipTransport.TLS),
+                transports = SIP_TRANSPORTS,
+                // Same Contact on every launch, so restarts don't leave stale PBX bindings.
+                localPorts = SipPortPreference.ports(this, SIP_TRANSPORTS),
                 // Release: PJSIP errors only and no network identifiers in media logs (SEC-08),
                 // unless the user turned on the debug log.
                 logLevel = if (debugLogActive) 3 else 1,
@@ -149,3 +151,5 @@ class YeyoFoneApplication : Application() {
         const val TAG = "YeyoFonePush"
     }
 }
+
+private val SIP_TRANSPORTS = setOf(SipTransport.UDP, SipTransport.TCP, SipTransport.TLS)

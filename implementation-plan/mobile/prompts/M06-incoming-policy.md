@@ -78,7 +78,7 @@ Each setting was changed in the app's own Settings, the app was force-stopped an
 
 **Observations (not M06 failures)**
 - **Different rejection codes.** Android rejects all policy-blocked calls with 603 Decline. iOS uses 486 Busy. For call waiting off, 486 is the clearer code on Android too.
-- **Stale contacts.** After an iOS force-quit, the old registration stays on the PBX, which allows several per extension. A blocked call then keeps ringing back to the caller until the PBX's 30 s timeout, and goes to voicemail. This links to the M05 and M08 registration work.
+- **Stale contacts.** After an iOS force-quit, the old registration stays on the PBX, which allows several per extension. A blocked call then keeps ringing back to the caller until the PBX's 30 s timeout, and goes to voicemail. This links to the M05 and M08 registration work. Fixed by stable SIP ports; see M19 finding S1.
 - **Busy calls missing from iOS Recents.** On iOS, a call turned away as busy by the engine (call waiting off) isn't recorded in Recents.
 - **Declined shown as missed.** Declined calls are listed as "Missed" on both platforms.
 

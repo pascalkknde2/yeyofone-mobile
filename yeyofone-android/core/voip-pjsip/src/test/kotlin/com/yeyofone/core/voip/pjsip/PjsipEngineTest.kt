@@ -100,7 +100,7 @@ class PjsipEngineTest {
         val calls = mutableListOf<String>()
         override fun create() = record("create")
         override fun initialize(configuration: PjsipEngineConfiguration) = record("initialize")
-        override fun createTransports(transports: Set<SipTransport>) =
+        override fun createTransports(transports: Set<SipTransport>, localPorts: Map<SipTransport, Int>) =
             record("transports:${transports.joinToString { it.name }}")
         override fun start() = record("start")
         override fun destroy() = record("destroy")

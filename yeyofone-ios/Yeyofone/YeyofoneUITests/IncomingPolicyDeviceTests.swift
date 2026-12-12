@@ -27,6 +27,8 @@ final class IncomingPolicyDeviceTests: XCTestCase {
         let wait = TimeInterval(environment["YF_M06_WAIT"] ?? "60") ?? 60
         let wanted = Self.parse(spec)
         app = XCUIApplication()
+        // Extra launch arguments for every launch, e.g. YF_LAUNCH_ARGS="-YFEngineLog".
+        if let extra = environment["YF_LAUNCH_ARGS"] { app.launchArguments += extra.split(separator: " ").map(String.init) }
 
         // Set the switches, then restart the app and read them back.
         app.launch()

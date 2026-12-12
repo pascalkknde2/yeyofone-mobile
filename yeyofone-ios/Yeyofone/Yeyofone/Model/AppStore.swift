@@ -340,6 +340,7 @@ final class AppStore {
             PasswordStore.deletePassword(for: id, kind: .relay(for: account))
         }
         removeRelayCredential(for: id)
+        SipPortStore.forget(id)
         accounts.removeAll { $0.id == id }
         registration[id] = nil
         preferences[id] = nil
@@ -448,6 +449,9 @@ final class AppStore {
         nextAccountToken += 1
         accountTokens[account.id] = token
         registration[account.id] = .registering
+        // The same local port on every launch keeps the account's Contact stable, so the PBX replaces
+        // the previous launch's binding instead of ringing it until it expires.
+        engine.setAccountPort(token: token, port: SipPortStore.port(for: account.id))
         engine.addAccount(
             token: token, username: account.username, authenticationUsername: account.authenticationUsername,
             host: account.domain, password: password,
