@@ -23,7 +23,7 @@ struct ReportAccount: Equatable {
 
 enum DiagnosticsReport {
     static func build(generatedAt: Date, app: String, system: String, device: String, network: String,
-                      microphone: String, accounts: [ReportAccount], codecs: [String]) -> String {
+                      microphone: String, audioOutput: String, accounts: [ReportAccount], codecs: [String]) -> String {
         var lines = [
             "YeyoFone diagnostics",
             "Contains your extension and server address, no passwords.",
@@ -33,6 +33,7 @@ enum DiagnosticsReport {
             "Device: \(device)",
             "Network: \(network)",
             "Microphone: \(microphone)",
+            "Audio output: \(audioOutput)",
             "Accounts: \(accounts.count)",
         ]
         for account in accounts {
