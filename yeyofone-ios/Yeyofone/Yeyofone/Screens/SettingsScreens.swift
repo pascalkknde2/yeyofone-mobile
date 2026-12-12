@@ -47,7 +47,7 @@ struct SettingsScreen: View {
             ]),
             (String(localized: "Call Settings"), [
                 SettingEntry(icon: "phone.arrow.down.left.fill", color: Palette.accentGreen, title: String(localized: "Incoming Calls"),
-                             subtitle: String(localized: "Ringtone, Call Waiting, Forwarding")) { store.screen = .incomingCallsSettings },
+                             subtitle: String(localized: "Do Not Disturb, Call Waiting, Forwarding")) { store.screen = .incomingCallsSettings },
                 SettingEntry(icon: "record.circle", color: Palette.accentBlue, title: String(localized: "Recording Calls"), subtitle: String(localized: "Auto-record, Storage, Format"),
                              action: debugOnly(String(localized: "Recording Calls")) { store.screen = .recordings }),
             ]),
@@ -215,9 +215,7 @@ struct SettingsScreen: View {
 struct AudioSettingsScreen: View {
     @Environment(AppStore.self) private var store
     @AppStorage("speakerVolume") private var volume = 0.7
-    @AppStorage("ringtone") private var ringtone = "Default"
     @State private var showDevices = false
-    @State private var showRingtones = false
 
     var body: some View {
         if showDevices {
@@ -229,15 +227,6 @@ struct AudioSettingsScreen: View {
                     }
                 }
                 PageNote(text: "Calls play through the device you choose. Connect headphones or a Bluetooth headset to see them here.")
-            }
-        } else if showRingtones {
-            SettingsPageLayout(title: "Ringtone", onBack: { showRingtones = false }) {
-                GroupSection(title: "Ringtones") {
-                    ForEach(Array(Ringtone.all.enumerated()), id: \.element) { index, name in
-                        if index > 0 { RowDivider(leading: 20) }
-                        ChoiceRow(title: Ringtone.label(name), selected: name == ringtone) { ringtone = name }
-                    }
-                }
             }
         } else {
             main
@@ -277,31 +266,12 @@ struct AudioSettingsScreen: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    GroupSection(title: "Ringtones") {
-                        Button { showRingtones = true } label: {
-                            IconRow(icon: "music.note", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
-                                    title: "Ringtone", subtitle: Ringtone.label(ringtone))
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    PageNote(text: "Calls ring with the ringtone chosen in your iPhone’s Settings › Sounds & Haptics.")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 24)
                 .padding(.bottom, 32)
             }
-        }
-    }
-}
-
-/// Ringtone choices are stored by English name and shown in the current language.
-private enum Ringtone {
-    static let all = ["Default", "Chime", "Silent"]
-
-    static func label(_ name: String) -> String {
-        switch name {
-        case "Chime": String(localized: "Chime")
-        case "Silent": String(localized: "Silent")
-        default: String(localized: "Default")
         }
     }
 }
@@ -464,7 +434,6 @@ private struct FlowLayout: Layout {
 
 struct IncomingCallsSettingsScreen: View {
     @Environment(AppStore.self) private var store
-    @AppStorage("ringtone") private var ringtone = "Default"
     @State private var showForwarding = false
 
     var body: some View {
@@ -491,14 +460,8 @@ struct IncomingCallsSettingsScreen: View {
                         ToggleRow(icon: "bell.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
                                   title: "Allow Incoming Calls", subtitle: "Receive calls on this device", isOn: prefs.allowIncoming)
                         RowDivider()
-                        Button { store.screen = .audioSettings } label: {
-                            IconRow(icon: "music.note", tint: Palette.accentOrange, tileBackground: Palette.orangeLight,
-                                    title: "Ringtone", subtitle: Ringtone.label(ringtone))
-                        }
-                        .buttonStyle(.plain)
-                        RowDivider()
-                        ToggleRow(icon: "iphone.radiowaves.left.and.right", tint: Palette.purple, tileBackground: Palette.purpleLight,
-                                  title: "Vibrate", subtitle: "Vibrate when receiving calls", isOn: prefs.vibrate)
+                        ToggleRow(icon: "phone.arrow.down.left.fill", tint: Palette.accentGreen, tileBackground: Palette.successLight,
+                                  title: "Auto Answer", subtitle: "Answer calls when no other call is in progress", isOn: prefs.autoAnswer)
                     }
                     GroupSection(title: "Call Handling") {
                         ToggleRow(icon: "phone.badge.waveform.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
@@ -513,15 +476,9 @@ struct IncomingCallsSettingsScreen: View {
                         .buttonStyle(.plain)
                         RowDivider()
                         ToggleRow(icon: "moon.fill", tint: Palette.pink, tileBackground: Palette.pinkLight,
-                                  title: "Do Not Disturb", subtitle: "Silence incoming calls and messages", isOn: prefs.doNotDisturb)
+                                  title: "Do Not Disturb", subtitle: "Turn calls away as busy", isOn: prefs.doNotDisturb)
                     }
-                    GroupSection(title: "Advanced") {
-                        ToggleRow(icon: "iphone.gen3", tint: Palette.purple, tileBackground: Palette.purpleLight,
-                                  title: "Flip to Mute", subtitle: "Mute ringing by flipping device", isOn: prefs.flipToMute)
-                        RowDivider()
-                        ToggleRow(icon: "speaker.wave.2.bubble.fill", tint: Palette.accentBlue, tileBackground: Palette.primaryLight,
-                                  title: "Call Announce", subtitle: "Speak caller name when ringing", isOn: prefs.announceCaller)
-                    }
+                    PageNote(text: "Your iPhone rings and vibrates for calls using Settings › Sounds & Haptics. To hear who’s calling, turn on Announce Calls in your iPhone’s Siri settings.")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 24)

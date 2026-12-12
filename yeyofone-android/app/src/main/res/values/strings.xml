@@ -96,6 +96,7 @@
     <string name="call_ended_status">Call ended</string>
     <string name="call_failed_status">Call failed</string>
     <string name="incoming_call_title">Incoming call</string>
+    <string name="call_announcement">Call from %1$s</string>
     <string name="incoming_call_badge">INCOMING CALL</string>
     <string name="incoming_from_value">Incoming call from %1$s</string>
     <string name="accept">Accept</string>

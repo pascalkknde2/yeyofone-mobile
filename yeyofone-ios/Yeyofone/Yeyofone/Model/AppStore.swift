@@ -51,7 +51,10 @@ final class AppStore {
     var screen: AppScreen = .home
 
     var accounts: [SipAccount] = [] {
-        didSet { save(accounts, to: "accounts") }
+        didSet {
+            save(accounts, to: "accounts")
+            applyCallWaiting()
+        }
     }
     var registration: [UUID: RegistrationState] = [:]
     var preferences: [UUID: AccountPreferences] = [:] {
@@ -848,17 +851,35 @@ final class AppStore {
         callPage = .main
     }
 
-    /// Whether a call arriving now may wait: call waiting is on, and there is room (no held or second call,
-    /// and not in a conference, where only people rejoining get through).
-    private var waitingAllowed: Bool {
-        guard let account = callingAccount, preferences(for: account.id).callWaiting else { return false }
-        return heldCall == nil && consultationCall == nil && !inConference && !addingPerson
+    /// Whether the call screen has room for a waiting call: no held or second call, and not in a
+    /// conference (where only people rejoining get through).
+    private var roomForWaiting: Bool {
+        heldCall == nil && consultationCall == nil && !inConference && !addingPerson
     }
 
-    /// Tells the engine whether to let a waiting call ring.
+    /// Tells the engine whether a waiting call may reach the app at all. The engine's switch is global,
+    /// so it stays on while any account wants call waiting; `incomingDecision` then applies the
+    /// receiving account's own setting.
     private func applyCallWaiting() {
-        guard let account = callingAccount else { return }
-        engine?.setCallWaiting(preferences(for: account.id).callWaiting)
+        engine?.setCallWaiting(accounts.contains { $0.enabled && preferences(for: $0.id).callWaiting })
+    }
+
+    /// Applies the receiving account's Allow Incoming, Do Not Disturb, Call Waiting and Auto Answer.
+    private func incomingDecision(for call: EngineCall) -> IncomingCallDecision {
+        guard let account = accounts.first(where: { accountTokens[$0.id] == call.accountToken }) else {
+            return .reject(status: IncomingCallPolicy.busy)
+        }
+        let otherCalls = [activeCall, heldCall, consultationCall, incomingCall].compactMap { $0 }.count
+        return IncomingCallPolicy.decide(preferences(for: account.id), otherCalls: otherCalls, roomForWaiting: roomForWaiting)
+    }
+
+    /// Turns away a call the receiving account's preferences block, without ringing; it shows as missed.
+    private func turnAway(_ call: EngineCall, number: String, status: Int32) {
+        log.info("Call \(call.token) turned away by account preferences (\(status))")
+        finishedCalls.insert(call.token)
+        engine?.reject(token: call.token, status: status)
+        logHistory(CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
+                               remoteNumber: number, direction: .incoming, state: .ringing))
     }
 
     /// Swaps the current call and the held one: the current call goes on hold and the held call resumes.
@@ -1322,9 +1343,8 @@ final class AppStore {
                   !(inConference && conferenceLeft.contains { $0.ext == call.caller }) {
             // Call waiting (people rejoining my conference are handled below instead): ring through CallKit (Hold & Accept / End & Accept) when there is room for it.
             let number = call.caller.isEmpty ? String(localized: "Unknown caller") : call.caller
-            guard waitingAllowed else {
-                finishedCalls.insert(call.token)
-                engine?.reject(token: call.token, status: 486)
+            if case .reject(let status) = incomingDecision(for: call) {
+                turnAway(call, number: number, status: status)
                 return
             }
             let session = CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
@@ -1351,13 +1371,32 @@ final class AppStore {
         } else if call.incoming, incomingCall == nil, activeCall == nil, !finishedCalls.contains(call.token),
                   call.state == InviteState.incoming || call.state == InviteState.early {
             let number = call.caller.isEmpty ? String(localized: "Unknown caller") : call.caller
+            let decision = incomingDecision(for: call)
+            if case .reject(let status) = decision {
+                turnAway(call, number: number, status: status)
+                return
+            }
             let session = CallSession(token: call.token, accountToken: call.accountToken, remoteName: contactName(for: number) ?? number,
                                       remoteNumber: number, direction: .incoming, state: .ringing)
             incomingCall = session
-            callKit?.reportIncoming(id: session.id, number: number, name: session.remoteName) { [weak self] outcome in
+            let answer = { [weak self] in
+                guard let self, incomingCall?.id == session.id else { return }
+                log.info("Call \(call.token) auto-answered")
+                acceptIncoming()
+            }
+            guard let callKit else {
+                if decision == .autoAnswer { answer() }
+                return
+            }
+            callKit.reportIncoming(id: session.id, number: number, name: session.remoteName) { [weak self] outcome in
                 log.info("Call \(call.token) reported to CallKit: \(String(describing: outcome))")
-                guard let self, outcome == .declined, let current = incomingCall, current.id == session.id else { return }
-                rejectIncoming(current)
+                guard let self, let current = incomingCall, current.id == session.id else { return }
+                if outcome == .declined {
+                    rejectIncoming(current)
+                } else if decision == .autoAnswer {
+                    // Through CallKit when it took the call, so it activates the audio session.
+                    answer()
+                }
             }
         }
     }
