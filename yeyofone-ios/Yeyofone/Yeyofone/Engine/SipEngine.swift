@@ -68,6 +68,15 @@ nonisolated enum InviteState {
     static let disconnected: Int32 = 6
 }
 
+/// A text chat event from the bridge: a text (kind 1), a receipt (2), or the PBX's answer to a text sent (3, `code` is the SIP status).
+struct TextEvent: Sendable {
+    let account: UInt64
+    let kind: Int32
+    let code: Int32
+    let user: String
+    let body: String
+}
+
 nonisolated final class SipEngine: Thread, @unchecked Sendable {
     typealias Completion = @MainActor @Sendable (Int32) -> Void
 
@@ -77,6 +86,7 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
     private let onStartFailure: @Sendable (Int32) -> Void
     private let onHandoff: @Sendable (UInt64, Data) -> Void
     private let onPeerMessage: @Sendable (UInt64, String, Data) -> Void
+    private let onText: @Sendable (TextEvent) -> Void
 
     // Owned by the engine thread only.
     private var accountTokens: Set<UInt64> = []
@@ -85,11 +95,13 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
 
     init(onSnapshot: @escaping @Sendable (EngineSnapshot) -> Void, onStartFailure: @escaping @Sendable (Int32) -> Void,
          onHandoff: @escaping @Sendable (UInt64, Data) -> Void,
-         onPeerMessage: @escaping @Sendable (UInt64, String, Data) -> Void = { _, _, _ in }) {
+         onPeerMessage: @escaping @Sendable (UInt64, String, Data) -> Void = { _, _, _ in },
+         onText: @escaping @Sendable (TextEvent) -> Void = { _ in }) {
         self.onSnapshot = onSnapshot
         self.onStartFailure = onStartFailure
         self.onHandoff = onHandoff
         self.onPeerMessage = onPeerMessage
+        self.onText = onText
         super.init()
         name = "YeyoFone SIP"
         qualityOfService = .userInteractive
@@ -112,6 +124,7 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
         var event = YvEvent()
         var message = YvHandoffMessage()
         var peer = YvPeerMessage()
+        var text = YvTextEvent()
         while !isCancelled {
             let pending = lock.withLock {
                 let current = jobs
@@ -130,6 +143,13 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
                 let user = withUnsafeBytes(of: peer.user) { String(decoding: $0.prefix(userLength), as: UTF8.self) }
                 let length = min(Int(peer.len), 1024)
                 onPeerMessage(peer.account_token, user, withUnsafeBytes(of: peer.body) { Data($0.prefix(length)) })
+            }
+            while yv_text_next(handle, &text) == 1 {
+                let userLength = min(Int(text.user_len), 32)
+                let user = withUnsafeBytes(of: text.user) { String(decoding: $0.prefix(userLength), as: UTF8.self) }
+                let length = min(Int(text.len), 4096)
+                let body = withUnsafeBytes(of: text.body) { String(decoding: $0.prefix(length), as: UTF8.self) }
+                onText(TextEvent(account: text.account_token, kind: text.kind, code: text.code, user: user, body: body))
             }
             if Date().timeIntervalSince(lastPoll) >= 0.1 || !pending.isEmpty {
                 publish(handle)
@@ -319,6 +339,18 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
             userBytes.withUnsafeBufferPointer { u in
                 body.withUnsafeBytes { bytes in
                     yv_peer_send(handle, account, u.baseAddress, UInt32(u.count), bytes.bindMemory(to: UInt8.self).baseAddress, UInt32(bytes.count))
+                }
+            }
+        }
+    }
+
+    /// Sends a text to another extension of the account's domain. `completion` gets the bridge's status (0 on success).
+    func sendText(account: UInt64, user: String, body: String, receipt: Bool = false, completion: Completion? = nil) {
+        let userBytes = Array(user.utf8), bodyBytes = Array(body.utf8)
+        run(completion) { handle in
+            userBytes.withUnsafeBufferPointer { u in
+                bodyBytes.withUnsafeBufferPointer { b in
+                    (receipt ? yv_text_receipt : yv_text_send)(handle, account, u.baseAddress, UInt32(u.count), b.baseAddress, UInt32(b.count))
                 }
             }
         }

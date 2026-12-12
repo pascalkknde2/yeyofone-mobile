@@ -3,7 +3,7 @@
 //  Yeyofone
 //
 //  Port of yeyofone-android ui/chat/ChatScreen.kt and components/ChatComponents.kt.
-//  Chat has no backend yet; the screen starts empty until a conversation is opened.
+//  Text goes through the PBX (see TextChat.swift); the screen starts empty until a conversation is opened.
 //
 
 import SwiftUI
@@ -30,7 +30,8 @@ struct ChatScreen: View {
                                 .padding(.vertical, 8)
                         }
                         ForEach(store.chatMessages) { message in
-                            MessageBubble(message: message) { toast = String(localized: "Coming soon") }
+                            MessageBubble(message: message, onPlayVoice: { toast = String(localized: "Coming soon") },
+                                          onRetry: { store.retryChat(message.id) })
                                 .id(message.id)
                         }
                         if store.contactTyping {
@@ -165,6 +166,7 @@ struct ChatScreen: View {
 private struct MessageBubble: View {
     let message: ChatMessage
     let onPlayVoice: () -> Void
+    let onRetry: () -> Void
 
     var body: some View {
         let outgoing = message.isOutgoing
@@ -189,11 +191,7 @@ private struct MessageBubble: View {
                 }
                 HStack(spacing: 3) {
                     Text(message.timestamp).appFont(size: 10)
-                    if outgoing {
-                        Image(systemName: message.status == .sent ? "checkmark" : "checkmark.circle.fill")
-                            .appFont(size: 10, weight: .semibold)
-                            .accessibilityLabel("Message status")
-                    }
+                    if outgoing { statusMark }
                 }
                 .foregroundStyle(meta)
             }
@@ -206,6 +204,23 @@ private struct MessageBubble: View {
             if !outgoing { Spacer(minLength: 60) }
         }
         .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private var statusMark: some View {
+        switch message.status {
+        case .sending:
+            Text("Sending…").appFont(size: 10).accessibilityLabel("Sending")
+        case .failed:
+            Button(action: onRetry) {
+                Text("Not delivered · Tap to retry").appFont(size: 10, weight: .bold).foregroundStyle(.white)
+            }
+            .accessibilityLabel("Not delivered, retry")
+        case .sent:
+            Image(systemName: "checkmark").appFont(size: 10, weight: .semibold).accessibilityLabel("Sent")
+        default:
+            Image(systemName: "checkmark.circle.fill").appFont(size: 10, weight: .semibold).accessibilityLabel("Delivered")
+        }
     }
 
     private func voiceMessage(foreground: Color) -> some View {
