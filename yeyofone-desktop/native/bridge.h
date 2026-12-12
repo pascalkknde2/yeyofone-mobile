@@ -125,6 +125,17 @@ int32_t yv_peer_send(struct YvHandle*, uint64_t account, const uint8_t* user, ui
 /* Next roster received from another extension of the same domain (oldest first). Returns 1 with a message, 0 when none. */
 struct YvPeerMessage { uint64_t account_token; uint32_t user_len; uint8_t user[32]; uint32_t len; uint8_t body[1024]; };
 int32_t yv_peer_next(struct YvHandle*, struct YvPeerMessage*) YV_NOEXCEPT;
+/* Text chat between extensions of the account's domain: a text/plain SIP MESSAGE (user is the
+   extension, up to 32 characters of letters, digits and . _ + -; body at most 4096 bytes, no NUL).
+   The PBX answers 202 even when the recipient is offline, so arrival is only proven by a receipt. */
+int32_t yv_text_send(struct YvHandle*, uint64_t account, const uint8_t* user, uint32_t user_len, const uint8_t* body, uint32_t len) YV_NOEXCEPT;
+/* Tells the sender's app that the text `body` arrived. */
+int32_t yv_text_receipt(struct YvHandle*, uint64_t account, const uint8_t* user, uint32_t user_len, const uint8_t* body, uint32_t len) YV_NOEXCEPT;
+/* kind 1: a text from `user`; 2: a receipt from `user` for the text `body` sent to them;
+   3: the PBX's answer (`code`, a SIP status) to a text sent to `user`. */
+struct YvTextEvent { uint64_t account_token; int32_t kind; int32_t code; uint32_t user_len; uint8_t user[32]; uint32_t len; uint8_t body[4096]; };
+/* Next text event (oldest first). Returns 1 with an event, 0 when none. */
+int32_t yv_text_next(struct YvHandle*, struct YvTextEvent*) YV_NOEXCEPT;
 #ifdef __cplusplus
 }
 #endif
