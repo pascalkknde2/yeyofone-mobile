@@ -30,6 +30,24 @@ enum DiagnosisCause: Equatable {
         }
     }
 
+    /// A fixed English word for support summaries, whatever language the app is shown in.
+    var code: String {
+        switch self {
+        case .working: "working"
+        case .turnedOff: "turned_off"
+        case .connecting: "connecting"
+        case .noInternet: "no_internet"
+        case .wrongCredentials: "wrong_credentials"
+        case .unknownExtension: "unknown_extension"
+        case .serverNotFound: "server_not_found"
+        case .serverNotAnswering: "server_not_answering"
+        case .secureConnectionFailed: "secure_connection_failed"
+        case .serverRefused: "server_refused"
+        case .settingsInvalid: "settings_invalid"
+        case .notRegistered: "not_registered"
+        }
+    }
+
     /// What to do about it; nil when nothing is wrong.
     var fix: String? {
         switch self {
