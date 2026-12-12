@@ -51,6 +51,8 @@ final class AppStore {
         }
     }
     var registration: [UUID: RegistrationState] = [:]
+    /// The engine's last registration answer per account (failure kind, SIP status), for Advanced › diagnosis.
+    var registrationDetail: [UUID: EngineRegistration] = [:]
     var preferences: [UUID: AccountPreferences] = [:] {
         didSet {
             save(preferences, to: "preferences")
@@ -1392,6 +1394,7 @@ final class AppStore {
             guard let update = snapshot.registrations[token],
                   let account = accounts.first(where: { $0.id == id }) else { continue }
             let state = Self.registrationState(update, enabled: account.enabled)
+            if registrationDetail[id] != update { registrationDetail[id] = update }
             if registration[id] != state {
                 // Ask the account's other devices for calls that could be continued here.
                 if state == .registered, let body = CallHandoff.query(device: handoffDevice) {

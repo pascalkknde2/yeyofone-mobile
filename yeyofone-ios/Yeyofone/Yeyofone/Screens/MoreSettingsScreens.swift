@@ -36,6 +36,17 @@ struct AdvancedSettingsScreen: View {
                             InfoRow(title: account.displayName, detail: "sip:\(account.username)@\(account.domain)") {
                                 StatusBadge(label: label, color: color)
                             }
+                            // Say why, and what to do, when the account isn't simply working.
+                            let detail = store.registrationDetail[account.id]
+                            let diagnosis = AccountDiagnosis.make(
+                                enabled: account.enabled, online: network.isOnline,
+                                state: store.registration[account.id] ?? .notRegistered,
+                                failureKind: detail?.failureKind ?? 0, sipCode: detail?.sipCode ?? 0)
+                            if ![.working, .connecting, .turnedOff].contains(diagnosis.cause) {
+                                RowDivider(leading: 16)
+                                InfoRow(title: diagnosis.cause.title + (diagnosis.code.map { " (\($0))" } ?? ""),
+                                        detail: diagnosis.cause.fix ?? "")
+                            }
                         }
                     }
                     GroupSection(title: "Audio codecs") {
@@ -114,6 +125,8 @@ private final class NetworkMonitor {
     }
 
     deinit { monitor.cancel() }
+
+    var isOnline: Bool { path?.status == .satisfied }
 
     var label: String {
         guard let path, path.status == .satisfied else { return String(localized: "Offline") }
