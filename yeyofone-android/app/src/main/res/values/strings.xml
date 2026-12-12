@@ -230,13 +230,10 @@
     <string name="settings_version_footer">YeyoFone • Version %1$s</string>
     <string name="settings_no_results">No matching settings</string>
     <string name="sip_accounts_tab">SIP</string>
-    <string name="iax_accounts_tab">IAX</string>
-    <string name="webrtc_accounts_tab">WebRTC</string>
     <string name="no_accounts_for_type">No %1$s accounts found</string>
     <string name="tap_add_sip_account">Tap + to enter account details or scan a SIP account QR code.</string>
     <string name="scan_account_qr">Scan SIP account QR code</string>
     <string name="invalid_account_qr">Unrecognized SIP account QR code. Try another code or tap + to enter the details.</string>
-    <string name="account_type_not_supported">This account type is not supported yet</string>
     <string name="voice_call">Voice call</string>
     <string name="video_call">Video call</string>
     <string name="message_status">Message status</string>
