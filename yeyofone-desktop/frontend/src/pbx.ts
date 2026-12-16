@@ -17,6 +17,7 @@ export type PbxStatus = {
     ringGroupEdit: boolean;
     queues: boolean;
     fax: boolean;
+    hotDesk: boolean;
   } | null;
   lastError: string | null;
 };
@@ -83,6 +84,16 @@ export type Queue = {
   waiting: number | null;
   agents: QueueAgent[];
 };
+/** One of the user's extensions and the desk its calls also ring. */
+export type HotDeskExtension = {
+  extension: string;
+  signedIn: boolean;
+  desks: string[];
+};
+/** A desk is an extension or phone number: digits, and * for feature codes. */
+export const validDesk = (desk: string, own = "") =>
+  /^[*0-9]{2,32}$/.test(desk) && desk !== own;
+
 export type FaxFile = {
   uuid: string;
   direction: "received" | "sent";
@@ -152,6 +163,7 @@ export function parsePbxStatus(v: unknown): PbxStatus | null {
           ringGroupEdit: me.ringGroupEdit === true,
           queues: me.queues === true,
           fax: me.fax === true,
+          hotDesk: me.hotDesk === true,
         }
       : null,
     lastError: typeof v.lastError === "string" ? v.lastError : null,
@@ -313,4 +325,14 @@ export function parseFaxes(v: unknown): FaxBox[] {
 /** An agent's status as the label to show; FreeSWITCH also reports states like "Logged Out". */
 export function agentOnline(status: string) {
   return status === "Available" || status === "On Break";
+}
+
+export function parseHotDesk(v: unknown): HotDeskExtension[] {
+  return list(v).map((e) => ({
+    extension: str(e.extension),
+    signedIn: e.signedIn === true,
+    desks: list(e.destinations)
+      .map((d) => str(d.number))
+      .filter(Boolean),
+  }));
 }

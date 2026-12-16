@@ -14,7 +14,7 @@ struct PbxMe: Equatable {
     var domain = ""
     var voicemail = false, voicemailDelete = false
     var ringGroups = false, ringGroupEdit = false
-    var queues = false, fax = false
+    var queues = false, fax = false, hotDesk = false
 }
 
 struct PbxVoicemail: Identifiable, Equatable {
@@ -41,6 +41,8 @@ struct PbxQueue: Identifiable, Equatable {
     let waiting: Int?
     let agents: [PbxAgent]
 }
+/// One of the user's extensions and the desk its calls also ring.
+struct PbxHotDesk: Identifiable, Equatable { var id: String { extension_ }; let extension_: String; let signedIn: Bool; let desks: [String] }
 struct PbxFaxFile: Identifiable, Equatable { let id: String; let sent: Bool; let type: String; let remote: String; let epoch: Double; let read: Bool }
 struct PbxFaxBox: Identifiable, Equatable { let id: String; let name: String; let ext: String; let files: [PbxFaxFile] }
 
@@ -120,7 +122,7 @@ enum PbxParse {
     static func me(_ v: Any?) -> PbxMe {
         guard let o = v as? [String: Any] else { return PbxMe() }
         return PbxMe(domain: text(o, "domain", 255), voicemail: bool(o, "voicemail"), voicemailDelete: bool(o, "voicemailDelete"),
-                     ringGroups: bool(o, "ringGroups"), ringGroupEdit: bool(o, "ringGroupEdit"), queues: bool(o, "queues"), fax: bool(o, "fax"))
+                     ringGroups: bool(o, "ringGroups"), ringGroupEdit: bool(o, "ringGroupEdit"), queues: bool(o, "queues"), fax: bool(o, "fax"), hotDesk: bool(o, "hotDesk"))
     }
 
     static func voicemails(_ v: Any?) -> [PbxVoicemail] {
@@ -150,6 +152,18 @@ enum PbxParse {
                      agents: list(q["agents"], 200).map {
                          PbxAgent(id: text($0, "uuid", 36), name: text($0, "name", 80), number: text($0, "id", 32), status: text($0, "status", 24), mine: bool($0, "mine"))
                      })
+        }
+    }
+
+    /// A desk is an extension or phone number: digits, and * for feature codes.
+    static func validDesk(_ desk: String, own: String = "") -> Bool {
+        desk != own && desk.range(of: "^[*0-9]{2,32}$", options: .regularExpression) != nil
+    }
+
+    static func hotDesk(_ v: Any?) -> [PbxHotDesk] {
+        list(v, 50).map { e in
+            PbxHotDesk(extension_: text(e, "extension", 32), signedIn: bool(e, "signedIn"),
+                       desks: list(e["destinations"], 10).map { text($0, "number", 40) }.filter { !$0.isEmpty })
         }
     }
 

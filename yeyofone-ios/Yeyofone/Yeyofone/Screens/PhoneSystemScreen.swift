@@ -10,7 +10,7 @@ import SwiftUI
 import UIKit
 
 private enum PhoneSystemTab: String, CaseIterable, Identifiable {
-    case voicemail, ringGroups, queues, fax
+    case voicemail, ringGroups, queues, fax, hotDesk
     var id: String { rawValue }
     var title: LocalizedStringKey {
         switch self {
@@ -18,6 +18,7 @@ private enum PhoneSystemTab: String, CaseIterable, Identifiable {
         case .ringGroups: "Ring groups"
         case .queues: "Queues"
         case .fax: "Fax"
+        case .hotDesk: "Hot desk"
         }
     }
 }
@@ -35,6 +36,8 @@ struct PhoneSystemScreen: View {
     @State private var groups: [PbxRingGroup] = []
     @State private var queues: [PbxQueue] = []
     @State private var faxes: [PbxFaxBox] = []
+    @State private var desks: [PbxHotDesk] = []
+    @State private var deskInput: [String: String] = [:]
     @State private var playing: String?
     @State private var player: AVAudioPlayer?
     @State private var deleting: PbxVoicemail?
@@ -124,7 +127,7 @@ struct PhoneSystemScreen: View {
                     Spacer()
                     Button("Disconnect") {
                         stop(); PbxClient.disconnect()
-                        connected = false; me = PbxMe(); voicemails = []; groups = []; queues = []; faxes = []
+                        connected = false; me = PbxMe(); voicemails = []; groups = []; queues = []; faxes = []; desks = []
                     }
                     .appFont(size: 14, weight: .semibold)
                 }
@@ -144,6 +147,7 @@ struct PhoneSystemScreen: View {
                 case .ringGroups: ringGroupList
                 case .queues: queueList
                 case .fax: faxList
+                case .hotDesk: hotDeskList
                 }
             }
         }
@@ -155,6 +159,7 @@ struct PhoneSystemScreen: View {
         case .ringGroups: me.ringGroups
         case .queues: me.queues
         case .fax: me.fax
+        case .hotDesk: me.hotDesk
         }
     }
 
@@ -291,6 +296,35 @@ struct PhoneSystemScreen: View {
         }
     }
 
+    @ViewBuilder private var hotDeskList: some View {
+        if desks.isEmpty { PageNote(text: "No extensions are linked to your user.") } else {
+            PageNote(text: "Sign in at a desk to ring it as well as your extension. Sign out to stop.")
+            card {
+                ForEach(Array(desks.enumerated()), id: \.element.id) { index, d in
+                    if index > 0 { RowDivider(leading: 16) }
+                    let input = deskInput[d.extension_] ?? ""
+                    VStack(alignment: .leading, spacing: 8) {
+                        row(String(localized: "Extension \(d.extension_)"),
+                            d.signedIn ? String(localized: "Also ringing \(d.desks.joined(separator: ", "))") : String(localized: "Not signed in at a desk")) { EmptyView() }
+                        if !d.signedIn {
+                            TextField("Desk number", text: Binding(get: { input }, set: { deskInput[d.extension_] = $0.filter { $0.isNumber || $0 == "*" } }))
+                                .keyboardType(.phonePad).appFont(size: 15)
+                                .padding(12).background(RoundedRectangle(cornerRadius: 14).fill(Palette.backgroundGray))
+                                .padding(.horizontal, 16).disabled(busy)
+                        }
+                        Button(d.signedIn ? "Sign out" : "Sign in") {
+                            if d.signedIn { act("hot_desk_sign_out", ["extension": d.extension_]) }
+                            else { act("hot_desk_sign_in", ["extension": d.extension_, "desk": input]) }
+                        }
+                        .appFont(size: 14, weight: .semibold)
+                        .padding(.horizontal, 16).padding(.bottom, 10)
+                        .disabled(busy || (!d.signedIn && !PbxParse.validDesk(input, own: d.extension_)))
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: Actions
 
     private func refresh() async {
@@ -301,6 +335,7 @@ struct PhoneSystemScreen: View {
         case .ringGroups: action = "ring_groups"
         case .queues: action = "queues"
         case .fax: action = "faxes"
+        case .hotDesk: action = "hot_desk"
         }
         switch await PbxClient.call(action) {
         case let .success(data):
@@ -310,6 +345,7 @@ struct PhoneSystemScreen: View {
             case .ringGroups: groups = PbxParse.ringGroups(data)
             case .queues: queues = PbxParse.queues(data)
             case .fax: faxes = PbxParse.faxes(data)
+            case .hotDesk: desks = PbxParse.hotDesk(data)
             }
         case let .failure(e): error = e
         }

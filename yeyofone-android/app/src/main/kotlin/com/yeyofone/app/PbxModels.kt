@@ -13,6 +13,7 @@ data class PbxMe(
     val ringGroupEdit: Boolean = false,
     val queues: Boolean = false,
     val fax: Boolean = false,
+    val hotDesk: Boolean = false,
 )
 
 data class PbxVoicemail(val uuid: String, val mailbox: String, val epoch: Long, val callerName: String, val callerNumber: String, val seconds: Int, val heard: Boolean)
@@ -21,6 +22,8 @@ data class PbxRingGroup(val uuid: String, val name: String, val extension: Strin
 data class PbxAgent(val uuid: String, val name: String, val id: String, val status: String, val mine: Boolean)
 data class PbxQueue(val uuid: String, val name: String, val extension: String, val strategy: String, val waiting: Int?, val agents: List<PbxAgent>)
 data class PbxFaxFile(val uuid: String, val sent: Boolean, val type: String, val remote: String, val epoch: Long, val read: Boolean)
+/** One of the user's extensions and the desk its calls also ring. */
+data class PbxHotDesk(val extension: String, val signedIn: Boolean, val desks: List<String>)
 data class PbxFaxBox(val uuid: String, val name: String, val extension: String, val files: List<PbxFaxFile>)
 
 val PBX_AGENT_STATUSES = listOf("Available", "On Break", "Logged Out")
@@ -77,7 +80,7 @@ private fun Any?.array(): JSONArray = this as? JSONArray ?: JSONArray()
 internal fun parsePbxMe(data: Any?): PbxMe {
     val o = data as? JSONObject ?: return PbxMe()
     fun f(k: String) = o.optBoolean(k, false)
-    return PbxMe(o.text("domain", 255), f("voicemail"), f("voicemailDelete"), f("ringGroups"), f("ringGroupEdit"), f("queues"), f("fax"))
+    return PbxMe(o.text("domain", 255), f("voicemail"), f("voicemailDelete"), f("ringGroups"), f("ringGroupEdit"), f("queues"), f("fax"), f("hotDesk"))
 }
 
 internal fun parseVoicemails(data: Any?): List<PbxVoicemail> = data.array().objects(200).mapNotNull {
@@ -107,5 +110,15 @@ internal fun parseFaxes(data: Any?): List<PbxFaxBox> = data.array().objects(100)
         f.optJSONArray("files").array().objects(100).map {
             PbxFaxFile(it.text("uuid", 36), it.text("direction", 10) == "sent", it.text("type", 8), it.text("remote", 80), it.optLong("epoch"), it.optBoolean("read", false))
         },
+    )
+}
+
+/** A desk is an extension or phone number: digits, and * for feature codes. */
+internal fun validDesk(desk: String, own: String = ""): Boolean = Regex("^[*0-9]{2,32}$").matches(desk) && desk != own
+
+internal fun parseHotDesk(data: Any?): List<PbxHotDesk> = data.array().objects(50).map { e ->
+    PbxHotDesk(
+        e.text("extension", 32), e.optBoolean("signedIn", false),
+        e.optJSONArray("destinations").array().objects(10).map { it.text("number", 40) }.filter { it.isNotEmpty() },
     )
 }

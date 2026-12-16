@@ -43,6 +43,8 @@ pub struct Me {
     pub queues: bool,
     #[serde(default)]
     pub fax: bool,
+    #[serde(default)]
+    pub hot_desk: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
@@ -156,6 +158,11 @@ fn valid_uuid(value: &str) -> bool {
         })
 }
 
+/// A desk to ring: an extension or phone number, with `*` for feature codes.
+pub fn valid_desk(desk: &str) -> bool {
+    (2..=32).contains(&desk.len()) && desk.bytes().all(|b| b.is_ascii_digit() || b == b'*')
+}
+
 fn bounded(value: &Value, key: &str, max: usize) -> String {
     value
         .get(key)
@@ -215,6 +222,7 @@ pub fn parse_me(data: &Value) -> Me {
         ring_group_edit: flag(data, "ringGroupEdit"),
         queues: flag(data, "queues"),
         fax: flag(data, "fax"),
+        hot_desk: flag(data, "hotDesk"),
     }
 }
 
@@ -273,6 +281,9 @@ fn feature_fields(action: &str) -> Option<&'static [&'static str]> {
         "ring_group_toggle" => Some(&["uuid", "enabled"]),
         "agent_status" | "voicemail_mark" => Some(&["uuid", "status"]),
         "voicemail_delete" | "fax_file" => Some(&["uuid"]),
+        "hot_desk" => Some(&[]),
+        "hot_desk_sign_in" => Some(&["extension", "desk"]),
+        "hot_desk_sign_out" => Some(&["extension"]),
         _ => None,
     }
 }
@@ -494,6 +505,8 @@ impl Pbx {
         action: &str,
         uuid: Option<&str>,
         value: Option<&str>,
+        extension: Option<&str>,
+        desk: Option<&str>,
     ) -> Result<Value, String> {
         let fields = feature_fields(action).ok_or("Unknown PBX action.")?;
         let mut form: Vec<(&str, &str)> = vec![("action", action)];
@@ -505,6 +518,24 @@ impl Pbx {
                         return Err("Invalid item.".into());
                     }
                     form.push(("uuid", uuid));
+                }
+                "extension" => {
+                    let extension = extension.unwrap_or_default();
+                    if !(1..=32).contains(&extension.len())
+                        || !extension
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"*#+._-".contains(&b))
+                    {
+                        return Err("Invalid extension.".into());
+                    }
+                    form.push(("extension", extension));
+                }
+                "desk" => {
+                    let desk = desk.unwrap_or_default();
+                    if !valid_desk(desk) {
+                        return Err("A desk is a number of 2 to 32 digits (or *).".into());
+                    }
+                    form.push(("desk", desk));
                 }
                 _ => {
                     let value = value.unwrap_or_default();
@@ -666,17 +697,27 @@ mod tests {
         }
         let pbx = Pbx::open(std::env::temp_dir());
         assert!(
-            pbx.feature("ring_group_toggle", Some("nope"), Some("true"))
+            pbx.feature("ring_group_toggle", Some("nope"), Some("true"), None, None)
                 .is_err()
         );
+        assert!(valid_desk("1001") && valid_desk("*97") && !valid_desk("1") && !valid_desk("10a1"));
+        for (ext, desk) in [("1005", "x1"), ("bad ext", "1001"), ("", "1001")] {
+            assert!(
+                pbx.feature("hot_desk_sign_in", None, None, Some(ext), Some(desk))
+                    .is_err()
+            );
+        }
         let id = "42bbb3e9-fb79-4959-b270-eabc8b78661a";
         assert!(
-            pbx.feature("ring_group_toggle", Some(id), Some("maybe"))
+            pbx.feature("ring_group_toggle", Some(id), Some("maybe"), None, None)
                 .is_err()
         );
-        assert!(pbx.feature("agent_status", Some(id), Some("Busy")).is_err());
         assert!(
-            pbx.feature("voicemail_mark", Some(id), Some("deleted"))
+            pbx.feature("agent_status", Some(id), Some("Busy"), None, None)
+                .is_err()
+        );
+        assert!(
+            pbx.feature("voicemail_mark", Some(id), Some("deleted"), None, None)
                 .is_err()
         );
     }

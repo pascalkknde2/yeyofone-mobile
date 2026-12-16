@@ -44,4 +44,13 @@
     <string name="ps_err_switch">Le commutateur du PBX ne répond pas.</string>
     <string name="ps_err_unreachable">Impossible de joindre le PBX.</string>
     <string name="ps_err_failed">La requête au PBX a échoué.</string>
+    <string name="ps_tab_hot_desk">Poste partagé</string>
+    <string name="ps_empty_hot_desk">Aucun poste n\'est lié à votre utilisateur.</string>
+    <string name="ps_hot_desk_intro">Connectez-vous à un poste pour qu\'il sonne en plus de votre extension. Déconnectez-vous pour arrêter.</string>
+    <string name="ps_extension">Poste %1$s</string>
+    <string name="ps_also_ringing">Sonne aussi sur %1$s</string>
+    <string name="ps_not_signed_in">Non connecté à un poste</string>
+    <string name="ps_desk_number">Numéro du poste</string>
+    <string name="ps_sign_in">Se connecter</string>
+    <string name="ps_sign_out">Se déconnecter</string>
 </resources>

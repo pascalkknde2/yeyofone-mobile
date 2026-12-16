@@ -44,4 +44,13 @@
     <string name="ps_err_switch">El conmutador de la centralita no responde.</string>
     <string name="ps_err_unreachable">No se pudo contactar con la centralita.</string>
     <string name="ps_err_failed">La solicitud a la centralita falló.</string>
+    <string name="ps_tab_hot_desk">Puesto compartido</string>
+    <string name="ps_empty_hot_desk">No hay extensiones vinculadas a tu usuario.</string>
+    <string name="ps_hot_desk_intro">Inicia sesión en un puesto para que suene además de tu extensión. Cierra sesión para dejar de hacerlo.</string>
+    <string name="ps_extension">Extensión %1$s</string>
+    <string name="ps_also_ringing">También suena en %1$s</string>
+    <string name="ps_not_signed_in">Sin sesión en un puesto</string>
+    <string name="ps_desk_number">Número del puesto</string>
+    <string name="ps_sign_in">Iniciar sesión</string>
+    <string name="ps_sign_out">Cerrar sesión</string>
 </resources>

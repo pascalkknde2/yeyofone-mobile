@@ -16,6 +16,9 @@
 	  agent_status     call_center_agent_view (the user's own agent: Available / On Break / Logged Out)
 	  faxes            fax_extension_view (fax boxes the user is linked to, with received and sent files)
 	  fax_file         fax_inbox_view / fax_sent_view (one such file, as PDF or TIFF)
+	  hot_desk         follow_me (the user's extensions and where their calls also ring)
+	  hot_desk_sign_in follow_me (ring a desk number as well as the extension, via FusionPBX follow-me)
+	  hot_desk_sign_out follow_me (stop ringing the desk)
 	Only POST is accepted so the key never appears in web server logs.
 */
 
@@ -81,6 +84,14 @@
 		return is_array($rows) ? $rows : [];
 	}
 
+//a FusionPBX flag as a bool: PostgreSQL booleans arrive as 't' / 'f', text columns as 'true' / 'false'
+	function yeyofone_flag($value, bool $default = false): bool {
+		if ($value === null || $value === '') {
+			return $default;
+		}
+		return $value === true || in_array(strtolower((string)$value), ['t', 'true', '1'], true);
+	}
+
 //a uuid, or a 400
 	function yeyofone_uuid_param(string $name): string {
 		$value = (string)($_POST[$name] ?? '');
@@ -132,6 +143,78 @@
 		return trim((string)event_socket::api($command));
 	}
 
+//one of the signed-in user's extensions, with its follow-me record; null when it isn't theirs
+	function yeyofone_own_extension(string $domain_uuid, string $user_uuid, string $extension): ?array {
+		if (!in_array($extension, yeyofone_extensions($domain_uuid, $user_uuid), true)) {
+			return null;
+		}
+		$row = database::new()->select("select extension_uuid, extension, follow_me_uuid, follow_me_enabled from v_extensions where domain_uuid = :domain_uuid and extension = :extension and enabled = 'true'",
+			['domain_uuid' => $domain_uuid, 'extension' => $extension], 'row');
+		return (is_array($row) && !empty($row)) ? $row : null;
+	}
+
+//where an extension's calls also ring (FusionPBX follow-me destinations), in order
+	function yeyofone_desk_destinations(string $domain_uuid, ?string $follow_me_uuid): array {
+		if (empty($follow_me_uuid) || !is_uuid($follow_me_uuid)) {
+			return [];
+		}
+		$rows = database::new()->select("select follow_me_destination, follow_me_delay, follow_me_timeout from v_follow_me_destinations where domain_uuid = :domain_uuid and follow_me_uuid = :follow_me_uuid order by follow_me_order asc limit 10",
+			['domain_uuid' => $domain_uuid, 'follow_me_uuid' => $follow_me_uuid], 'all');
+		$result = [];
+		foreach ((is_array($rows) ? $rows : []) as $row) {
+			$result[] = ['number' => (string)$row['follow_me_destination'], 'delay' => (int)$row['follow_me_delay'], 'timeout' => (int)$row['follow_me_timeout']];
+		}
+		return $result;
+	}
+
+//saves an extension's follow-me the way FusionPBX's call forward page does; no destination means off
+	function yeyofone_save_follow_me(string $domain_uuid, string $domain_name, array $ext, ?string $destination, int $timeout): void {
+		$database = database::new();
+		$follow_me_uuid = (!empty($ext['follow_me_uuid']) && is_uuid($ext['follow_me_uuid'])) ? $ext['follow_me_uuid'] : uuid();
+		$enabled = $destination !== null ? 'true' : 'false';
+		$array['extensions'][0]['domain_uuid'] = $domain_uuid;
+		$array['extensions'][0]['extension_uuid'] = $ext['extension_uuid'];
+		$array['extensions'][0]['follow_me_uuid'] = $follow_me_uuid;
+		$array['extensions'][0]['follow_me_enabled'] = $enabled;
+		$array['follow_me'][0]['domain_uuid'] = $domain_uuid;
+		$array['follow_me'][0]['follow_me_uuid'] = $follow_me_uuid;
+		$array['follow_me'][0]['follow_me_enabled'] = $enabled;
+		if ($destination !== null) {
+			$array['follow_me'][0]['follow_me_destinations'][0]['domain_uuid'] = $domain_uuid;
+			$array['follow_me'][0]['follow_me_destinations'][0]['follow_me_uuid'] = $follow_me_uuid;
+			$array['follow_me'][0]['follow_me_destinations'][0]['follow_me_destination_uuid'] = uuid();
+			$array['follow_me'][0]['follow_me_destinations'][0]['follow_me_destination'] = $destination;
+			$array['follow_me'][0]['follow_me_destinations'][0]['follow_me_delay'] = 0;
+			$array['follow_me'][0]['follow_me_destinations'][0]['follow_me_prompt'] = '';
+			$array['follow_me'][0]['follow_me_destinations'][0]['follow_me_timeout'] = $timeout;
+			$array['follow_me'][0]['follow_me_destinations'][0]['follow_me_order'] = 0;
+		}
+		//a sign-in replaces any earlier desk: drop the old destinations first
+		$old = $database->select("select follow_me_destination_uuid from v_follow_me_destinations where follow_me_uuid = :follow_me_uuid and domain_uuid = :domain_uuid",
+			['follow_me_uuid' => $follow_me_uuid, 'domain_uuid' => $domain_uuid], 'all');
+		$delete = [];
+		foreach ((is_array($old) ? $old : []) as $row) {
+			$delete['follow_me_destinations'][]['follow_me_destination_uuid'] = $row['follow_me_destination_uuid'];
+		}
+		if (!empty($delete)) {
+			$p = permissions::new();
+			$p->add('follow_me_destination_delete', 'temp');
+			$database->delete($delete);
+			$p->delete('follow_me_destination_delete', 'temp');
+		}
+		$p = permissions::new();
+		foreach (['extension_edit', 'follow_me_add', 'follow_me_edit', 'follow_me_destination_add'] as $permission) {
+			$p->add($permission, 'temp');
+		}
+		$database->save($array);
+		foreach (['extension_edit', 'follow_me_add', 'follow_me_edit', 'follow_me_destination_add'] as $permission) {
+			$p->delete($permission, 'temp');
+		}
+		//FusionPBX caches each extension's directory entry
+		$cache = new cache;
+		$cache->delete("directory:" . $ext['extension'] . "@" . $domain_name);
+	}
+
 	$action = $_POST['action'] ?? '';
 	switch ($action) {
 		case 'me':
@@ -145,6 +228,7 @@
 				'ringGroupEdit' => permission_exists('ring_group_edit'),
 				'queues' => permission_exists('call_center_queue_view'),
 				'fax' => permission_exists('fax_extension_view'),
+				'hotDesk' => permission_exists('follow_me'),
 			]);
 
 		case 'live_calls':
@@ -282,7 +366,7 @@
 					'number' => (string)$row['destination_number'],
 					'delay' => (int)$row['destination_delay'],
 					'timeout' => (int)$row['destination_timeout'],
-					'enabled' => ($row['destination_enabled'] ?? 'true') !== 'false',
+					'enabled' => yeyofone_flag($row['destination_enabled'] ?? null, true),
 				];
 			}
 			$result = [];
@@ -293,7 +377,7 @@
 					'extension' => (string)$row['ring_group_extension'],
 					'strategy' => (string)$row['ring_group_strategy'],
 					'timeoutApp' => (string)($row['ring_group_timeout_app'] ?? ''),
-					'enabled' => ($row['ring_group_enabled'] ?? 'true') !== 'false',
+					'enabled' => yeyofone_flag($row['ring_group_enabled'] ?? null, true),
 					'description' => (string)($row['ring_group_description'] ?? ''),
 					'destinations' => $by_group[$row['ring_group_uuid']] ?? [],
 				];
@@ -449,6 +533,49 @@
 			header('X-Content-Type-Options: nosniff');
 			readfile($path);
 			exit;
+
+		case 'hot_desk':
+			yeyofone_require('follow_me');
+			$result = [];
+			foreach (yeyofone_extensions($domain_uuid, $user_uuid) as $extension) {
+				$ext = yeyofone_own_extension($domain_uuid, $user_uuid, $extension);
+				if ($ext === null) {
+					continue;
+				}
+				$destinations = yeyofone_desk_destinations($domain_uuid, $ext['follow_me_uuid'] ?? null);
+				$result[] = [
+					'extension' => (string)$ext['extension'],
+					'signedIn' => yeyofone_flag($ext['follow_me_enabled'] ?? null) && !empty($destinations),
+					'destinations' => $destinations,
+				];
+			}
+			yeyofone_reply(200, $result);
+
+		case 'hot_desk_sign_in':
+			yeyofone_require('follow_me');
+			$extension = (string)($_POST['extension'] ?? '');
+			$desk = (string)($_POST['desk'] ?? '');
+			$timeout = (int)($_POST['timeout'] ?? 30);
+			//a desk is an extension or phone number: digits, and * for feature codes
+			if (!preg_match('/^[*0-9]{2,32}$/', $desk) || $desk === $extension || $timeout < 5 || $timeout > 120) {
+				yeyofone_reply(400, ['error' => 'invalid_desk']);
+			}
+			$ext = yeyofone_own_extension($domain_uuid, $user_uuid, $extension);
+			if ($ext === null) {
+				yeyofone_reply(404, ['error' => 'not_found']);
+			}
+			yeyofone_save_follow_me($domain_uuid, $domain_name, $ext, $desk, $timeout);
+			yeyofone_reply(200, ['extension' => $extension, 'desk' => $desk]);
+
+		case 'hot_desk_sign_out':
+			yeyofone_require('follow_me');
+			$extension = (string)($_POST['extension'] ?? '');
+			$ext = yeyofone_own_extension($domain_uuid, $user_uuid, $extension);
+			if ($ext === null) {
+				yeyofone_reply(404, ['error' => 'not_found']);
+			}
+			yeyofone_save_follow_me($domain_uuid, $domain_name, $ext, null, 30);
+			yeyofone_reply(200, ['extension' => $extension]);
 
 		default:
 			yeyofone_reply(400, ['error' => 'unknown_action']);
