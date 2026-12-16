@@ -6,17 +6,20 @@ import {
   AGENT_STATUSES,
   agentOnline,
   parseFaxes,
+  parseHotDesk,
+  validDesk,
   parseQueues,
   parseRingGroups,
   pbxCommand,
   type FaxBox,
+  type HotDeskExtension,
   type Queue,
   type RingGroup,
 } from "./pbx";
 import { usePbxStatus } from "./PbxSettings";
 import "./ai.css";
 
-type Tab = "ring-groups" | "queues" | "fax";
+type Tab = "ring-groups" | "queues" | "fax" | "hot-desk";
 
 /** Ring groups, call queues and fax from the PBX add-on, for the signed-in FusionPBX user. */
 export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
@@ -26,6 +29,8 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
   const [groups, setGroups] = useState<RingGroup[]>([]);
   const [queues, setQueues] = useState<Queue[]>([]);
   const [faxes, setFaxes] = useState<FaxBox[]>([]);
+  const [desks, setDesks] = useState<HotDeskExtension[]>([]);
+  const [deskInput, setDeskInput] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -35,6 +40,7 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
     "ring-groups": !!me?.ringGroups,
     queues: !!me?.queues,
     fax: !!me?.fax,
+    "hot-desk": !!me?.hotDesk,
   };
 
   const load = useCallback(async () => {
@@ -46,12 +52,14 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
         setQueues(parseQueues(await pbxCommand("queues")));
       if (tab === "fax" && allowed[tab])
         setFaxes(parseFaxes(await pbxCommand("faxes")));
+      if (tab === "hot-desk" && allowed[tab])
+        setDesks(parseHotDesk(await pbxCommand("hotDesk")));
       setError("");
     } catch (e) {
       setError(aiError(e, "The phone system is unavailable."));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tab, me?.ringGroups, me?.queues, me?.fax]);
+  }, [ready, tab, me?.ringGroups, me?.queues, me?.fax, me?.hotDesk]);
 
   useEffect(() => {
     void load();
@@ -102,6 +110,7 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
     ["ring-groups", "Ring groups"],
     ["queues", "Queues"],
     ["fax", "Fax"],
+    ["hot-desk", "Hot desk"],
   ];
 
   return (
@@ -301,6 +310,78 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
               )}
             </div>
           ))
+        ))}
+
+      {ready &&
+        allowed[tab] &&
+        tab === "hot-desk" &&
+        (desks.length === 0 ? (
+          <p className="ai-empty">
+            {t("No extensions are linked to your user.")}
+          </p>
+        ) : (
+          <>
+            <p className="ai-settings__note">
+              {t(
+                "Sign in at a desk to ring it as well as your extension. Sign out to stop.",
+              )}
+            </p>
+            <ul className="live-list">
+              {desks.map((d) => {
+                const input = deskInput[d.extension] ?? "";
+                return (
+                  <li key={d.extension} className="live-row">
+                    <span
+                      className={`live-dot ${d.signedIn ? "live-dot--talking" : ""}`}
+                    />
+                    <div>
+                      <strong>
+                        {t("Extension")} {d.extension}
+                      </strong>
+                      <small>
+                        {d.signedIn
+                          ? `${t("Also ringing")} ${d.desks.join(", ")}`
+                          : t("Not signed in at a desk")}
+                      </small>
+                    </div>
+                    {!d.signedIn && (
+                      <input
+                        aria-label={t("Desk number")}
+                        placeholder={t("Desk number")}
+                        inputMode="numeric"
+                        value={input}
+                        onChange={(e) =>
+                          setDeskInput((old) => ({
+                            ...old,
+                            [d.extension]: e.target.value,
+                          }))
+                        }
+                      />
+                    )}
+                    <button
+                      className="ai-row-button"
+                      disabled={
+                        busy === d.extension ||
+                        (!d.signedIn && !validDesk(input, d.extension))
+                      }
+                      onClick={() =>
+                        void act(
+                          d.extension,
+                          d.signedIn ? "hotDeskSignOut" : "hotDeskSignIn",
+                          {
+                            extension: d.extension,
+                            desk: d.signedIn ? undefined : input,
+                          },
+                        )
+                      }
+                    >
+                      {t(d.signedIn ? "Sign out" : "Sign in")}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         ))}
     </section>
   );

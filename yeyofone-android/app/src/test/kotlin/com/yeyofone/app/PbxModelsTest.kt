@@ -61,4 +61,13 @@ class PbxModelsTest {
         assertEquals(listOf(true, false), faxes[0].files.map { it.sent })
         assertEquals(PbxMe(), parsePbxMe(JSONObject("{}")))
     }
+
+    @Test
+    fun `hot desk state and desk numbers are checked`() {
+        val rows = parseHotDesk(JSONArray("""[{"extension":"1005","signedIn":true,"destinations":[{"number":"1001"},{}]},{"extension":"1006"},"junk"]"""))
+        assertEquals(listOf(PbxHotDesk("1005", true, listOf("1001")), PbxHotDesk("1006", false, emptyList())), rows)
+        assertTrue(validDesk("1001", "1005") && validDesk("*97"))
+        assertFalse(validDesk("1005", "1005"))
+        listOf("1", "10a1", "", "1".repeat(33)).forEach { assertFalse(validDesk(it), it) }
+    }
 }

@@ -4,6 +4,8 @@ import {
   groupLiveCalls,
   MODE_DIGIT,
   parseFaxes,
+  parseHotDesk,
+  validDesk,
   parseLegs,
   parseQueues,
   parseRingGroups,
@@ -129,4 +131,24 @@ test("ring groups, queues and fax boxes are read defensively", () => {
   ]);
   expect(faxes[0].files.map((f) => f.direction)).toEqual(["sent", "received"]);
   expect(parseFaxes(null)).toEqual([]);
+});
+
+test("hot desk state and desk numbers are checked", () => {
+  const rows = parseHotDesk([
+    {
+      extension: "1005",
+      signedIn: true,
+      destinations: [{ number: "1001" }, {}],
+    },
+    { extension: "1006" },
+    "junk",
+  ]);
+  expect(rows).toEqual([
+    { extension: "1005", signedIn: true, desks: ["1001"] },
+    { extension: "1006", signedIn: false, desks: [] },
+  ]);
+  expect(validDesk("1001", "1005") && validDesk("*97")).toBe(true);
+  expect(validDesk("1005", "1005")).toBe(false);
+  for (const bad of ["1", "10a1", "", "1".repeat(33)])
+    expect(validDesk(bad)).toBe(false);
 });

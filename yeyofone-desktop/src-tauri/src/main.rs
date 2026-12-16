@@ -840,6 +840,8 @@ struct PbxRequest {
     id: Option<String>,
     uuid: Option<String>,
     value: Option<String>,
+    extension: Option<String>,
+    desk: Option<String>,
 }
 
 /// The PBX add-on: connection settings, the eavesdrop PIN, live calls and voicemail. `sendPin`
@@ -904,7 +906,8 @@ async fn pbx_command(
                 "liveCalls" => lock()?.live_calls(),
                 "voicemails" => Ok(serde_json::json!(lock()?.voicemails()?)),
                 "ringGroups" | "ringGroupToggle" | "queues" | "agentStatus" | "faxes"
-                | "faxFile" | "voicemailMark" | "voicemailDelete" => {
+                | "faxFile" | "voicemailMark" | "voicemailDelete" | "hotDesk" | "hotDeskSignIn"
+                | "hotDeskSignOut" => {
                     let action = match req.action.as_str() {
                         "ringGroups" => "ring_groups",
                         "ringGroupToggle" => "ring_group_toggle",
@@ -913,9 +916,18 @@ async fn pbx_command(
                         "faxes" => "faxes",
                         "faxFile" => "fax_file",
                         "voicemailMark" => "voicemail_mark",
+                        "hotDesk" => "hot_desk",
+                        "hotDeskSignIn" => "hot_desk_sign_in",
+                        "hotDeskSignOut" => "hot_desk_sign_out",
                         _ => "voicemail_delete",
                     };
-                    lock()?.feature(action, req.uuid.as_deref(), req.value.as_deref())
+                    lock()?.feature(
+                        action,
+                        req.uuid.as_deref(),
+                        req.value.as_deref(),
+                        req.extension.as_deref(),
+                        req.desk.as_deref(),
+                    )
                 }
                 "sendPin" => {
                     let id = req.id.unwrap_or_default();
