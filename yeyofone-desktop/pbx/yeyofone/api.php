@@ -84,6 +84,14 @@
 		return is_array($rows) ? $rows : [];
 	}
 
+//a FusionPBX flag as a bool: PostgreSQL booleans arrive as 't' / 'f', text columns as 'true' / 'false'
+	function yeyofone_flag($value, bool $default = false): bool {
+		if ($value === null || $value === '') {
+			return $default;
+		}
+		return $value === true || in_array(strtolower((string)$value), ['t', 'true', '1'], true);
+	}
+
 //a uuid, or a 400
 	function yeyofone_uuid_param(string $name): string {
 		$value = (string)($_POST[$name] ?? '');
@@ -358,7 +366,7 @@
 					'number' => (string)$row['destination_number'],
 					'delay' => (int)$row['destination_delay'],
 					'timeout' => (int)$row['destination_timeout'],
-					'enabled' => ($row['destination_enabled'] ?? 'true') !== 'false',
+					'enabled' => yeyofone_flag($row['destination_enabled'] ?? null, true),
 				];
 			}
 			$result = [];
@@ -369,7 +377,7 @@
 					'extension' => (string)$row['ring_group_extension'],
 					'strategy' => (string)$row['ring_group_strategy'],
 					'timeoutApp' => (string)($row['ring_group_timeout_app'] ?? ''),
-					'enabled' => ($row['ring_group_enabled'] ?? 'true') !== 'false',
+					'enabled' => yeyofone_flag($row['ring_group_enabled'] ?? null, true),
 					'description' => (string)($row['ring_group_description'] ?? ''),
 					'destinations' => $by_group[$row['ring_group_uuid']] ?? [],
 				];
@@ -537,7 +545,7 @@
 				$destinations = yeyofone_desk_destinations($domain_uuid, $ext['follow_me_uuid'] ?? null);
 				$result[] = [
 					'extension' => (string)$ext['extension'],
-					'signedIn' => ($ext['follow_me_enabled'] ?? 'false') === 'true' && !empty($destinations),
+					'signedIn' => yeyofone_flag($ext['follow_me_enabled'] ?? null) && !empty($destinations),
 					'destinations' => $destinations,
 				];
 			}
