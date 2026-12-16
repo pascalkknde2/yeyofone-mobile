@@ -33,6 +33,16 @@ pub struct Me {
     pub extensions: Vec<String>,
     pub live_calls: bool,
     pub voicemail: bool,
+    #[serde(default)]
+    pub voicemail_delete: bool,
+    #[serde(default)]
+    pub ring_groups: bool,
+    #[serde(default)]
+    pub ring_group_edit: bool,
+    #[serde(default)]
+    pub queues: bool,
+    #[serde(default)]
+    pub fax: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
@@ -199,7 +209,71 @@ pub fn parse_me(data: &Value) -> Me {
             })
             .unwrap_or_default(),
         live_calls: data.get("liveCalls").and_then(Value::as_bool) == Some(true),
-        voicemail: data.get("voicemail").and_then(Value::as_bool) == Some(true),
+        voicemail: flag(data, "voicemail"),
+        voicemail_delete: flag(data, "voicemailDelete"),
+        ring_groups: flag(data, "ringGroups"),
+        ring_group_edit: flag(data, "ringGroupEdit"),
+        queues: flag(data, "queues"),
+        fax: flag(data, "fax"),
+    }
+}
+
+fn flag(data: &Value, key: &str) -> bool {
+    data.get(key).and_then(Value::as_bool) == Some(true)
+}
+
+/// Standard base64, for handing a fax to the WebView as a download.
+pub fn base64(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(T[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// A reply from the add-on, bounded before it reaches the WebView: text is capped and stripped
+/// of control characters, lists are capped, and nesting stops at five levels.
+pub fn clean(value: &Value, depth: u8) -> Value {
+    match value {
+        Value::String(s) => {
+            Value::String(s.chars().filter(|c| !c.is_control()).take(200).collect())
+        }
+        Value::Array(list) if depth < 5 => Value::Array(
+            list.iter()
+                .take(2000)
+                .map(|v| clean(v, depth + 1))
+                .collect(),
+        ),
+        Value::Object(map) if depth < 5 => Value::Object(
+            map.iter()
+                .take(40)
+                .map(|(k, v)| (k.chars().take(40).collect(), clean(v, depth + 1)))
+                .collect(),
+        ),
+        Value::Array(_) | Value::Object(_) => Value::Null,
+        other => other.clone(),
+    }
+}
+
+/// The add-on actions the app may call beyond live calls and voicemail listing, with the form
+/// fields each takes. Anything else is refused before a request is made.
+fn feature_fields(action: &str) -> Option<&'static [&'static str]> {
+    match action {
+        "ring_groups" | "queues" | "faxes" => Some(&[]),
+        "ring_group_toggle" => Some(&["uuid", "enabled"]),
+        "agent_status" | "voicemail_mark" => Some(&["uuid", "status"]),
+        "voicemail_delete" | "fax_file" => Some(&["uuid"]),
+        _ => None,
     }
 }
 
@@ -414,6 +488,69 @@ impl Pbx {
         Ok(path)
     }
 
+    /// One of the management actions (ring groups, queues, agents, fax, voicemail changes).
+    pub fn feature(
+        &self,
+        action: &str,
+        uuid: Option<&str>,
+        value: Option<&str>,
+    ) -> Result<Value, String> {
+        let fields = feature_fields(action).ok_or("Unknown PBX action.")?;
+        let mut form: Vec<(&str, &str)> = vec![("action", action)];
+        for field in fields {
+            match *field {
+                "uuid" => {
+                    let uuid = uuid.unwrap_or_default();
+                    if !valid_uuid(uuid) {
+                        return Err("Invalid item.".into());
+                    }
+                    form.push(("uuid", uuid));
+                }
+                _ => {
+                    let value = value.unwrap_or_default();
+                    let allowed: &[&str] = match (action, *field) {
+                        ("ring_group_toggle", _) => &["true", "false"],
+                        ("agent_status", _) => &["Available", "On Break", "Logged Out"],
+                        _ => &["new", "saved"],
+                    };
+                    if !allowed.contains(&value) {
+                        return Err("Invalid value.".into());
+                    }
+                    form.push((*field, value));
+                }
+            }
+        }
+        if action == "fax_file" {
+            let key = secret_read(KEY_ACCOUNT)
+                .map_err(|_| "Add your FusionPBX API key in Settings › AI assistant.")?;
+            let (status, body) = Self::post(&self.config.url, &key, &form)?;
+            let mime = match (body.get(0..4), body.get(0..2)) {
+                (Some(b"%PDF"), _) => "application/pdf",
+                (_, Some(b"II" | b"MM")) => "image/tiff",
+                _ => {
+                    if body.first() == Some(&b'{') {
+                        data_of(status, &body)?;
+                    }
+                    return Err("The fax couldn't be downloaded.".into());
+                }
+            };
+            if status != 200 || body.len() > 8 * 1024 * 1024 {
+                return Err("The fax is too large to open here.".into());
+            }
+            return Ok(json!({ "mime": mime, "base64": base64(&body) }));
+        }
+        let data = self.request(&form)?;
+        if action == "voicemail_delete" {
+            // Drop the downloaded copy and its transcript source too.
+            let _ = std::fs::remove_file(
+                self.dir
+                    .join("voicemails")
+                    .join(format!("{}.wav", uuid.unwrap_or_default())),
+            );
+        }
+        Ok(clean(&data, 0))
+    }
+
     pub fn set_error(&mut self, error: Option<String>) {
         self.last_error = error;
     }
@@ -482,7 +619,8 @@ mod tests {
                 domain: "d".into(),
                 extensions: vec!["1005".into()],
                 live_calls: true,
-                voicemail: false
+                voicemail: false,
+                ..Me::default()
             }
         );
         assert!(
@@ -505,6 +643,52 @@ mod tests {
                 .unwrap_err()
                 .contains("version")
         );
+    }
+
+    #[test]
+    fn base64_matches_the_standard() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn management_actions_are_a_closed_list() {
+        assert_eq!(feature_fields("queues"), Some(&[][..]));
+        assert_eq!(
+            feature_fields("agent_status"),
+            Some(&["uuid", "status"][..])
+        );
+        for refused in ["live_calls", "voicemails", "me", "drop table", ""] {
+            assert!(feature_fields(refused).is_none(), "{refused}");
+        }
+        let pbx = Pbx::open(std::env::temp_dir());
+        assert!(
+            pbx.feature("ring_group_toggle", Some("nope"), Some("true"))
+                .is_err()
+        );
+        let id = "42bbb3e9-fb79-4959-b270-eabc8b78661a";
+        assert!(
+            pbx.feature("ring_group_toggle", Some(id), Some("maybe"))
+                .is_err()
+        );
+        assert!(pbx.feature("agent_status", Some(id), Some("Busy")).is_err());
+        assert!(
+            pbx.feature("voicemail_mark", Some(id), Some("deleted"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn replies_are_bounded_before_the_webview_sees_them() {
+        let long = "x".repeat(500);
+        let cleaned = clean(&json!([{ "name": format!("a\u{0}{long}"), "n": 3 }]), 0);
+        assert_eq!(cleaned[0]["name"].as_str().unwrap().len(), 200);
+        assert_eq!(cleaned[0]["n"], 3);
+        let deep = json!([[[[[[1]]]]]]);
+        assert_eq!(clean(&deep, 0), json!([[[[[null]]]]]));
     }
 
     #[test]

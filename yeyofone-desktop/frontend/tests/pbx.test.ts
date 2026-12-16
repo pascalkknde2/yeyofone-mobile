@@ -3,7 +3,10 @@ import {
   elapsed,
   groupLiveCalls,
   MODE_DIGIT,
+  parseFaxes,
   parseLegs,
+  parseQueues,
+  parseRingGroups,
   parsePbxStatus,
   parseVoicemails,
 } from "../src/pbx";
@@ -76,4 +79,54 @@ test("status, voicemails, durations and mode keys", () => {
   expect(elapsed(100, 365_000)).toBe("4:25");
   expect(elapsed(500, 100_000)).toBe("0:00");
   expect(MODE_DIGIT).toEqual({ listen: "0", whisper: "2", barge: "3" });
+});
+
+test("ring groups, queues and fax boxes are read defensively", () => {
+  const groups = parseRingGroups([
+    {
+      uuid: "g",
+      name: "Sales",
+      extension: "2000",
+      strategy: "simultaneous",
+      enabled: false,
+      destinations: [{ number: "1001", delay: 0, timeout: 20 }, "junk"],
+    },
+    "junk",
+  ]);
+  expect(groups).toHaveLength(1);
+  expect(groups[0].enabled).toBe(false);
+  expect(groups[0].destinations).toEqual([
+    { number: "1001", delay: 0, timeout: 20, enabled: true },
+  ]);
+
+  const queues = parseQueues([
+    {
+      uuid: "q",
+      name: "Support",
+      extension: "3000",
+      waiting: 2,
+      agents: [
+        { uuid: "a", name: "Ann", id: "1005", status: "Available", mine: true },
+      ],
+    },
+    { uuid: "r", name: "Billing", waiting: "many" },
+  ]);
+  expect(queues[0].waiting).toBe(2);
+  expect(queues[0].agents[0].mine).toBe(true);
+  expect(queues[1].waiting).toBeNull();
+  expect(queues[1].agents).toEqual([]);
+
+  const faxes = parseFaxes([
+    {
+      uuid: "f",
+      name: "Office",
+      extension: "9000",
+      files: [
+        { uuid: "x", direction: "sent", type: "pdf", remote: "555", epoch: 5 },
+        { uuid: "y", direction: "other" },
+      ],
+    },
+  ]);
+  expect(faxes[0].files.map((f) => f.direction)).toEqual(["sent", "received"]);
+  expect(parseFaxes(null)).toEqual([]);
 });

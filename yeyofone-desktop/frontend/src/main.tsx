@@ -20,6 +20,7 @@ import { AiInsights } from "./AiInsights";
 import { AiSettings } from "./AiSettings";
 import { AutoRecorder } from "./AutoRecorder";
 import { LiveCalls } from "./LiveCalls";
+import { PhoneSystem } from "./PhoneSystem";
 import { PbxSettings } from "./PbxSettings";
 import {
   CallingFeatures,
@@ -453,6 +454,7 @@ function App() {
               ["Statistics", "chart"],
               ["AI insights", "sparkles"],
               ["Live calls", "headphones"],
+              ["Phone system", "users"],
               ["Settings", "settings"],
               ["Contacts", "users"],
             ] as const
@@ -537,6 +539,8 @@ function App() {
           <Voicemail />
         ) : page === "Live calls" ? (
           <LiveCalls onSettings={() => setPage("Settings")} />
+        ) : page === "Phone system" ? (
+          <PhoneSystem onSettings={() => setPage("Settings")} />
         ) : page === "AI insights" ? (
           <AiInsights onSettings={() => setPage("Settings")} />
         ) : page === "Statistics" ? (

@@ -27,6 +27,20 @@ export function VoicemailMessages() {
   const [error, setError] = useState("");
 
   const ready = !!status?.configured;
+  const canDelete = !!status?.me?.voicemailDelete;
+  async function change(
+    action: string,
+    message: VoicemailMessage,
+    value?: string,
+  ) {
+    try {
+      await pbxCommand(action, { uuid: message.uuid, value });
+      if (action === "voicemailDelete") setOpen(null);
+      await refresh();
+    } catch (e) {
+      setError(aiError(e, "The voicemail couldn't be changed."));
+    }
+  }
   const refresh = useCallback(async () => {
     if (!isTauri() || !ready) return;
     try {
@@ -144,6 +158,33 @@ export function VoicemailMessages() {
                           : "Making notes…",
                   )}
                 </button>
+                <button
+                  className="ai-row-button"
+                  onClick={() =>
+                    void change(
+                      "voicemailMark",
+                      message,
+                      message.status === "saved" ? "new" : "saved",
+                    )
+                  }
+                >
+                  {t(
+                    message.status === "saved" ? "Mark unheard" : "Mark heard",
+                  )}
+                </button>
+                {canDelete && (
+                  <button
+                    className="ai-row-button"
+                    onClick={() => {
+                      if (
+                        window.confirm(t("Delete this voicemail from the PBX?"))
+                      )
+                        void change("voicemailDelete", message);
+                    }}
+                  >
+                    {t("Delete")}
+                  </button>
+                )}
               </li>
             );
           })}
