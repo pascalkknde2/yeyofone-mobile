@@ -63,6 +63,7 @@ sealed interface AppScreen {
     data object VideoSettings : AppScreen
     data object IncomingCallsSettings : AppScreen
     data object LanguageSettings : AppScreen
+    data object PhoneSystem : AppScreen
     data object Recordings : AppScreen
     data object AdvancedSettings : AppScreen
     data object Social : AppScreen
@@ -553,6 +554,7 @@ class YeyoFoneViewModel(
     fun showVideoSettings() { screen.value = AppScreen.VideoSettings }
     fun showIncomingCallsSettings() { screen.value = AppScreen.IncomingCallsSettings }
     fun showLanguageSettings() { screen.value = AppScreen.LanguageSettings }
+    fun showPhoneSystem() { screen.value = AppScreen.PhoneSystem }
     fun showRecordings() { screen.value = AppScreen.Recordings }
     fun showAdvancedSettings() { screen.value = AppScreen.AdvancedSettings }
     fun showSocial() { screen.value = AppScreen.Social }

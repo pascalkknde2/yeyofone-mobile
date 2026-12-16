@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_system_title">Sistema telefónico</string>
+    <string name="phone_system_subtitle">Buzón de voz, grupos de timbre, colas y fax</string>
+    <string name="ps_connection">Conexión con la centralita</string>
+    <string name="ps_address">Dirección de la centralita (https://…)</string>
+    <string name="ps_key">Clave API de FusionPBX</string>
+    <string name="ps_connect">Conectar</string>
+    <string name="ps_disconnect">Desconectar</string>
+    <string name="ps_connected">Conectado a %1$s</string>
+    <string name="ps_intro">Conecta el complemento de la centralita para gestionar aquí el buzón de voz, los grupos de timbre, las colas y el fax. Tu clave API se guarda cifrada en este teléfono.</string>
+    <string name="ps_tab_voicemail">Buzón de voz</string>
+    <string name="ps_tab_ring_groups">Grupos de timbre</string>
+    <string name="ps_tab_queues">Colas</string>
+    <string name="ps_tab_fax">Fax</string>
+    <string name="ps_empty_voicemail">No hay mensajes de voz.</string>
+    <string name="ps_empty_ring_groups">No hay grupos de timbre en esta centralita.</string>
+    <string name="ps_empty_queues">No hay colas de llamadas en esta centralita.</string>
+    <string name="ps_empty_fax">No hay buzones de fax vinculados a tu usuario.</string>
+    <string name="ps_no_agents">No hay agentes en esta cola.</string>
+    <string name="ps_no_destinations">Sin destinos</string>
+    <string name="ps_unknown_caller">Llamante desconocido</string>
+    <string name="ps_play">Reproducir</string>
+    <string name="ps_stop">Detener</string>
+    <string name="ps_mark_heard">Marcar como escuchado</string>
+    <string name="ps_mark_unheard">Marcar como no escuchado</string>
+    <string name="ps_delete">Eliminar</string>
+    <string name="ps_delete_confirm">¿Eliminar este mensaje de voz de la centralita?</string>
+    <string name="ps_enable">Activar</string>
+    <string name="ps_disable">Desactivar</string>
+    <string name="ps_waiting">En espera: %1$s</string>
+    <string name="ps_my_status">Mi estado</string>
+    <string name="ps_status_available">Disponible</string>
+    <string name="ps_status_on_break">En descanso</string>
+    <string name="ps_status_logged_out">Desconectado</string>
+    <string name="ps_fax_sent_to">Enviado a %1$s</string>
+    <string name="ps_fax_from">De %1$s</string>
+    <string name="ps_fax_share">Abrir</string>
+    <string name="ps_err_not_configured">Introduce la dirección HTTPS de tu centralita.</string>
+    <string name="ps_err_key">La centralita no aceptó la clave API.</string>
+    <string name="ps_err_not_installed">El complemento de YeyoFone no está instalado en la centralita.</string>
+    <string name="ps_err_permission">Tu usuario de FusionPBX no tiene permiso para esto.</string>
+    <string name="ps_err_not_found">Ese elemento ya no está en la centralita.</string>
+    <string name="ps_err_switch">El conmutador de la centralita no responde.</string>
+    <string name="ps_err_unreachable">No se pudo contactar con la centralita.</string>
+    <string name="ps_err_failed">La solicitud a la centralita falló.</string>
+</resources>

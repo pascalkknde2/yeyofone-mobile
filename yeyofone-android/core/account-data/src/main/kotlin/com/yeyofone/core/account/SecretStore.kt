@@ -160,3 +160,26 @@ class PushCredentialStore internal constructor(private val store: SecretStore) {
         )
     }
 }
+
+/**
+ * Keystore-protected storage for the FusionPBX API key used by the phone-system add-on, under its
+ * own key and file. One key per install, stored under a fixed id.
+ */
+class PbxKeyStore internal constructor(private val store: SecretStore) {
+    fun save(key: CharArray) = store.put(ID, key)
+    fun contains(): Boolean = store.contains(ID)
+    fun read(): CharArray? = store.read(ID)
+    fun delete() = store.delete(ID)
+
+    companion object {
+        private val ID = SipAccountId("pbx-api-key")
+
+        fun create(context: Context): PbxKeyStore = PbxKeyStore(
+            AndroidKeystoreSecretStore(
+                context.applicationContext,
+                preferencesName = "yeyofone_pbx_key",
+                keyAlias = "yeyofone.pbx.key.v1",
+            ),
+        )
+    }
+}

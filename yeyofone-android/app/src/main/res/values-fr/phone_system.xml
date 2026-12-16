@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_system_title">Système téléphonique</string>
+    <string name="phone_system_subtitle">Messagerie vocale, groupes d\'appel, files d\'attente et fax</string>
+    <string name="ps_connection">Connexion au PBX</string>
+    <string name="ps_address">Adresse du PBX (https://…)</string>
+    <string name="ps_key">Clé API FusionPBX</string>
+    <string name="ps_connect">Se connecter</string>
+    <string name="ps_disconnect">Se déconnecter</string>
+    <string name="ps_connected">Connecté à %1$s</string>
+    <string name="ps_intro">Connectez le module du PBX pour gérer la messagerie vocale, les groupes d\'appel, les files d\'attente et les fax ici. Votre clé API est stockée chiffrée sur ce téléphone.</string>
+    <string name="ps_tab_voicemail">Messagerie</string>
+    <string name="ps_tab_ring_groups">Groupes d\'appel</string>
+    <string name="ps_tab_queues">Files d\'attente</string>
+    <string name="ps_tab_fax">Fax</string>
+    <string name="ps_empty_voicemail">Aucun message vocal.</string>
+    <string name="ps_empty_ring_groups">Aucun groupe d\'appel sur ce PBX.</string>
+    <string name="ps_empty_queues">Aucune file d\'attente sur ce PBX.</string>
+    <string name="ps_empty_fax">Aucune boîte fax n\'est liée à votre utilisateur.</string>
+    <string name="ps_no_agents">Aucun agent dans cette file.</string>
+    <string name="ps_no_destinations">Aucune destination</string>
+    <string name="ps_unknown_caller">Appelant inconnu</string>
+    <string name="ps_play">Lire</string>
+    <string name="ps_stop">Arrêter</string>
+    <string name="ps_mark_heard">Marquer comme écouté</string>
+    <string name="ps_mark_unheard">Marquer comme non écouté</string>
+    <string name="ps_delete">Supprimer</string>
+    <string name="ps_delete_confirm">Supprimer ce message vocal du PBX ?</string>
+    <string name="ps_enable">Activer</string>
+    <string name="ps_disable">Désactiver</string>
+    <string name="ps_waiting">En attente : %1$s</string>
+    <string name="ps_my_status">Mon statut</string>
+    <string name="ps_status_available">Disponible</string>
+    <string name="ps_status_on_break">En pause</string>
+    <string name="ps_status_logged_out">Déconnecté</string>
+    <string name="ps_fax_sent_to">Envoyé à %1$s</string>
+    <string name="ps_fax_from">De %1$s</string>
+    <string name="ps_fax_share">Ouvrir</string>
+    <string name="ps_err_not_configured">Saisissez l\'adresse HTTPS de votre PBX.</string>
+    <string name="ps_err_key">Le PBX n\'a pas accepté la clé API.</string>
+    <string name="ps_err_not_installed">Le module YeyoFone n\'est pas installé sur le PBX.</string>
+    <string name="ps_err_permission">Votre utilisateur FusionPBX n\'a pas la permission pour cela.</string>
+    <string name="ps_err_not_found">Cet élément n\'est plus sur le PBX.</string>
+    <string name="ps_err_switch">Le commutateur du PBX ne répond pas.</string>
+    <string name="ps_err_unreachable">Impossible de joindre le PBX.</string>
+    <string name="ps_err_failed">La requête au PBX a échoué.</string>
+</resources>

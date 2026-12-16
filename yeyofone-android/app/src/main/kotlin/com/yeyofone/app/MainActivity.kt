@@ -624,6 +624,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
             onVideoClick = viewModel::showVideoSettings,
             onIncomingCallsClick = viewModel::showIncomingCallsSettings,
             onLanguageClick = viewModel::showLanguageSettings,
+            onPhoneSystemClick = viewModel::showPhoneSystem,
             onRecordingsClick = viewModel::showRecordings,
             onAdvancedClick = viewModel::showAdvancedSettings,
             onSocialClick = viewModel::showSocial,
@@ -673,6 +674,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
             )
         }
         AppScreen.LanguageSettings -> LanguageSettingsScreen(onBack = viewModel::showSettings)
+        AppScreen.PhoneSystem -> com.yeyofone.app.ui.settings.PhoneSystemScreen(onBack = viewModel::showSettings)
         AppScreen.Recordings -> RecordingsScreen(
             onBack = viewModel::showSettings,
             // Playing a file would take over the call's audio; deleting could hit the file being recorded.
