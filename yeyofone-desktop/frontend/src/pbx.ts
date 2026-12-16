@@ -12,6 +12,11 @@ export type PbxStatus = {
     extensions: string[];
     liveCalls: boolean;
     voicemail: boolean;
+    voicemailDelete: boolean;
+    ringGroups: boolean;
+    ringGroupEdit: boolean;
+    queues: boolean;
+    fax: boolean;
   } | null;
   lastError: string | null;
 };
@@ -44,6 +49,56 @@ export type VoicemailMessage = {
   seconds: number;
   status: string;
 };
+export type RingGroup = {
+  uuid: string;
+  name: string;
+  extension: string;
+  strategy: string;
+  enabled: boolean;
+  description: string;
+  destinations: {
+    number: string;
+    delay: number;
+    timeout: number;
+    enabled: boolean;
+  }[];
+};
+export const AGENT_STATUSES = ["Available", "On Break", "Logged Out"] as const;
+export type AgentStatus = (typeof AGENT_STATUSES)[number];
+export type QueueAgent = {
+  uuid: string;
+  name: string;
+  id: string;
+  status: string;
+  level: number;
+  mine: boolean;
+};
+export type Queue = {
+  uuid: string;
+  name: string;
+  extension: string;
+  strategy: string;
+  maxWaitSeconds: number;
+  /** Callers waiting now; null when the switch didn't say. */
+  waiting: number | null;
+  agents: QueueAgent[];
+};
+export type FaxFile = {
+  uuid: string;
+  direction: "received" | "sent";
+  type: string;
+  remote: string;
+  epoch: number;
+  read: boolean;
+};
+export type FaxBox = {
+  uuid: string;
+  name: string;
+  extension: string;
+  number: string;
+  files: FaxFile[];
+};
+
 /** How a manager joins an agent's call; the digits are FreeSWITCH's eavesdrop keys. */
 export type EavesdropMode = "listen" | "whisper" | "barge";
 export const MODE_DIGIT: Record<EavesdropMode, string> = {
@@ -92,6 +147,11 @@ export function parsePbxStatus(v: unknown): PbxStatus | null {
           ).filter((e): e is string => typeof e === "string"),
           liveCalls: me.liveCalls === true,
           voicemail: me.voicemail === true,
+          voicemailDelete: me.voicemailDelete === true,
+          ringGroups: me.ringGroups === true,
+          ringGroupEdit: me.ringGroupEdit === true,
+          queues: me.queues === true,
+          fax: me.fax === true,
         }
       : null,
     lastError: typeof v.lastError === "string" ? v.lastError : null,
@@ -193,4 +253,64 @@ export async function registeredAccount(previous = ""): Promise<string> {
     regId,
   );
   return pickVoicemailAccount(previous, list, registrations);
+}
+
+const list = (v: unknown) => (Array.isArray(v) ? v : []).filter(isObject);
+
+export function parseRingGroups(v: unknown): RingGroup[] {
+  return list(v).map((g) => ({
+    uuid: str(g.uuid),
+    name: str(g.name),
+    extension: str(g.extension),
+    strategy: str(g.strategy),
+    enabled: g.enabled !== false,
+    description: str(g.description),
+    destinations: list(g.destinations).map((d) => ({
+      number: str(d.number),
+      delay: num(d.delay),
+      timeout: num(d.timeout),
+      enabled: d.enabled !== false,
+    })),
+  }));
+}
+
+export function parseQueues(v: unknown): Queue[] {
+  return list(v).map((q) => ({
+    uuid: str(q.uuid),
+    name: str(q.name),
+    extension: str(q.extension),
+    strategy: str(q.strategy),
+    maxWaitSeconds: num(q.maxWaitSeconds),
+    waiting: typeof q.waiting === "number" ? q.waiting : null,
+    agents: list(q.agents).map((a) => ({
+      uuid: str(a.uuid),
+      name: str(a.name),
+      id: str(a.id),
+      status: str(a.status),
+      level: num(a.level),
+      mine: a.mine === true,
+    })),
+  }));
+}
+
+export function parseFaxes(v: unknown): FaxBox[] {
+  return list(v).map((f) => ({
+    uuid: str(f.uuid),
+    name: str(f.name),
+    extension: str(f.extension),
+    number: str(f.number),
+    files: list(f.files).map((file) => ({
+      uuid: str(file.uuid),
+      direction: file.direction === "sent" ? "sent" : "received",
+      type: str(file.type),
+      remote: str(file.remote),
+      epoch: num(file.epoch),
+      read: file.read === true,
+    })),
+  }));
+}
+
+/** An agent's status as the label to show; FreeSWITCH also reports states like "Logged Out". */
+export function agentOnline(status: string) {
+  return status === "Available" || status === "On Break";
 }

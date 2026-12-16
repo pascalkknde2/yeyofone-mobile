@@ -8,6 +8,14 @@
 	  live_calls       call_active_view   (calls in the user's domain)
 	  voicemails       voicemail_message_view (messages in the user's own extensions' mailboxes)
 	  voicemail_audio  voicemail_message_view (one of those messages, as audio)
+	  voicemail_mark   voicemail_message_view (new / saved, own mailboxes only)
+	  voicemail_delete voicemail_message_delete (own mailboxes only; also removes the audio)
+	  ring_groups      ring_group_view (the domain's ring groups and their destinations)
+	  ring_group_toggle ring_group_edit (enable or disable a group and its dialplan entry)
+	  queues           call_center_queue_view (queues, their agents, waiting callers)
+	  agent_status     call_center_agent_view (the user's own agent: Available / On Break / Logged Out)
+	  faxes            fax_extension_view (fax boxes the user is linked to, with received and sent files)
+	  fax_file         fax_inbox_view / fax_sent_view (one such file, as PDF or TIFF)
 	Only POST is accepted so the key never appears in web server logs.
 */
 
@@ -73,6 +81,57 @@
 		return is_array($rows) ? $rows : [];
 	}
 
+//a uuid, or a 400
+	function yeyofone_uuid_param(string $name): string {
+		$value = (string)($_POST[$name] ?? '');
+		if (!is_uuid($value)) {
+			yeyofone_reply(400, ['error' => 'invalid_uuid']);
+		}
+		return $value;
+	}
+
+//a permission, or a 403
+	function yeyofone_require(string $permission): void {
+		if (!permission_exists($permission)) {
+			yeyofone_reply(403, ['error' => 'permission']);
+		}
+	}
+
+//the switch's storage folder (voicemail, fax)
+	function yeyofone_storage(string $domain_uuid, string $user_uuid): string {
+		$settings = new settings(['domain_uuid' => $domain_uuid, 'user_uuid' => $user_uuid]);
+		$storage = (string)$settings->get('switch', 'storage', '/var/lib/freeswitch/storage');
+		return rtrim($storage, '/');
+	}
+
+//the fax boxes the signed-in user is linked to (or every box in the domain with fax_extension_view_domain)
+	function yeyofone_faxes(string $domain_uuid, string $user_uuid, ?string $fax_uuid = null): array {
+		$database = database::new();
+		$parameters = ['domain_uuid' => $domain_uuid];
+		$sql = "select f.fax_uuid, f.fax_name, f.fax_extension, f.fax_destination_number, f.fax_email from v_fax f ";
+		$sql .= "where f.domain_uuid = :domain_uuid ";
+		if (!permission_exists('fax_extension_view_domain') && !permission_exists('fax_extension_view_all')) {
+			$sql .= "and f.fax_uuid in (select fax_uuid from v_fax_users where domain_uuid = :domain_uuid and user_uuid = :user_uuid) ";
+			$parameters['user_uuid'] = $user_uuid;
+		}
+		if ($fax_uuid !== null) {
+			$sql .= "and f.fax_uuid = :fax_uuid ";
+			$parameters['fax_uuid'] = $fax_uuid;
+		}
+		$sql .= "order by f.fax_extension asc limit 100 ";
+		$rows = $database->select($sql, $parameters, 'all');
+		return is_array($rows) ? $rows : [];
+	}
+
+//a FreeSWITCH callcenter_config command, as text
+	function yeyofone_callcenter(string $command): string {
+		$event_socket = event_socket::create();
+		if (!$event_socket->is_connected()) {
+			yeyofone_reply(503, ['error' => 'switch_unavailable']);
+		}
+		return trim((string)event_socket::api($command));
+	}
+
 	$action = $_POST['action'] ?? '';
 	switch ($action) {
 		case 'me':
@@ -81,6 +140,11 @@
 				'extensions' => yeyofone_extensions($domain_uuid, $user_uuid),
 				'liveCalls' => permission_exists('call_active_view'),
 				'voicemail' => permission_exists('voicemail_message_view'),
+				'voicemailDelete' => permission_exists('voicemail_message_delete'),
+				'ringGroups' => permission_exists('ring_group_view'),
+				'ringGroupEdit' => permission_exists('ring_group_edit'),
+				'queues' => permission_exists('call_center_queue_view'),
+				'fax' => permission_exists('fax_extension_view'),
 			]);
 
 		case 'live_calls':
@@ -169,6 +233,222 @@
 				}
 			}
 			yeyofone_reply(404, ['error' => 'audio_missing']);
+
+		case 'voicemail_mark':
+			yeyofone_require('voicemail_message_view');
+			$uuid = yeyofone_uuid_param('uuid');
+			$status = (string)($_POST['status'] ?? '');
+			if ($status !== 'new' && $status !== 'saved') {
+				yeyofone_reply(400, ['error' => 'invalid_status']);
+			}
+			if (count(yeyofone_messages($domain_uuid, yeyofone_extensions($domain_uuid, $user_uuid), $uuid)) !== 1) {
+				yeyofone_reply(404, ['error' => 'not_found']);
+			}
+			$database = database::new();
+			$database->execute("update v_voicemail_messages set message_status = :status where voicemail_message_uuid = :uuid and domain_uuid = :domain_uuid",
+				['status' => $status === 'saved' ? 'saved' : '', 'uuid' => $uuid, 'domain_uuid' => $domain_uuid]);
+			yeyofone_reply(200, ['uuid' => $uuid, 'status' => $status === 'saved' ? 'saved' : '']);
+
+		case 'voicemail_delete':
+			yeyofone_require('voicemail_message_delete');
+			$uuid = yeyofone_uuid_param('uuid');
+			$rows = yeyofone_messages($domain_uuid, yeyofone_extensions($domain_uuid, $user_uuid), $uuid);
+			if (count($rows) !== 1) {
+				yeyofone_reply(404, ['error' => 'not_found']);
+			}
+			$database = database::new();
+			$database->execute("delete from v_voicemail_messages where voicemail_message_uuid = :uuid and domain_uuid = :domain_uuid",
+				['uuid' => $uuid, 'domain_uuid' => $domain_uuid]);
+			$settings = new settings(['domain_uuid' => $domain_uuid, 'user_uuid' => $user_uuid]);
+			$base = $settings->get('switch', 'voicemail', '/var/lib/freeswitch/storage/voicemail');
+			foreach (['wav', 'mp3'] as $extension) {
+				$file = $base . '/default/' . $domain_name . '/' . $rows[0]['voicemail_id'] . '/msg_' . $uuid . '.' . $extension;
+				if (is_file($file)) {
+					@unlink($file);
+				}
+			}
+			yeyofone_reply(200, ['uuid' => $uuid]);
+
+		case 'ring_groups':
+			yeyofone_require('ring_group_view');
+			$database = database::new();
+			$groups = $database->select("select ring_group_uuid, ring_group_name, ring_group_extension, ring_group_strategy, ring_group_timeout_app, ring_group_enabled, ring_group_description from v_ring_groups where domain_uuid = :domain_uuid order by ring_group_extension asc limit 200",
+				['domain_uuid' => $domain_uuid], 'all');
+			$destinations = $database->select("select ring_group_uuid, destination_number, destination_delay, destination_timeout, destination_enabled from v_ring_group_destinations where domain_uuid = :domain_uuid order by destination_delay asc, destination_number asc limit 2000",
+				['domain_uuid' => $domain_uuid], 'all');
+			$by_group = [];
+			foreach ((is_array($destinations) ? $destinations : []) as $row) {
+				$by_group[$row['ring_group_uuid']][] = [
+					'number' => (string)$row['destination_number'],
+					'delay' => (int)$row['destination_delay'],
+					'timeout' => (int)$row['destination_timeout'],
+					'enabled' => ($row['destination_enabled'] ?? 'true') !== 'false',
+				];
+			}
+			$result = [];
+			foreach ((is_array($groups) ? $groups : []) as $row) {
+				$result[] = [
+					'uuid' => (string)$row['ring_group_uuid'],
+					'name' => (string)$row['ring_group_name'],
+					'extension' => (string)$row['ring_group_extension'],
+					'strategy' => (string)$row['ring_group_strategy'],
+					'timeoutApp' => (string)($row['ring_group_timeout_app'] ?? ''),
+					'enabled' => ($row['ring_group_enabled'] ?? 'true') !== 'false',
+					'description' => (string)($row['ring_group_description'] ?? ''),
+					'destinations' => $by_group[$row['ring_group_uuid']] ?? [],
+				];
+			}
+			yeyofone_reply(200, $result);
+
+		case 'ring_group_toggle':
+			yeyofone_require('ring_group_edit');
+			$uuid = yeyofone_uuid_param('uuid');
+			$enabled = (($_POST['enabled'] ?? '') === 'true') ? 'true' : 'false';
+			$database = database::new();
+			$row = $database->select("select dialplan_uuid from v_ring_groups where ring_group_uuid = :uuid and domain_uuid = :domain_uuid",
+				['uuid' => $uuid, 'domain_uuid' => $domain_uuid], 'row');
+			if (!is_array($row) || empty($row)) {
+				yeyofone_reply(404, ['error' => 'not_found']);
+			}
+			$database->execute("update v_ring_groups set ring_group_enabled = :enabled where ring_group_uuid = :uuid and domain_uuid = :domain_uuid",
+				['enabled' => $enabled, 'uuid' => $uuid, 'domain_uuid' => $domain_uuid]);
+			if (!empty($row['dialplan_uuid']) && is_uuid($row['dialplan_uuid'])) {
+				$database->execute("update v_dialplans set dialplan_enabled = :enabled where dialplan_uuid = :dialplan_uuid and domain_uuid = :domain_uuid",
+					['enabled' => $enabled, 'dialplan_uuid' => $row['dialplan_uuid'], 'domain_uuid' => $domain_uuid]);
+			}
+			//FusionPBX caches the dialplan per domain
+			$cache = new cache;
+			$cache->delete("dialplan:" . $domain_name);
+			yeyofone_reply(200, ['uuid' => $uuid, 'enabled' => $enabled === 'true']);
+
+		case 'queues':
+			yeyofone_require('call_center_queue_view');
+			$database = database::new();
+			$queues = $database->select("select call_center_queue_uuid, queue_name, queue_extension, queue_strategy, queue_max_wait_time, queue_description from v_call_center_queues where domain_uuid = :domain_uuid order by queue_extension asc limit 100",
+				['domain_uuid' => $domain_uuid], 'all');
+			$agents = $database->select("select a.call_center_agent_uuid, a.agent_name, a.agent_id, a.agent_status, a.user_uuid, t.call_center_queue_uuid, t.tier_level, t.tier_position from v_call_center_tiers t join v_call_center_agents a on a.call_center_agent_uuid = t.call_center_agent_uuid where t.domain_uuid = :domain_uuid order by t.tier_level asc, t.tier_position asc limit 2000",
+				['domain_uuid' => $domain_uuid], 'all');
+			$extensions = yeyofone_extensions($domain_uuid, $user_uuid);
+			$by_queue = [];
+			foreach ((is_array($agents) ? $agents : []) as $row) {
+				$by_queue[$row['call_center_queue_uuid']][] = [
+					'uuid' => (string)$row['call_center_agent_uuid'],
+					'name' => (string)$row['agent_name'],
+					'id' => (string)$row['agent_id'],
+					'status' => (string)$row['agent_status'],
+					'level' => (int)$row['tier_level'],
+					'position' => (int)$row['tier_position'],
+					//only the signed-in user's own agent can be changed from here
+					'mine' => ($row['user_uuid'] ?? '') === $user_uuid || in_array((string)$row['agent_id'], $extensions, true),
+				];
+			}
+			$result = [];
+			foreach ((is_array($queues) ? $queues : []) as $row) {
+				$name = $row['queue_extension'] . '@' . $domain_name;
+				$waiting = null;
+				if (preg_match('/^[0-9A-Za-z*#+._-]{1,32}@[0-9A-Za-z._-]{1,253}$/', $name)) {
+					$count = yeyofone_callcenter('callcenter_config queue count members ' . $name);
+					$waiting = ctype_digit($count) ? (int)$count : null;
+				}
+				$result[] = [
+					'uuid' => (string)$row['call_center_queue_uuid'],
+					'name' => (string)$row['queue_name'],
+					'extension' => (string)$row['queue_extension'],
+					'strategy' => (string)$row['queue_strategy'],
+					'maxWaitSeconds' => (int)$row['queue_max_wait_time'],
+					'waiting' => $waiting,
+					'agents' => $by_queue[$row['call_center_queue_uuid']] ?? [],
+				];
+			}
+			yeyofone_reply(200, $result);
+
+		case 'agent_status':
+			yeyofone_require('call_center_agent_view');
+			$uuid = yeyofone_uuid_param('uuid');
+			$status = (string)($_POST['status'] ?? '');
+			if (!in_array($status, ['Available', 'On Break', 'Logged Out'], true)) {
+				yeyofone_reply(400, ['error' => 'invalid_status']);
+			}
+			$database = database::new();
+			$row = $database->select("select agent_id, user_uuid from v_call_center_agents where call_center_agent_uuid = :uuid and domain_uuid = :domain_uuid",
+				['uuid' => $uuid, 'domain_uuid' => $domain_uuid], 'row');
+			$mine = is_array($row) && !empty($row)
+				&& (($row['user_uuid'] ?? '') === $user_uuid || in_array((string)$row['agent_id'], yeyofone_extensions($domain_uuid, $user_uuid), true));
+			if (!$mine) {
+				yeyofone_reply(404, ['error' => 'not_found']);
+			}
+			$database->execute("update v_call_center_agents set agent_status = :status where call_center_agent_uuid = :uuid and domain_uuid = :domain_uuid",
+				['status' => $status, 'uuid' => $uuid, 'domain_uuid' => $domain_uuid]);
+			//the same command FusionPBX's own agent page sends
+			yeyofone_callcenter("callcenter_config agent set status " . $uuid . " '" . $status . "'");
+			yeyofone_reply(200, ['uuid' => $uuid, 'status' => $status]);
+
+		case 'faxes':
+			yeyofone_require('fax_extension_view');
+			$database = database::new();
+			$result = [];
+			foreach (yeyofone_faxes($domain_uuid, $user_uuid) as $fax) {
+				$files = [];
+				if (permission_exists('fax_inbox_view') || permission_exists('fax_sent_view')) {
+					$rows = $database->select("select fax_file_uuid, fax_mode, fax_file_type, fax_caller_id_name, fax_caller_id_number, fax_destination, fax_epoch, read_date from v_fax_files where fax_uuid = :fax_uuid and domain_uuid = :domain_uuid order by fax_epoch desc limit 100",
+						['fax_uuid' => $fax['fax_uuid'], 'domain_uuid' => $domain_uuid], 'all');
+					foreach ((is_array($rows) ? $rows : []) as $file) {
+						$received = $file['fax_mode'] === 'rx';
+						if ($received ? !permission_exists('fax_inbox_view') : !permission_exists('fax_sent_view')) {
+							continue;
+						}
+						$files[] = [
+							'uuid' => (string)$file['fax_file_uuid'],
+							'direction' => $received ? 'received' : 'sent',
+							'type' => (string)$file['fax_file_type'],
+							'remote' => $received ? trim($file['fax_caller_id_name'] . ' ' . $file['fax_caller_id_number']) : (string)$file['fax_destination'],
+							'epoch' => (int)$file['fax_epoch'],
+							'read' => !empty($file['read_date']),
+						];
+					}
+				}
+				$result[] = [
+					'uuid' => (string)$fax['fax_uuid'],
+					'name' => (string)$fax['fax_name'],
+					'extension' => (string)$fax['fax_extension'],
+					'number' => (string)($fax['fax_destination_number'] ?? ''),
+					'email' => (string)($fax['fax_email'] ?? ''),
+					'files' => $files,
+				];
+			}
+			yeyofone_reply(200, $result);
+
+		case 'fax_file':
+			yeyofone_require('fax_extension_view');
+			$uuid = yeyofone_uuid_param('uuid');
+			$database = database::new();
+			$file = $database->select("select fax_uuid, fax_mode, fax_file_type, fax_file_path from v_fax_files where fax_file_uuid = :uuid and domain_uuid = :domain_uuid",
+				['uuid' => $uuid, 'domain_uuid' => $domain_uuid], 'row');
+			if (!is_array($file) || empty($file) || count(yeyofone_faxes($domain_uuid, $user_uuid, $file['fax_uuid'])) !== 1) {
+				yeyofone_reply(404, ['error' => 'not_found']);
+			}
+			if ($file['fax_mode'] === 'rx' ? !permission_exists('fax_inbox_view') : !permission_exists('fax_sent_view')) {
+				yeyofone_reply(403, ['error' => 'permission']);
+			}
+			//only a file under the domain's fax folder is ever read
+			$root = realpath(yeyofone_storage($domain_uuid, $user_uuid) . '/fax/' . $domain_name);
+			$path = realpath((string)$file['fax_file_path']);
+			$types = ['pdf' => 'application/pdf', 'tif' => 'image/tiff'];
+			$type = strtolower((string)$file['fax_file_type']);
+			if ($root === false || $path === false || strpos($path, $root . '/') !== 0 || !is_file($path)
+				|| !isset($types[$type]) || strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== $type) {
+				yeyofone_reply(404, ['error' => 'audio_missing']);
+			}
+			if (filesize($path) > 50 * 1024 * 1024) {
+				yeyofone_reply(413, ['error' => 'too_large']);
+			}
+			http_response_code(200);
+			header('Content-Type: ' . $types[$type]);
+			header('Content-Length: ' . filesize($path));
+			header('Cache-Control: no-store');
+			header('X-Content-Type-Options: nosniff');
+			readfile($path);
+			exit;
 
 		default:
 			yeyofone_reply(400, ['error' => 'unknown_action']);

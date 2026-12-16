@@ -64,6 +64,7 @@ These run on your own device only; nothing is sent to other people.
 
 - [ ] **Real video calls and screen sharing over SIP.** The native PJSIP build is audio-only today; needs video enabled and a screen-capture video source.
 - [ ] **A real conference backend** (for example a WebRTC media server such as LiveKit, plus signalling and accounts), so others in the Team room actually see and hear you.
+- [ ] **22. Voicemail, ring groups, queues, fax, monitoring (phase 3).** Built 2026-12-16 on the add-on: voicemail mark heard/unheard and delete; a Phone system page with ring groups (list, enable/disable), call queues (agents, callers waiting, own agent status) and fax (received/sent files, download); live calls and Listen/Whisper/Barge already existed. Still to do: reinstall the add-on (`pbx/install-yeyofone-api.sh`), test each against the PBX (it has no ring groups, queues or fax boxes yet), create/edit forms, send fax, hot desk (FusionPBX has no hot-desk app; needs a design), and French/Spanish/German strings.
 
 ## Suggested order
 

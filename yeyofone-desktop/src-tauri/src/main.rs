@@ -838,6 +838,8 @@ struct PbxRequest {
     key: Option<String>,
     pin: Option<String>,
     id: Option<String>,
+    uuid: Option<String>,
+    value: Option<String>,
 }
 
 /// The PBX add-on: connection settings, the eavesdrop PIN, live calls and voicemail. `sendPin`
@@ -901,6 +903,20 @@ async fn pbx_command(
                 }
                 "liveCalls" => lock()?.live_calls(),
                 "voicemails" => Ok(serde_json::json!(lock()?.voicemails()?)),
+                "ringGroups" | "ringGroupToggle" | "queues" | "agentStatus" | "faxes"
+                | "faxFile" | "voicemailMark" | "voicemailDelete" => {
+                    let action = match req.action.as_str() {
+                        "ringGroups" => "ring_groups",
+                        "ringGroupToggle" => "ring_group_toggle",
+                        "queues" => "queues",
+                        "agentStatus" => "agent_status",
+                        "faxes" => "faxes",
+                        "faxFile" => "fax_file",
+                        "voicemailMark" => "voicemail_mark",
+                        _ => "voicemail_delete",
+                    };
+                    lock()?.feature(action, req.uuid.as_deref(), req.value.as_deref())
+                }
                 "sendPin" => {
                     let id = req.id.unwrap_or_default();
                     if id.is_empty()
