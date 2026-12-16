@@ -1,0 +1,111 @@
+package com.yeyofone.app
+
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** What the FusionPBX add-on says the signed-in user may do. */
+data class PbxMe(
+    val domain: String = "",
+    val voicemail: Boolean = false,
+    val voicemailDelete: Boolean = false,
+    val ringGroups: Boolean = false,
+    val ringGroupEdit: Boolean = false,
+    val queues: Boolean = false,
+    val fax: Boolean = false,
+)
+
+data class PbxVoicemail(val uuid: String, val mailbox: String, val epoch: Long, val callerName: String, val callerNumber: String, val seconds: Int, val heard: Boolean)
+data class PbxDestination(val number: String, val delay: Int, val timeout: Int, val enabled: Boolean)
+data class PbxRingGroup(val uuid: String, val name: String, val extension: String, val strategy: String, val enabled: Boolean, val destinations: List<PbxDestination>)
+data class PbxAgent(val uuid: String, val name: String, val id: String, val status: String, val mine: Boolean)
+data class PbxQueue(val uuid: String, val name: String, val extension: String, val strategy: String, val waiting: Int?, val agents: List<PbxAgent>)
+data class PbxFaxFile(val uuid: String, val sent: Boolean, val type: String, val remote: String, val epoch: Long, val read: Boolean)
+data class PbxFaxBox(val uuid: String, val name: String, val extension: String, val files: List<PbxFaxFile>)
+
+val PBX_AGENT_STATUSES = listOf("Available", "On Break", "Logged Out")
+
+/** Why a PBX request didn't produce data. */
+enum class PbxError { NotConfigured, KeyRejected, NotInstalled, Permission, NotFound, SwitchDown, Unreachable, Failed }
+
+sealed interface PbxReply {
+    data class Ok(val data: Any?) : PbxReply
+    data class Err(val error: PbxError) : PbxReply
+}
+
+/** `https://<pbx>/app/yeyofone/api.php` from the PBX's address or that page's URL; HTTPS only. */
+internal fun pbxEndpoint(input: String): URL? {
+    val uri = runCatching { java.net.URI(input.trim()) }.getOrNull() ?: return null
+    if (uri.scheme?.lowercase() != "https" || uri.host.isNullOrBlank()) return null
+    if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null) return null
+    val path = uri.rawPath.orEmpty()
+    if (path != "" && path != "/" && path != PBX_API_PATH) return null
+    val port = if (uri.port > 0) ":${uri.port}" else ""
+    return runCatching { URL("https://${uri.host}$port$PBX_API_PATH") }.getOrNull()
+}
+
+internal const val PBX_API_PATH = "/app/yeyofone/api.php"
+
+/** FusionPBX ignores API keys of 30 characters or fewer. */
+internal fun validPbxKey(key: String): Boolean {
+    val k = key.trim()
+    return k.length in 31..128 && k.all { it.isLetterOrDigit() && it.code < 128 || it == '-' || it == '_' }
+}
+
+internal fun isUuid(v: String) = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(v)
+
+/** Reads the add-on's `{ "version": 1, "data": … }` reply. A rejected key gets FusionPBX's HTML login page. */
+internal fun parsePbxReply(status: Int, body: String?): PbxReply {
+    val json = body?.let { runCatching { JSONObject(it) }.getOrNull() }
+        ?: return PbxReply.Err(if (status == 404) PbxError.NotInstalled else PbxError.KeyRejected)
+    if (json.optInt("version") != 1) return PbxReply.Err(PbxError.Failed)
+    val data = json.opt("data")
+    val error = (data as? JSONObject)?.optString("error")?.takeIf { it.isNotEmpty() }
+    return when {
+        status == 200 && error == null -> PbxReply.Ok(data)
+        error == "permission" -> PbxReply.Err(PbxError.Permission)
+        error == "not_found" || error == "audio_missing" -> PbxReply.Err(PbxError.NotFound)
+        error == "switch_unavailable" -> PbxReply.Err(PbxError.SwitchDown)
+        else -> PbxReply.Err(PbxError.Failed)
+    }
+}
+
+private fun JSONObject.text(name: String, max: Int = 200) = optString(name, "").filter { !it.isISOControl() }.take(max)
+private fun JSONArray.objects(limit: Int): List<JSONObject> = (0 until minOf(length(), limit)).mapNotNull { optJSONObject(it) }
+private fun Any?.array(): JSONArray = this as? JSONArray ?: JSONArray()
+
+internal fun parsePbxMe(data: Any?): PbxMe {
+    val o = data as? JSONObject ?: return PbxMe()
+    fun f(k: String) = o.optBoolean(k, false)
+    return PbxMe(o.text("domain", 255), f("voicemail"), f("voicemailDelete"), f("ringGroups"), f("ringGroupEdit"), f("queues"), f("fax"))
+}
+
+internal fun parseVoicemails(data: Any?): List<PbxVoicemail> = data.array().objects(200).mapNotNull {
+    val uuid = it.text("uuid", 36)
+    if (!isUuid(uuid)) null
+    else PbxVoicemail(uuid, it.text("mailbox", 32), it.optLong("createdEpoch"), it.text("callerName", 80), it.text("callerNumber", 40), it.optInt("seconds"), it.text("status", 20) == "saved")
+}
+
+internal fun parseRingGroups(data: Any?): List<PbxRingGroup> = data.array().objects(200).map { g ->
+    PbxRingGroup(
+        g.text("uuid", 36), g.text("name", 80), g.text("extension", 32), g.text("strategy", 40), g.optBoolean("enabled", true),
+        g.optJSONArray("destinations").array().objects(100).map { PbxDestination(it.text("number", 40), it.optInt("delay"), it.optInt("timeout"), it.optBoolean("enabled", true)) },
+    )
+}
+
+internal fun parseQueues(data: Any?): List<PbxQueue> = data.array().objects(100).map { q ->
+    PbxQueue(
+        q.text("uuid", 36), q.text("name", 80), q.text("extension", 32), q.text("strategy", 40),
+        if (q.has("waiting") && !q.isNull("waiting")) q.optInt("waiting") else null,
+        q.optJSONArray("agents").array().objects(200).map { PbxAgent(it.text("uuid", 36), it.text("name", 80), it.text("id", 32), it.text("status", 24), it.optBoolean("mine", false)) },
+    )
+}
+
+internal fun parseFaxes(data: Any?): List<PbxFaxBox> = data.array().objects(100).map { f ->
+    PbxFaxBox(
+        f.text("uuid", 36), f.text("name", 80), f.text("extension", 32),
+        f.optJSONArray("files").array().objects(100).map {
+            PbxFaxFile(it.text("uuid", 36), it.text("direction", 10) == "sent", it.text("type", 8), it.text("remote", 80), it.optLong("epoch"), it.optBoolean("read", false))
+        },
+    )
+}

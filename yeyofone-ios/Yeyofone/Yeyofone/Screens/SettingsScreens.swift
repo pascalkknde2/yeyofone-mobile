@@ -48,6 +48,8 @@ struct SettingsScreen: View {
             (String(localized: "Call Settings"), [
                 SettingEntry(icon: "phone.arrow.down.left.fill", color: Palette.accentGreen, title: String(localized: "Incoming Calls"),
                              subtitle: String(localized: "Do Not Disturb, Call Waiting, Forwarding")) { store.screen = .incomingCallsSettings },
+                SettingEntry(icon: "building.2.fill", color: Palette.accentBlue, title: String(localized: "Phone system"),
+                             subtitle: String(localized: "Voicemail, ring groups, queues and fax")) { store.screen = .phoneSystem },
                 // Recording ships in release: the in-call Record action and this library go together.
                 SettingEntry(icon: "record.circle", color: Palette.accentBlue, title: String(localized: "Recording Calls"),
                              subtitle: String(localized: "Saved recordings, Storage")) { store.screen = .recordings },

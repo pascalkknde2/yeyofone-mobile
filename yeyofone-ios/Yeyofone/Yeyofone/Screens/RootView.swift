@@ -92,6 +92,7 @@ struct RootView: View {
                 case .incomingCallsSettings: IncomingCallsSettingsScreen()
                 case .languageSettings: LanguageSettingsScreen()
                 case .recordings: RecordingsScreen()
+                case .phoneSystem: PhoneSystemScreen()
                 case .advancedSettings: AdvancedSettingsScreen()
                 case .socialSettings: SocialScreen()
                 case .about: AboutScreen()

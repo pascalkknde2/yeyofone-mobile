@@ -1,0 +1,64 @@
+package com.yeyofone.app
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.json.JSONArray
+import org.json.JSONObject
+
+class PbxModelsTest {
+    private val id = "42bbb3e9-fb79-4959-b270-eabc8b78661a"
+
+    @Test
+    fun `address must be https and point at the add-on`() {
+        assertEquals("https://pbx.example.com/app/yeyofone/api.php", pbxEndpoint("https://pbx.example.com")?.toString())
+        assertEquals("https://pbx.example.com:8443/app/yeyofone/api.php", pbxEndpoint(" https://pbx.example.com:8443/app/yeyofone/api.php ")?.toString())
+        listOf("http://pbx.example.com", "https://u:p@pbx.example.com", "https://pbx.example.com/other", "https://pbx.example.com/?key=1", "not a url")
+            .forEach { assertNull(pbxEndpoint(it), it) }
+    }
+
+    @Test
+    fun `api keys follow FusionPBX's length rule`() {
+        assertTrue(validPbxKey("a".repeat(40)))
+        assertFalse(validPbxKey("a".repeat(30)))
+        assertFalse(validPbxKey("abc def ghi jkl mno pqr stu vwx yz012"))
+    }
+
+    @Test
+    fun `replies and errors are told apart`() {
+        assertIs<PbxReply.Ok>(parsePbxReply(200, """{"version":1,"data":[]}"""))
+        assertEquals(PbxError.KeyRejected, (parsePbxReply(200, "<html>login</html>") as PbxReply.Err).error)
+        assertEquals(PbxError.NotInstalled, (parsePbxReply(404, "<html/>") as PbxReply.Err).error)
+        assertEquals(PbxError.Permission, (parsePbxReply(403, """{"version":1,"data":{"error":"permission"}}""") as PbxReply.Err).error)
+        assertEquals(PbxError.SwitchDown, (parsePbxReply(503, """{"version":1,"data":{"error":"switch_unavailable"}}""") as PbxReply.Err).error)
+        assertEquals(PbxError.Failed, (parsePbxReply(200, """{"version":2,"data":{}}""") as PbxReply.Err).error)
+    }
+
+    @Test
+    fun `voicemails drop bad ids and strip control characters`() {
+        val list = parseVoicemails(JSONArray("""[{"uuid":"$id","mailbox":"1005","createdEpoch":5,"callerName":"N\u0000oah","seconds":12,"status":"saved"},{"uuid":"../etc"}]"""))
+        assertEquals(1, list.size)
+        assertEquals("Noah", list[0].callerName)
+        assertTrue(list[0].heard)
+    }
+
+    @Test
+    fun `ring groups queues and faxes tolerate missing fields`() {
+        val groups = parseRingGroups(JSONArray("""[{"uuid":"g","name":"Sales","enabled":false,"destinations":[{"number":"1001"}]},"junk"]"""))
+        assertEquals(1, groups.size)
+        assertFalse(groups[0].enabled)
+        assertTrue(groups[0].destinations[0].enabled)
+
+        val queues = parseQueues(JSONArray("""[{"uuid":"q","name":"Support","waiting":2,"agents":[{"uuid":"a","status":"Available","mine":true}]},{"uuid":"r","waiting":null}]"""))
+        assertEquals(2, queues[0].waiting)
+        assertTrue(queues[0].agents[0].mine)
+        assertNull(queues[1].waiting)
+
+        val faxes = parseFaxes(JSONArray("""[{"uuid":"f","files":[{"uuid":"x","direction":"sent","type":"pdf"},{"uuid":"y"}]}]"""))
+        assertEquals(listOf(true, false), faxes[0].files.map { it.sent })
+        assertEquals(PbxMe(), parsePbxMe(JSONObject("{}")))
+    }
+}

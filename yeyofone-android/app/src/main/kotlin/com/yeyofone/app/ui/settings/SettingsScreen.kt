@@ -102,6 +102,7 @@ fun SettingsScreen(
     onVideoClick: () -> Unit,
     onIncomingCallsClick: () -> Unit,
     onLanguageClick: () -> Unit,
+    onPhoneSystemClick: () -> Unit,
     onRecordingsClick: () -> Unit,
     onAdvancedClick: () -> Unit,
     onSocialClick: () -> Unit,
@@ -144,6 +145,7 @@ fun SettingsScreen(
         ),
         stringResource(R.string.settings_section_calls) to listOf(
             SettingEntry(Icons.AutoMirrored.Filled.PhoneCallback, AccentGreen, stringResource(R.string.settings_incoming), stringResource(R.string.settings_incoming_subtitle), action = onIncomingCallsClick),
+            SettingEntry(Icons.Default.Business, AccentBlue, stringResource(R.string.phone_system_title), stringResource(R.string.phone_system_subtitle), action = onPhoneSystemClick),
             SettingEntry(Icons.Default.FiberManualRecord, AccentBlue, stringResource(R.string.settings_recording), stringResource(R.string.settings_recording_subtitle), action = onRecordingsClick),
         ),
         stringResource(R.string.settings_section_more) to listOf(

@@ -25,7 +25,7 @@ enum AppScreen: Equatable {
     /// "Test your setup" for one account (registration, microphone, echo call).
     case setupTest(UUID)
     case accountEditor(UUID?, scanned: ScannedSipAccount? = nil)
-    case audioSettings, videoSettings, incomingCallsSettings, languageSettings, recordings
+    case audioSettings, videoSettings, incomingCallsSettings, languageSettings, recordings, phoneSystem
     case advancedSettings, socialSettings, about, licenses
     case appearanceSettings, premium, enterprise, translate
     /// A setting release builds don't offer yet; the value is its (localized) title.

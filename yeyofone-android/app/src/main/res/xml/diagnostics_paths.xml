@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Files DebugLog shares through its FileProvider: only the exported debug log. -->
+<!-- Files DebugLog shares through its FileProvider: the exported debug log and downloaded faxes. -->
 <paths>
     <cache-path name="diagnostics" path="diagnostics/" />
+    <cache-path name="pbx_fax" path="pbx-fax/" />
 </paths>

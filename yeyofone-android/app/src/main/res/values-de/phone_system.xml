@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_system_title">Telefonsystem</string>
+    <string name="phone_system_subtitle">Voicemail, Rufgruppen, Warteschlangen und Fax</string>
+    <string name="ps_connection">PBX-Verbindung</string>
+    <string name="ps_address">PBX-Adresse (https://…)</string>
+    <string name="ps_key">FusionPBX-API-Schlüssel</string>
+    <string name="ps_connect">Verbinden</string>
+    <string name="ps_disconnect">Trennen</string>
+    <string name="ps_connected">Verbunden mit %1$s</string>
+    <string name="ps_intro">Verbinde das PBX-Add-on, um Voicemail, Rufgruppen, Warteschlangen und Fax hier zu verwalten. Dein API-Schlüssel wird verschlüsselt auf diesem Telefon gespeichert.</string>
+    <string name="ps_tab_voicemail">Voicemail</string>
+    <string name="ps_tab_ring_groups">Rufgruppen</string>
+    <string name="ps_tab_queues">Warteschlangen</string>
+    <string name="ps_tab_fax">Fax</string>
+    <string name="ps_empty_voicemail">Keine Voicemail-Nachrichten.</string>
+    <string name="ps_empty_ring_groups">Keine Rufgruppen auf dieser PBX.</string>
+    <string name="ps_empty_queues">Keine Warteschlangen auf dieser PBX.</string>
+    <string name="ps_empty_fax">Keine Faxboxen mit deinem Benutzer verknüpft.</string>
+    <string name="ps_no_agents">Keine Agenten in dieser Warteschlange.</string>
+    <string name="ps_no_destinations">Keine Ziele</string>
+    <string name="ps_unknown_caller">Unbekannter Anrufer</string>
+    <string name="ps_play">Abspielen</string>
+    <string name="ps_stop">Stopp</string>
+    <string name="ps_mark_heard">Als gehört markieren</string>
+    <string name="ps_mark_unheard">Als ungehört markieren</string>
+    <string name="ps_delete">Löschen</string>
+    <string name="ps_delete_confirm">Diese Voicemail von der PBX löschen?</string>
+    <string name="ps_enable">Aktivieren</string>
+    <string name="ps_disable">Deaktivieren</string>
+    <string name="ps_waiting">Wartend: %1$s</string>
+    <string name="ps_my_status">Mein Status</string>
+    <string name="ps_status_available">Verfügbar</string>
+    <string name="ps_status_on_break">Pause</string>
+    <string name="ps_status_logged_out">Abgemeldet</string>
+    <string name="ps_fax_sent_to">Gesendet an %1$s</string>
+    <string name="ps_fax_from">Von %1$s</string>
+    <string name="ps_fax_share">Öffnen</string>
+    <string name="ps_err_not_configured">Gib die HTTPS-Adresse deiner PBX ein.</string>
+    <string name="ps_err_key">Die PBX hat den API-Schlüssel nicht akzeptiert.</string>
+    <string name="ps_err_not_installed">Das YeyoFone-Add-on ist auf der PBX nicht installiert.</string>
+    <string name="ps_err_permission">Dein FusionPBX-Benutzer hat dafür keine Berechtigung.</string>
+    <string name="ps_err_not_found">Dieses Element ist nicht mehr auf der PBX.</string>
+    <string name="ps_err_switch">Der Switch der PBX antwortet nicht.</string>
+    <string name="ps_err_unreachable">Die PBX ist nicht erreichbar.</string>
+    <string name="ps_err_failed">Die PBX-Anfrage ist fehlgeschlagen.</string>
+</resources>
