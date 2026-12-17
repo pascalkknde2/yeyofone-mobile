@@ -17,6 +17,23 @@ A code can contain a SIP address such as `sips:1001@pbx.example` or a version 1 
 }
 ```
 
+The example above uses TLS, so the provider must listen on a TLS port (5061 by default). If your PBX offers only UDP or TCP on port 5060, as a default FusionPBX/FreeSWITCH install does, use a plain profile instead. This one, also in [sip-account-profile-tcp.example.json](sip-account-profile-tcp.example.json), registered a real extension from the Android app over TCP:
+
+```json
+{
+  "version": 1,
+  "displayName": "Office (TCP)",
+  "username": "1001",
+  "domain": "pbx.example",
+  "registrar": "sip:pbx.example",
+  "transport": "TCP",
+  "port": 5060,
+  "srtp": "DISABLED"
+}
+```
+
+A `sip:` registrar goes with UDP or TCP; a `sips:` registrar needs TLS. SRTP can only be `REQUIRED` with TLS.
+
 To generate a QR code, copy [the example JSON file](sip-account-profile.example.json), replace the sample values with your provider’s settings, then paste the entire JSON object into the **Text** field of a QR generator and generate the image.
 
 A version 1 profile requires the number `1` in `version`, plus `username` and `domain`. The display name defaults to the username. Transport defaults to UDP, and the default port is 5060 for UDP/TCP or 5061 for TLS. The supported SRTP policies are `DISABLED` and `REQUIRED`. TLS defaults to required SRTP. Keep passwords out of QR codes.
@@ -30,3 +47,5 @@ Open this image on another screen and scan it from **SIP accounts**.
 The editor should show username `4107`, domain `qr-check.example`, port `5071`, and TLS transport. Close the editor after checking the fields. The sample uses a reserved example domain.
 
 On 5 December 2026, Apple Vision and the Android app’s ZXing decoder both read this image. The iOS parser produced the expected TLS draft, and both platforms passed their account QR parser tests. The QR button opened the scanner on a Samsung Galaxy A17. A full camera-to-editor check remains open. The isolated Android emulator stalled during app startup before it reached the scanner.
+
+On 16 December 2026 the TCP profile above (with a real extension and domain) was turned into a QR image, which Apple Vision decoded byte for byte. The iOS and Android parsers produced the same TCP draft with port 5060 and SRTP off. The Android app saved an account with those settings and the password, registered over TCP (the PBX listed it as `Registered(TCP)`), and the test account was then deleted. The accounts editor was filled in by hand, so this covered saving and registering, not the camera scan, which is still open.

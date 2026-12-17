@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "displayName": "Office (TCP)",
+  "username": "1001",
+  "domain": "pbx.example",
+  "registrar": "sip:pbx.example",
+  "transport": "TCP",
+  "port": 5060,
+  "srtp": "DISABLED"
+}
