@@ -50,7 +50,7 @@ On 5 December 2026, Apple Vision and the Android app’s ZXing decoder both read
 
 On 16 December 2026 the TCP profile above (with a real extension and domain) was turned into a QR image, which Apple Vision decoded byte for byte. The iOS and Android parsers produced the same TCP draft with port 5060 and SRTP off. The Android app saved an account with those settings and the password, registered over TCP (the PBX listed it as `Registered(TCP)`), and the test account was then deleted. That account's editor was filled in by hand, so it covered saving and registering, not the camera scan.
 
-Later the same day, the Samsung Galaxy A17's camera scanned that QR image from a Mac screen. The Android app opened Add account with display name, username, domain, registrar, TCP, port 5060 and SRTP off filled in, and the password blank. The draft was not saved. The iPhone's camera scan has not been run yet.
+Later the same day, the Samsung Galaxy A17's camera scanned that QR image from a Mac screen. The Android app opened Add account with display name, username, domain, registrar, TCP, port 5060 and SRTP off filled in, and the password blank. The draft was not saved. The iPhone's camera scan is recorded below.
 
 ## Try the TCP sample
 
@@ -59,3 +59,5 @@ This code holds the TCP profile above, so it matches a PBX that offers UDP or TC
 ![Sample TCP SIP account QR code](sip-account-tcp-example.png)
 
 The editor should show display name `Nathan Ndion`, username `1004`, domain `pbx.example`, registrar `sip:pbx.example`, port `5060`, TCP transport and SRTP off, with the password blank. The sample uses a reserved example domain, so it will not register. Close the editor after checking the fields.
+
+On 17 December 2026 an iPhone 13 Pro Max scanned this TCP sample image from a Mac screen. The iOS app opened Add account with display name `Nathan Ndion`, username `1004`, authentication username `1004`, domain `pbx.example`, registrar `sip:pbx.example`, port `5060` and TCP selected, and the password blank. The SRTP checkbox was below the part of the screen that was captured. The draft was not saved. The Android camera has so far scanned the real-domain code above, not this image.
