@@ -7,7 +7,7 @@ A code can contain a SIP address such as `sips:1001@pbx.example` or a version 1 
 ```json
 {
   "version": 1,
-  "displayName": "Office",
+  "displayName": "Pascal Kankonde",
   "username": "1001",
   "domain": "pbx.example",
   "registrar": "sips:pbx.example",
@@ -22,8 +22,8 @@ The example above uses TLS, so the provider must listen on a TLS port (5061 by d
 ```json
 {
   "version": 1,
-  "displayName": "Office (TCP)",
-  "username": "1001",
+  "displayName": "Nathan Ndion",
+  "username": "1004",
   "domain": "pbx.example",
   "registrar": "sip:pbx.example",
   "transport": "TCP",

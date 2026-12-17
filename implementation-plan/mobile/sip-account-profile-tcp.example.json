@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "displayName": "Office (TCP)",
-  "username": "1001",
+  "displayName": "Nathan Ndion",
+  "username": "1004",
   "domain": "pbx.example",
   "registrar": "sip:pbx.example",
   "transport": "TCP",
