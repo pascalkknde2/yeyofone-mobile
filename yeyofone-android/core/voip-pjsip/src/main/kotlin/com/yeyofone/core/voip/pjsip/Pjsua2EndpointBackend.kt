@@ -486,6 +486,8 @@ internal class Pjsua2EndpointBackend : EndpointBackend {
             }
             call.makeCall(destination, prm)
         } catch (e: Exception) {
+            // The call ends at once with no INVITE; without this line nothing says why.
+            Log.w("YeyoFoneCall", "call=$id makeCall rejected before signaling: ${e.message}")
             calls.remove(id)
             call.delete()
             callback(

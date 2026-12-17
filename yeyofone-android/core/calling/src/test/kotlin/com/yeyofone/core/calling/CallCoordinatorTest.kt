@@ -122,6 +122,43 @@ class CallCoordinatorTest {
     }
 
     @Test
+    fun `a TLS account dials a transport=tls address but its call record keeps the plain one`() = runTest {
+        val id = SipAccountId("tls")
+        val gateway = FakeGateway()
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id, TransportProtocol.TLS))), gateway, backgroundScope)
+        runCurrent()
+
+        coordinator.call(id, "*9196")
+        // pjsua rejects a required-SRTP call to a target it cannot see is TLS (PJSIP_ESESSIONINSECURE).
+        assertEquals("sip:*9196@pbx.example.com;transport=tls", gateway.lastDestination)
+        assertEquals("sip:*9196@pbx.example.com", coordinator.sessions.value.single().remoteUri)
+    }
+
+    @Test
+    fun `a TLS account leaves a sips address and an explicit transport alone`() = runTest {
+        val id = SipAccountId("tls")
+        val gateway = FakeGateway()
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id, TransportProtocol.TLS))), gateway, backgroundScope)
+        runCurrent()
+
+        coordinator.call(id, "sips:1001@elsewhere.example.com")
+        assertEquals("sips:1001@elsewhere.example.com", gateway.lastDestination)
+        coordinator.call(id, "sip:1002@elsewhere.example.com;transport=tcp")
+        assertEquals("sip:1002@elsewhere.example.com;transport=tcp", gateway.lastDestination)
+    }
+
+    @Test
+    fun `a UDP account dials the plain address`() = runTest {
+        val id = SipAccountId("udp")
+        val gateway = FakeGateway()
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id))), gateway, backgroundScope)
+        runCurrent()
+
+        coordinator.call(id, "1001")
+        assertEquals("sip:1001@pbx.example.com", gateway.lastDestination)
+    }
+
+    @Test
     fun `call reaches Connected when native reports CONFIRMED`() = runTest {
         val id = SipAccountId("one")
         val gateway = FakeGateway()
@@ -755,9 +792,9 @@ class CallCoordinatorTest {
         assertTrue(history.entries.single().missed)
     }
 
-    private fun account(id: SipAccountId) = SipAccount(
+    private fun account(id: SipAccountId, transport: TransportProtocol = TransportProtocol.UDP) = SipAccount(
         id, "Account ${id.value}", id.value, id.value,
-        SipServerConfiguration("pbx.example.com", "sip:pbx.example.com", null, 5060, TransportProtocol.UDP, SecurityMode.ALLOW_INSECURE),
+        SipServerConfiguration("pbx.example.com", "sip:pbx.example.com", null, 5060, transport, SecurityMode.ALLOW_INSECURE),
         NatConfiguration(),
     )
 
