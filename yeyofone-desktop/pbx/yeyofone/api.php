@@ -19,6 +19,8 @@
 	  hot_desk         follow_me (the user's extensions and where their calls also ring)
 	  hot_desk_sign_in follow_me (ring a desk number as well as the extension, via FusionPBX follow-me)
 	  hot_desk_sign_out follow_me (stop ringing the desk)
+	  forwarding       call_forward (the user's extensions: forward all, busy, no answer, unreachable, do not disturb)
+	  forwarding_set   call_forward (change one of those for one of the user's own extensions)
 	Only POST is accepted so the key never appears in web server logs.
 */
 
@@ -153,6 +155,26 @@
 		return (is_array($row) && !empty($row)) ? $row : null;
 	}
 
+//the forwarding rules of one of the signed-in user's own extensions; null when it isn't theirs
+	function yeyofone_forwarding_row(string $domain_uuid, string $user_uuid, string $extension): ?array {
+		if (!in_array($extension, yeyofone_extensions($domain_uuid, $user_uuid), true)) {
+			return null;
+		}
+		$sql = "select extension_uuid, extension, number_alias, call_timeout, do_not_disturb, follow_me_uuid, follow_me_enabled, ";
+		$sql .= "forward_all_enabled, forward_all_destination, forward_busy_enabled, forward_busy_destination, ";
+		$sql .= "forward_no_answer_enabled, forward_no_answer_destination, ";
+		$sql .= "forward_user_not_registered_enabled, forward_user_not_registered_destination ";
+		$sql .= "from v_extensions where domain_uuid = :domain_uuid and extension = :extension and enabled = 'true'";
+		$row = database::new()->select($sql, ['domain_uuid' => $domain_uuid, 'extension' => $extension], 'row');
+		return (is_array($row) && !empty($row)) ? $row : null;
+	}
+
+//one rule as the app sees it: on only when it has somewhere to go
+	function yeyofone_forward_rule(array $row, string $kind): array {
+		$destination = (string)($row['forward_' . $kind . '_destination'] ?? '');
+		return ['enabled' => yeyofone_flag($row['forward_' . $kind . '_enabled'] ?? null) && $destination !== '', 'destination' => $destination];
+	}
+
 //where an extension's calls also ring (FusionPBX follow-me destinations), in order
 	function yeyofone_desk_destinations(string $domain_uuid, ?string $follow_me_uuid): array {
 		if (empty($follow_me_uuid) || !is_uuid($follow_me_uuid)) {
@@ -229,6 +251,7 @@
 				'queues' => permission_exists('call_center_queue_view'),
 				'fax' => permission_exists('fax_extension_view'),
 				'hotDesk' => permission_exists('follow_me'),
+				'forwarding' => permission_exists('call_forward'),
 			]);
 
 		case 'live_calls':
@@ -576,6 +599,81 @@
 			}
 			yeyofone_save_follow_me($domain_uuid, $domain_name, $ext, null, 30);
 			yeyofone_reply(200, ['extension' => $extension]);
+
+		case 'forwarding':
+			yeyofone_require('call_forward');
+			$result = [];
+			foreach (yeyofone_extensions($domain_uuid, $user_uuid) as $extension) {
+				$row = yeyofone_forwarding_row($domain_uuid, $user_uuid, $extension);
+				if ($row === null) {
+					continue;
+				}
+				$result[] = [
+					'extension' => (string)$row['extension'],
+					'all' => yeyofone_forward_rule($row, 'all'),
+					'busy' => yeyofone_forward_rule($row, 'busy'),
+					'noAnswer' => yeyofone_forward_rule($row, 'no_answer') + ['ringSeconds' => (int)($row['call_timeout'] ?? 30)],
+					'unreachable' => yeyofone_forward_rule($row, 'user_not_registered'),
+					'doNotDisturb' => yeyofone_flag($row['do_not_disturb'] ?? null),
+					'followMe' => yeyofone_flag($row['follow_me_enabled'] ?? null),
+				];
+			}
+			yeyofone_reply(200, $result);
+
+		case 'forwarding_set':
+			yeyofone_require('call_forward');
+			$extension = (string)($_POST['extension'] ?? '');
+			$kinds = ['all' => 'all', 'busy' => 'busy', 'no_answer' => 'no_answer', 'unreachable' => 'user_not_registered'];
+			$kind = (string)($_POST['kind'] ?? '');
+			if (!isset($kinds[$kind])) {
+				yeyofone_reply(400, ['error' => 'invalid_kind']);
+			}
+			//no destination switches the rule off; a destination is a number, an extension or a feature code
+			$destination = trim((string)($_POST['destination'] ?? ''));
+			if ($destination !== '' && (!preg_match('/^\+?[0-9*]{2,32}$/', $destination) || $destination === $extension)) {
+				yeyofone_reply(400, ['error' => 'invalid_destination']);
+			}
+			$ring = isset($_POST['ring_seconds']) ? (int)$_POST['ring_seconds'] : null;
+			if ($ring !== null && ($kind !== 'no_answer' || $ring < 5 || $ring > 120)) {
+				yeyofone_reply(400, ['error' => 'invalid_ring_seconds']);
+			}
+			$row = yeyofone_forwarding_row($domain_uuid, $user_uuid, $extension);
+			if ($row === null) {
+				yeyofone_reply(404, ['error' => 'not_found']);
+			}
+			$field = 'forward_' . $kinds[$kind];
+			$array['extensions'][0]['extension_uuid'] = $row['extension_uuid'];
+			$array['extensions'][0][$field . '_destination'] = $destination !== '' ? $destination : null;
+			$array['extensions'][0][$field . '_enabled'] = $destination !== '' ? 'true' : 'false';
+			if ($ring !== null) {
+				$array['extensions'][0]['call_timeout'] = $ring;
+			}
+			//like FusionPBX's own call forward page: forwarding everything replaces do not disturb and follow-me
+			$follow_me_off = $kind === 'all' && $destination !== '' && is_uuid($row['follow_me_uuid'] ?? '');
+			if ($kind === 'all' && $destination !== '') {
+				$array['extensions'][0]['do_not_disturb'] = 'false';
+				$array['extensions'][0]['follow_me_enabled'] = 'false';
+				if ($follow_me_off) {
+					$array['follow_me'][0]['follow_me_uuid'] = $row['follow_me_uuid'];
+					$array['follow_me'][0]['follow_me_enabled'] = 'false';
+				}
+			}
+			$database = database::new();
+			$p = permissions::new();
+			foreach (['extension_add', 'extension_edit', 'follow_me_edit'] as $permission) {
+				$p->add($permission, 'temp');
+			}
+			$database->save($array);
+			foreach (['extension_add', 'extension_edit', 'follow_me_edit'] as $permission) {
+				$p->delete($permission, 'temp');
+			}
+			//FusionPBX caches each extension's directory entry
+			$cache = new cache;
+			$cache->delete("directory:" . $row['extension'] . "@" . $domain_name);
+			if (!empty($row['number_alias'])) {
+				$cache->delete("directory:" . $row['number_alias'] . "@" . $domain_name);
+			}
+			yeyofone_reply(200, ['extension' => $extension, 'kind' => $kind, 'destination' => $destination]);
 
 		default:
 			yeyofone_reply(400, ['error' => 'unknown_action']);

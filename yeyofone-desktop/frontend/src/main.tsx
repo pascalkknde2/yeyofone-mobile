@@ -21,7 +21,7 @@ import { AiSettings } from "./AiSettings";
 import { Transcribe } from "./Transcribe";
 import { AutoRecorder } from "./AutoRecorder";
 import { LiveCalls } from "./LiveCalls";
-import { PhoneSystem } from "./PhoneSystem";
+import { PhoneSystem, type PhoneTab } from "./PhoneSystem";
 import { PbxSettings } from "./PbxSettings";
 import {
   CallWaitingSettings,
@@ -380,6 +380,7 @@ function App() {
     null,
   );
   const [routingPreview, setRoutingPreview] = useState(initialRoutingPreview);
+  const [phoneTab, setPhoneTab] = useState<PhoneTab>("ring-groups");
   // null = closed; otherwise the number to start with ("" for an empty dialer).
   const [dialer, setDialer] = useState<string | null>(null);
   // Incoming call whose screen is minimized, and the tool to open when a
@@ -483,6 +484,7 @@ function App() {
               aria-current={page === label ? "page" : undefined}
               onClick={() => {
                 setPage(label);
+                setPhoneTab("ring-groups");
                 setNotice("");
               }}
             >
@@ -555,7 +557,11 @@ function App() {
         ) : page === "Live calls" ? (
           <LiveCalls onSettings={() => setPage("Settings")} />
         ) : page === "Phone system" ? (
-          <PhoneSystem onSettings={() => setPage("Settings")} />
+          <PhoneSystem
+            key={phoneTab}
+            initialTab={phoneTab}
+            onSettings={() => setPage("Settings")}
+          />
         ) : page === "AI insights" ? (
           <AiInsights onSettings={() => setPage("Settings")} />
         ) : page === "Transcribe" ? (
@@ -978,14 +984,26 @@ function App() {
             <h2>{t("Calling features")}</h2>
             <p>{t("Preview settings · Not saved to your phone system yet")}</p>
             <div className="settings-features">
+              <button
+                onClick={() => {
+                  setPhoneTab("forwarding");
+                  setPage("Phone system");
+                }}
+              >
+                <span className="settings-features__icon">
+                  <Icon name="arrow" size={20} />
+                </span>
+                <span>
+                  <strong>{t("Call forwarding")}</strong>
+                  <small>
+                    {t(
+                      "Set on your PBX: busy, unanswered and unreachable rules",
+                    )}
+                  </small>
+                </span>
+              </button>
               {(
                 [
-                  [
-                    "forwarding",
-                    "Call forwarding",
-                    "Send calls to another number when you’re busy or away",
-                    "arrow",
-                  ],
                   [
                     "ring-groups",
                     "Ring groups",

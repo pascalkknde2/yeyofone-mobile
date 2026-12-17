@@ -720,4 +720,17 @@
   align-items: center;
   gap: 8px;
   margin: 0 0 10px;
+.forwarding-extension h2 {
+  margin: 18px 0 6px;
+  font-size: 1.05em;
+}
+.forwarding-rule {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.forwarding-rule > div {
+  flex: 1 1 220px;
+}
+.forwarding-rule input {
+  width: 170px;
 }

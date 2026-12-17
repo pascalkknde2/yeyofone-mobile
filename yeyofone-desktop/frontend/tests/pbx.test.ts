@@ -4,7 +4,9 @@ import {
   groupLiveCalls,
   MODE_DIGIT,
   parseFaxes,
+  parseForwarding,
   parseHotDesk,
+  validDestination,
   validDesk,
   parseLegs,
   parseQueues,
@@ -151,4 +153,39 @@ test("hot desk state and desk numbers are checked", () => {
   expect(validDesk("1005", "1005")).toBe(false);
   for (const bad of ["1", "10a1", "", "1".repeat(33)])
     expect(validDesk(bad)).toBe(false);
+});
+
+test("forwarding rules are read defensively and destinations are checked", () => {
+  const rows = parseForwarding([
+    {
+      extension: "1005",
+      all: { enabled: true, destination: "+447700900123" },
+      busy: { enabled: true, destination: "" },
+      noAnswer: { enabled: true, destination: "1001", ringSeconds: 20 },
+      unreachable: "junk",
+      doNotDisturb: true,
+    },
+    { extension: "1006", noAnswer: { ringSeconds: 9999 } },
+    { extension: "" },
+    "junk",
+  ]);
+  expect(rows).toHaveLength(2);
+  const first = rows[0]!;
+  expect(first.rules.all).toEqual({
+    enabled: true,
+    destination: "+447700900123",
+  });
+  // A rule with nowhere to go is off, whatever the PBX said.
+  expect(first.rules.busy.enabled).toBe(false);
+  expect(first.rules.no_answer).toEqual({ enabled: true, destination: "1001" });
+  expect(first.rules.unreachable).toEqual({ enabled: false, destination: "" });
+  expect(first.ringSeconds).toBe(20);
+  expect(first.doNotDisturb).toBe(true);
+  expect(first.followMe).toBe(false);
+  expect(rows[1]!.ringSeconds).toBe(120);
+  expect(parseForwarding(undefined)).toEqual([]);
+  for (const ok of ["1001", "+447700900123", "*97", "00336"])
+    expect(validDestination(ok)).toBe(true);
+  for (const bad of ["", "1", "+", "12a", "1 2", "sip:1@x", "9".repeat(33)])
+    expect(validDestination(bad)).toBe(false);
 });
