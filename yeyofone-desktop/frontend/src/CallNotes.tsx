@@ -135,7 +135,7 @@ export function CallNotes({
               record!.status === "transcribing"
                 ? "Transcribing the call on this Mac…"
                 : record!.status === "summarising"
-                  ? "Claude is writing the notes…"
+                  ? "The AI is writing the notes…"
                   : "Waiting to start…",
             )}
           </strong>

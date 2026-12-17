@@ -4,8 +4,11 @@ import { useLanguage } from "./i18n";
 import {
   aiCommand,
   aiError,
+  isSuggested,
   megabytes,
   parseStatus,
+  selectedProvider,
+  validModelName,
   type AiStatus,
 } from "./ai";
 import "./ai.css";
@@ -33,16 +36,13 @@ export function useAiStatus() {
   return { status, setStatus, refresh };
 }
 
-const MODEL_NAMES: Record<string, string> = {
-  "claude-sonnet-5-5": "Claude Sonnet 5.5 · balanced",
-  "claude-opus-5-5": "Claude Opus 5.5 · most capable",
-  "claude-haiku-5-5": "Claude Haiku 5.5 · fastest",
-};
-
 export function AiSettings() {
   const { t } = useLanguage();
   const { status, setStatus } = useAiStatus();
   const [key, setKey] = useState("");
+  const [custom, setCustom] = useState("");
+  const [editingModel, setEditingModel] = useState(false);
+  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -75,12 +75,32 @@ export function AiSettings() {
   );
   const ready = status.hasKey && !!selected?.installed;
 
+  const provider = selectedProvider(status);
+  const typedModel = !isSuggested(provider, status.settings.model);
+
+  async function check() {
+    setBusy(true);
+    setTest(null);
+    try {
+      await aiCommand("test");
+      setTest({ ok: true, text: "It works." });
+    } catch (e) {
+      setTest({ ok: false, text: aiError(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="ai-settings">
       <p className="ai-settings__intro">
-        {t(
-          "Calls are transcribed on this Mac; audio never leaves it. Only the text transcript is sent to Anthropic's Claude to write notes.",
-        )}
+        {provider.local
+          ? t(
+              "Calls are transcribed on this Mac and the notes are written on this computer. Nothing leaves it.",
+            )
+          : `${t(
+              "Calls are transcribed on this Mac; audio never leaves it. Only the text transcript is sent to",
+            )} ${provider.name} ${t("to write notes.")}`}
       </p>
       {error && (
         <p className="ai-error" role="alert">
@@ -88,65 +108,177 @@ export function AiSettings() {
         </p>
       )}
 
-      <div className="ai-settings__row">
-        <div>
-          <strong>{t("Claude API key")}</strong>
-          <small>
-            {status.hasKey
-              ? t("Saved in your secure password store.")
-              : t("Create one at console.anthropic.com.")}
-          </small>
-        </div>
-        {status.hasKey ? (
-          <button
-            disabled={busy}
-            onClick={() => void run("clearKey")}
-            className="ai-button ai-button--quiet"
-          >
-            {t("Remove key")}
-          </button>
-        ) : (
-          <form
-            className="ai-key-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run("setKey", { key }).then((ok) => ok && setKey(""));
-            }}
+      <div
+        className="ai-providers"
+        role="radiogroup"
+        aria-label={t("AI service")}
+      >
+        <strong>{t("AI service")}</strong>
+        {status.providers.map((p) => (
+          <label
+            key={p.id}
+            className={`ai-provider ${p.id === provider.id ? "is-active" : ""}`}
           >
             <input
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="sk-ant-…"
-              aria-label={t("Claude API key")}
-              value={key}
-              maxLength={256}
-              onChange={(e) => setKey(e.target.value)}
+              type="radio"
+              name="ai-provider"
+              checked={p.id === provider.id}
+              disabled={busy}
+              onChange={() => {
+                setTest(null);
+                setEditingModel(false);
+                void run("settings", { provider: p.id });
+              }}
             />
-            <button className="ai-button" disabled={busy || !key.trim()}>
-              {t("Save")}
-            </button>
-          </form>
-        )}
+            <span className="ai-provider__name">{p.label}</span>
+            <small className="ai-provider__state">
+              {p.local
+                ? t("On this computer")
+                : p.hasKey
+                  ? `✓ ${t("Key saved")}`
+                  : t("Key needed")}
+            </small>
+          </label>
+        ))}
       </div>
 
-      <label className="ai-settings__row">
+      {provider.needsKey && (
+        <div className="ai-settings__row">
+          <div>
+            <strong>
+              {provider.name} {t("API key")}
+            </strong>
+            <small>
+              {provider.hasKey
+                ? t("Saved in your secure password store.")
+                : `${t("Create one at")} ${provider.keySite}.`}
+            </small>
+          </div>
+          {provider.hasKey ? (
+            <button
+              disabled={busy}
+              onClick={() => {
+                setTest(null);
+                void run("clearKey", { provider: provider.id });
+              }}
+              className="ai-button ai-button--quiet"
+            >
+              {t("Remove key")}
+            </button>
+          ) : (
+            <form
+              className="ai-key-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run("setKey", { provider: provider.id, key }).then(
+                  (ok) => ok && setKey(""),
+                );
+              }}
+            >
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={`${provider.keyPrefix ?? ""}…`}
+                aria-label={`${provider.name} ${t("API key")}`}
+                value={key}
+                maxLength={256}
+                onChange={(e) => setKey(e.target.value)}
+              />
+              <button className="ai-button" disabled={busy || !key.trim()}>
+                {t("Save")}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      <div className="ai-settings__row">
         <div>
           <strong>{t("Writing model")}</strong>
           <small>{t("Writes summaries, action items and coaching.")}</small>
         </div>
         <select
-          value={status.settings.model}
+          aria-label={t("Writing model")}
+          value={typedModel || editingModel ? "__other" : status.settings.model}
           disabled={busy}
-          onChange={(e) => void run("settings", { model: e.target.value })}
+          onChange={(e) => {
+            if (e.target.value === "__other") {
+              setCustom(typedModel ? status.settings.model : "");
+              setEditingModel(true);
+            } else {
+              setEditingModel(false);
+              void run("settings", { model: e.target.value });
+            }
+          }}
         >
-          {status.claudeModels.map((id) => (
-            <option key={id} value={id}>
-              {MODEL_NAMES[id] ?? id}
+          {provider.models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {t(m.label)}
             </option>
           ))}
+          <option value="__other">{t("Another model…")}</option>
         </select>
-      </label>
+      </div>
+      {(typedModel || editingModel) && (
+        <form
+          className="ai-settings__row ai-model-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run("settings", { model: custom.trim() }).then(
+              (ok) => ok && setEditingModel(false),
+            );
+          }}
+        >
+          <div>
+            <strong>{t("Model name")}</strong>
+            <small>
+              {t("Type the model's name exactly as the service lists it.")}
+            </small>
+          </div>
+          <span className="ai-key-form">
+            <input
+              spellCheck={false}
+              autoComplete="off"
+              maxLength={100}
+              aria-label={t("Model name")}
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+            />
+            <button
+              className="ai-button"
+              disabled={
+                busy ||
+                !validModelName(custom.trim()) ||
+                custom.trim() === status.settings.model
+              }
+            >
+              {t("Save")}
+            </button>
+          </span>
+        </form>
+      )}
+      <div className="ai-settings__row">
+        <div>
+          <strong>{t("Check the connection")}</strong>
+          <small>
+            {test ? (
+              <span className={test.ok ? "ai-ok" : "ai-error"} role="status">
+                {t(test.text)}
+              </span>
+            ) : (
+              t("Sends a short made-up conversation to the service.")
+            )}
+          </small>
+        </div>
+        <button
+          className="ai-button"
+          disabled={busy || !status.hasKey}
+          onClick={() => void check()}
+        >
+          {t("Test")}
+        </button>
+      </div>
 
       <div className="ai-settings__models">
         <strong>{t("Speech recognition (on this Mac)")}</strong>
@@ -262,7 +394,7 @@ export function AiSettings() {
         {ready
           ? t("AI notes are ready.")
           : t(
-              "Add your Claude key and download a speech model to turn on AI notes.",
+              "Choose an AI service, add its key if it needs one, and download a speech model to turn on AI notes.",
             )}
       </p>
     </div>

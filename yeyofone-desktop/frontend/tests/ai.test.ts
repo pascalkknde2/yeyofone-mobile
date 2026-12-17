@@ -6,8 +6,11 @@ import {
   parseHits,
   parseInsights,
   parseRecord,
+  isSuggested,
   parseStatus,
   parseStatuses,
+  selectedProvider,
+  validModelName,
   snippetParts,
   talkBand,
 } from "../src/ai";
@@ -48,23 +51,66 @@ test("a notes record is parsed defensively", () => {
   expect(parseRecord({ id: "x", status: "weird" })?.status).toBe("failed");
 });
 
+test("typed model names are checked like the backend checks them", () => {
+  for (const ok of ["gpt-5", "anthropic/claude-sonnet-4.5", "llama3.1:8b_q4"])
+    expect(validModelName(ok)).toBe(true);
+  for (const bad of ["", "two words", "semi;colon", "m".repeat(101)])
+    expect(validModelName(bad)).toBe(false);
+});
+
 test("status, statuses, hits and insights parse", () => {
   const status = parseStatus({
     hasKey: true,
+    provider: "openai",
+    providers: [
+      {
+        id: "anthropic",
+        label: "Claude (Anthropic)",
+        name: "Claude",
+        needsKey: true,
+        hasKey: false,
+        model: "claude-sonnet-5-5",
+        models: [{ id: "claude-sonnet-5-5", label: "Sonnet" }],
+      },
+      {
+        id: "openai",
+        label: "ChatGPT (OpenAI)",
+        name: "ChatGPT",
+        needsKey: true,
+        keySite: "platform.openai.com",
+        keyPrefix: "sk-",
+        hasKey: true,
+        model: "gpt-5-mini",
+        models: [{ id: "gpt-5-mini", label: "GPT-5 mini" }, { id: 3 }],
+      },
+      { id: "broken", label: "No models", models: [] },
+      "junk",
+    ],
     settings: {
+      provider: "openai",
       model: "claude-sonnet-5-5",
       whisperModel: "base",
       autoRecord: false,
       autoNotes: true,
     },
-    claudeModels: ["claude-sonnet-5-5", 7],
     transcriptionAvailable: true,
     models: [{ id: "base", label: "Base", bytes: 1, installed: true }],
     download: null,
     busy: null,
     queued: 2,
   })!;
-  expect(status.claudeModels).toEqual(["claude-sonnet-5-5"]);
+  // Services without models, and junk entries, are dropped.
+  expect(status.providers.map((p) => p.id)).toEqual(["anthropic", "openai"]);
+  const chatgpt = selectedProvider(status);
+  expect(chatgpt.name).toBe("ChatGPT");
+  expect(chatgpt.keyPrefix).toBe("sk-");
+  expect(chatgpt.models).toEqual([{ id: "gpt-5-mini", label: "GPT-5 mini" }]);
+  expect(isSuggested(chatgpt, "gpt-5-mini")).toBe(true);
+  expect(isSuggested(chatgpt, "gpt-9")).toBe(false);
+  // An unknown saved choice falls back to the first service.
+  expect(selectedProvider({ ...status, provider: "nope" }).id).toBe(
+    "anthropic",
+  );
   expect(status.models[0]!.installed).toBe(true);
   expect(parseStatus({})).toBeNull();
   expect(parseStatuses({ a: { status: "done" }, b: 3 })).toEqual({

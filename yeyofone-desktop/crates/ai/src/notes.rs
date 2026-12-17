@@ -158,13 +158,12 @@ pub fn bound_transcript(text: &str) -> String {
     format!("{head}\n[… middle of the transcript omitted …]\n{tail}")
 }
 
-/// The Messages API request body for one call or voicemail.
-pub fn request_body(model: &str, source: Source, context: &CallContext, transcript: &str) -> Value {
+fn system_prompt(source: Source) -> String {
     let what = match source {
         Source::Call => "a phone call between the user (\"You\") and another party (\"Caller\")",
         Source::Voicemail => "a voicemail message left for the user",
     };
-    let system = format!(
+    format!(
         "You write concise, accurate notes about {what}, for a business phone app. \
          The transcript comes from automatic speech recognition and may contain mistakes; \
          don't invent facts, names, numbers or dates that aren't in it. \
@@ -174,25 +173,56 @@ pub fn request_body(model: &str, source: Source, context: &CallContext, transcri
          reply to the caller, coaching is empty and urgency reflects the message. \
          For a call, set urgency to \"normal\" unless something needs action today. \
          Always answer by calling the {TOOL} tool."
-    );
+    )
+}
+
+fn user_message(context: &CallContext, transcript: &str) -> String {
     let facts = serde_json::to_string(context).unwrap_or_default();
+    format!(
+        "Call details (JSON): {facts}\n\n<transcript>\n{}\n</transcript>",
+        bound_transcript(transcript)
+    )
+}
+
+/// The Messages API (Claude) request body for one call or voicemail.
+pub fn request_body(model: &str, source: Source, context: &CallContext, transcript: &str) -> Value {
     json!({
         "model": model,
         "max_tokens": 4096,
-        "system": system,
+        "system": system_prompt(source),
         "tools": [{
             "name": TOOL,
             "description": "Save the structured notes for this conversation.",
             "input_schema": schema()
         }],
         "tool_choice": { "type": "tool", "name": TOOL },
-        "messages": [{
-            "role": "user",
-            "content": format!(
-                "Call details (JSON): {facts}\n\n<transcript>\n{}\n</transcript>",
-                bound_transcript(transcript)
-            )
-        }]
+        "messages": [{ "role": "user", "content": user_message(context, transcript) }]
+    })
+}
+
+/// The chat-completions request body used by OpenAI and the services that copy its format
+/// (Gemini, Mistral, OpenRouter, Ollama). The same notes tool is forced.
+pub fn chat_request_body(
+    model: &str,
+    source: Source,
+    context: &CallContext,
+    transcript: &str,
+) -> Value {
+    json!({
+        "model": model,
+        "messages": [
+            { "role": "system", "content": system_prompt(source) },
+            { "role": "user", "content": user_message(context, transcript) }
+        ],
+        "tools": [{
+            "type": "function",
+            "function": {
+                "name": TOOL,
+                "description": "Save the structured notes for this conversation.",
+                "parameters": schema()
+            }
+        }],
+        "tool_choice": "required"
     })
 }
 
@@ -250,13 +280,72 @@ pub fn parse_response(reply: &Value) -> Result<CallNotes, NotesError> {
             NotesError::Incomplete(bounded(stop, 40))
         });
     };
+    notes_from_input(input, stop)
+}
+
+/// Reads the notes out of a chat-completions reply: the forced tool call, or, for models that
+/// answer in plain text instead, a JSON object in the message.
+pub fn parse_chat_response(reply: &Value) -> Result<CallNotes, NotesError> {
+    let choice = reply
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|c| c.first());
+    let finish = choice
+        .and_then(|c| c.get("finish_reason"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let message = choice.and_then(|c| c.get("message"));
+    let call = message
+        .and_then(|m| m.get("tool_calls"))
+        .and_then(Value::as_array)
+        .and_then(|calls| {
+            calls.iter().find(|c| {
+                c.get("function")
+                    .and_then(|f| f.get("name"))
+                    .and_then(Value::as_str)
+                    == Some(TOOL)
+            })
+        })
+        .and_then(|c| c.get("function"))
+        .and_then(|f| f.get("arguments"));
+    let input = match call {
+        Some(Value::String(text)) => serde_json::from_str::<Value>(text).ok(),
+        Some(object @ Value::Object(_)) => Some(object.clone()),
+        _ => message
+            .and_then(|m| m.get("content"))
+            .and_then(Value::as_str)
+            .and_then(json_object_in),
+    };
+    let incomplete = |finish: &str| match finish {
+        "" | "stop" | "tool_calls" | "function_call" => NotesError::Malformed,
+        other => NotesError::Incomplete(bounded(other, 40)),
+    };
+    match input {
+        Some(input) => match notes_from_input(&input, finish) {
+            Err(NotesError::Malformed) => Err(incomplete(finish)),
+            other => other,
+        },
+        None => Err(incomplete(finish)),
+    }
+}
+
+/// The JSON object inside a text reply, which may be wrapped in a code fence or a sentence.
+fn json_object_in(text: &str) -> Option<Value> {
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    (start < end)
+        .then(|| serde_json::from_str(&text[start..=end]).ok())
+        .flatten()
+}
+
+fn notes_from_input(input: &Value, stop: &str) -> Result<CallNotes, NotesError> {
     let summary = bounded(
         input.get("summary").and_then(Value::as_str).unwrap_or(""),
         4_000,
     );
     if summary.is_empty() {
-        return Err(if stop == "max_tokens" {
-            NotesError::Incomplete("max_tokens".into())
+        return Err(if stop == "max_tokens" || stop == "length" {
+            NotesError::Incomplete(stop.into())
         } else {
             NotesError::Malformed
         });
@@ -350,15 +439,22 @@ pub fn parse_response(reply: &Value) -> Result<CallNotes, NotesError> {
 }
 
 /// A user-facing message for an API error status, without echoing the response body.
-pub fn api_error_message(status: u16) -> &'static str {
+/// `provider` is the service's display name, such as "Claude" or "ChatGPT".
+pub fn api_error_message(provider: &str, status: u16) -> String {
     match status {
-        400 => "The AI request was rejected. Try again, or pick another model in Settings › AI.",
-        401 | 403 => "The Claude API key was rejected. Check it in Settings › AI.",
-        404 => "That Claude model isn't available to your API key. Pick another in Settings › AI.",
-        413 => "This conversation is too long to summarise.",
-        429 => "Claude's rate limit was reached. Notes will be retried shortly.",
-        500..=599 => "Claude is temporarily unavailable. Notes will be retried shortly.",
-        _ => "The AI request failed.",
+        400 => {
+            "The AI request was rejected. Try again, or pick another model in Settings › AI.".into()
+        }
+        401 | 403 => format!("The {provider} API key was rejected. Check it in Settings › AI."),
+        404 => format!(
+            "That model isn't available from {provider} with your key. Pick another in Settings › AI."
+        ),
+        413 => "This conversation is too long to summarise.".into(),
+        429 => format!("{provider}'s rate limit was reached. Notes will be retried shortly."),
+        500..=599 => {
+            format!("{provider} is temporarily unavailable. Notes will be retried shortly.")
+        }
+        _ => "The AI request failed.".into(),
     }
 }
 
@@ -463,7 +559,8 @@ mod tests {
 
     #[test]
     fn api_errors_are_friendly_and_classified() {
-        assert!(api_error_message(401).contains("API key"));
+        assert!(api_error_message("Claude", 401).contains("Claude API key"));
+        assert!(api_error_message("ChatGPT", 404).contains("ChatGPT"));
         assert!(retryable(529) && retryable(429) && !retryable(400));
     }
 }

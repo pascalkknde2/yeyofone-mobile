@@ -2,6 +2,105 @@ export const translations: Record<
   string,
   Record<"fr" | "es" | "de", string>
 > = {
+  "Calls are transcribed on this Mac and the notes are written on this computer. Nothing leaves it.":
+    {
+      fr: "Les appels sont transcrits sur ce Mac et les notes sont rédigées sur cet ordinateur. Rien n’en sort.",
+      es: "Las llamadas se transcriben en este Mac y las notas se escriben en este ordenador. Nada sale de él.",
+      de: "Anrufe werden auf diesem Mac transkribiert und die Notizen auf diesem Computer geschrieben. Nichts verlässt ihn.",
+    },
+  "Calls are transcribed on this Mac; audio never leaves it. Only the text transcript is sent to":
+    {
+      fr: "Les appels sont transcrits sur ce Mac ; l’audio ne le quitte jamais. Seule la transcription écrite est envoyée à",
+      es: "Las llamadas se transcriben en este Mac; el audio nunca sale de él. Solo la transcripción de texto se envía a",
+      de: "Anrufe werden auf diesem Mac transkribiert; das Audio verlässt ihn nie. Nur das Textprotokoll wird gesendet an",
+    },
+  "to write notes.": {
+    fr: "pour rédiger les notes.",
+    es: "para escribir las notas.",
+    de: "um Notizen zu schreiben.",
+  },
+  "AI service": {
+    fr: "Service d’IA",
+    es: "Servicio de IA",
+    de: "KI-Dienst",
+  },
+  "On this computer": {
+    fr: "Sur cet ordinateur",
+    es: "En este ordenador",
+    de: "Auf diesem Computer",
+  },
+  "Key saved": {
+    fr: "Clé enregistrée",
+    es: "Clave guardada",
+    de: "Schlüssel gespeichert",
+  },
+  "Key needed": {
+    fr: "Clé requise",
+    es: "Clave necesaria",
+    de: "Schlüssel erforderlich",
+  },
+  "API key": {
+    fr: "clé API",
+    es: "clave API",
+    de: "API-Schlüssel",
+  },
+  "Create one at": {
+    fr: "Créez-en une sur",
+    es: "Cree una en",
+    de: "Erstellen Sie einen auf",
+  },
+  "Another model…": {
+    fr: "Un autre modèle…",
+    es: "Otro modelo…",
+    de: "Anderes Modell…",
+  },
+  "Model name": {
+    fr: "Nom du modèle",
+    es: "Nombre del modelo",
+    de: "Modellname",
+  },
+  "Type the model's name exactly as the service lists it.": {
+    fr: "Saisissez le nom du modèle exactement comme le service l’indique.",
+    es: "Escriba el nombre del modelo exactamente como lo indica el servicio.",
+    de: "Geben Sie den Modellnamen genau so ein, wie der Dienst ihn aufführt.",
+  },
+  "Check the connection": {
+    fr: "Vérifier la connexion",
+    es: "Comprobar la conexión",
+    de: "Verbindung prüfen",
+  },
+  "It works.": {
+    fr: "Ça fonctionne.",
+    es: "Funciona.",
+    de: "Es funktioniert.",
+  },
+  "Sends a short made-up conversation to the service.": {
+    fr: "Envoie une courte conversation fictive au service.",
+    es: "Envía una breve conversación inventada al servicio.",
+    de: "Sendet ein kurzes erfundenes Gespräch an den Dienst.",
+  },
+  Test: {
+    fr: "Tester",
+    es: "Probar",
+    de: "Testen",
+  },
+  "Choose an AI service, add its key if it needs one, and download a speech model to turn on AI notes.":
+    {
+      fr: "Choisissez un service d’IA, ajoutez sa clé si besoin, et téléchargez un modèle vocal pour activer les notes IA.",
+      es: "Elija un servicio de IA, añada su clave si la necesita y descargue un modelo de voz para activar las notas de IA.",
+      de: "Wählen Sie einen KI-Dienst, fügen Sie bei Bedarf seinen Schlüssel hinzu und laden Sie ein Sprachmodell herunter, um KI-Notizen zu aktivieren.",
+    },
+  "Set up AI notes first: choose an AI service, add its key if it needs one, and download a speech model.":
+    {
+      fr: "Configurez d’abord les notes IA : choisissez un service d’IA, ajoutez sa clé si besoin, et téléchargez un modèle vocal.",
+      es: "Configure primero las notas de IA: elija un servicio de IA, añada su clave si la necesita y descargue un modelo de voz.",
+      de: "Richten Sie zuerst KI-Notizen ein: Wählen Sie einen KI-Dienst, fügen Sie bei Bedarf seinen Schlüssel hinzu und laden Sie ein Sprachmodell herunter.",
+    },
+  "The AI is writing the notes…": {
+    fr: "L’IA rédige les notes…",
+    es: "La IA está escribiendo las notas…",
+    de: "Die KI schreibt die Notizen…",
+  },
   "Call waiting": {
     fr: "Appel en attente",
     es: "Llamada en espera",

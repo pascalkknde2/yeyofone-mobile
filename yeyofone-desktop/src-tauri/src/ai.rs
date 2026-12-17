@@ -1,9 +1,11 @@
-//! AI call notes: local Whisper transcription of call recordings, notes written by Claude, search
-//! over what was said, and insights across calls.
+//! AI call notes: local Whisper transcription of call recordings, notes written by the AI service
+//! the user picks (Claude, ChatGPT, Gemini, Mistral, OpenRouter, or Ollama on this computer),
+//! search over what was said, and insights across calls.
 //!
 //! Audio never leaves the computer: transcription runs on this Mac with whisper.cpp. Only the
-//! text transcript is sent to Anthropic, and only when notes are generated. The Claude API key
-//! lives in the operating system's secure credential store.
+//! text transcript is sent to the chosen service, and only when notes are generated; with Ollama
+//! nothing leaves the computer at all. Each service's API key lives in the operating system's
+//! secure credential store.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,6 +21,7 @@ use std::{
     time::Duration,
 };
 use tauri::Emitter;
+use yeyofone_ai::providers::{self, Provider, Style};
 #[cfg(feature = "whisper")]
 use yeyofone_ai::wav;
 use yeyofone_ai::{models, notes, transcript};
@@ -29,7 +32,6 @@ type History = Arc<Mutex<SqliteCallHistory>>;
 pub type AiState = Arc<Mutex<Ai>>;
 
 const KEY_SERVICE: &str = "com.yeyofone.desktop.ai";
-const KEY_ACCOUNT: &str = "anthropic-api-key";
 /// Tracks quieter than this are treated as silent and not transcribed.
 #[cfg(feature = "whisper")]
 const SILENT_RMS: f32 = 0.002;
@@ -37,7 +39,14 @@ const SILENT_RMS: f32 = 0.002;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
+    /// The AI service that writes the notes (an id from `providers::PROVIDERS`).
+    #[serde(default = "default_provider")]
+    pub provider: String,
+    /// The model to use at that service.
     pub model: String,
+    /// The model last used at each of the other services, so switching back remembers it.
+    #[serde(default)]
+    pub provider_models: BTreeMap<String, String>,
     pub whisper_model: String,
     /// Start recording every connected call, so it can get notes.
     pub auto_record: bool,
@@ -45,9 +54,21 @@ pub struct Settings {
     pub auto_notes: bool,
 }
 
+fn default_provider() -> String {
+    providers::DEFAULT_PROVIDER.into()
+}
+
+impl Settings {
+    fn provider(&self) -> &'static Provider {
+        providers::find(&self.provider).unwrap_or(&providers::PROVIDERS[0])
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            provider: default_provider(),
+            provider_models: BTreeMap::new(),
             model: notes::DEFAULT_MODEL.into(),
             whisper_model: "base".into(),
             auto_record: false,
@@ -91,24 +112,34 @@ struct DownloadStatus {
     error: Option<String>,
 }
 
-fn vault_read() -> Result<Zeroizing<String>, String> {
+/// Where a service's key is kept. Claude's keeps the name it always had.
+fn vault_account(provider: &Provider) -> String {
+    if provider.id == providers::DEFAULT_PROVIDER {
+        "anthropic-api-key".into()
+    } else {
+        format!("{}-api-key", provider.id)
+    }
+}
+
+fn vault_read(provider: &Provider) -> Result<Zeroizing<String>, String> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        keyring::Entry::new(KEY_SERVICE, KEY_ACCOUNT)
+        keyring::Entry::new(KEY_SERVICE, &vault_account(provider))
             .and_then(|entry| entry.get_password())
             .map(Zeroizing::new)
-            .map_err(|_| "Add your Claude API key in Settings › AI.".into())
+            .map_err(|_| format!("Add your {} API key in Settings › AI.", provider.name))
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
+        let _ = provider;
         Err("Secure credential storage is unavailable on this platform.".into())
     }
 }
 
-fn vault_write(key: Option<&str>) -> Result<(), String> {
+fn vault_write(provider: &Provider, key: Option<&str>) -> Result<(), String> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        let entry = keyring::Entry::new(KEY_SERVICE, KEY_ACCOUNT)
+        let entry = keyring::Entry::new(KEY_SERVICE, &vault_account(provider))
             .map_err(|_| "Secure credential store unavailable.".to_string())?;
         match key {
             Some(key) => entry
@@ -122,23 +153,14 @@ fn vault_write(key: Option<&str>) -> Result<(), String> {
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        let _ = key;
+        let _ = (provider, key);
         Err("Secure credential storage is unavailable on this platform.".into())
     }
 }
 
-/// Anthropic keys look like `sk-ant-…`; reject anything else before saving it.
-pub fn validate_key(key: &str) -> Result<&str, String> {
-    let key = key.trim();
-    if !key.starts_with("sk-ant-")
-        || !(20..=256).contains(&key.len())
-        || !key
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
-        return Err("That doesn't look like a Claude API key (it starts with sk-ant-).".into());
-    }
-    Ok(key)
+/// Whether the service can be used: it has a key saved, or it needs none.
+fn has_key(provider: &Provider) -> bool {
+    !provider.needs_key() || vault_read(provider).is_ok()
 }
 
 fn valid_item(id: &str) -> bool {
@@ -162,7 +184,7 @@ impl Ai {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Settings>(&bytes).ok())
             .filter(|s| {
-                notes::MODELS.contains(&s.model.as_str())
+                providers::find(&s.provider).is_some_and(|p| p.valid_model(&s.model))
                     && models::find(&s.whisper_model).is_some()
             })
             .unwrap_or_default();
@@ -199,7 +221,7 @@ impl Ai {
     fn ready(&self) -> bool {
         cfg!(feature = "whisper")
             && models::find(&self.settings.whisper_model).is_some_and(|m| self.installed(m))
-            && vault_read().is_ok()
+            && has_key(self.settings.provider())
     }
 
     fn status(&mut self) -> Value {
@@ -231,10 +253,34 @@ impl Ai {
             total: d.model.bytes,
             error: d.error.lock().ok().and_then(|e| e.clone()),
         });
+        let current = self.settings.provider();
+        let providers: Vec<Value> = providers::PROVIDERS
+            .iter()
+            .map(|p| {
+                let chosen = if p.id == current.id {
+                    Some(self.settings.model.as_str())
+                } else {
+                    self.settings.provider_models.get(p.id).map(String::as_str)
+                };
+                json!({
+                    "id": p.id,
+                    "label": p.label,
+                    "name": p.name,
+                    "local": p.local,
+                    "needsKey": p.needs_key(),
+                    "keySite": p.key_site,
+                    "keyPrefix": p.key_prefix,
+                    "hasKey": has_key(p),
+                    "model": chosen.filter(|m| p.valid_model(m)).unwrap_or(p.default_model()),
+                    "models": p.models.iter().map(|m| json!({ "id": m.id, "label": m.label })).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
         json!({
-            "hasKey": vault_read().is_ok(),
+            "hasKey": has_key(current),
+            "provider": current.id,
+            "providers": providers,
             "settings": self.settings,
-            "claudeModels": notes::MODELS,
             "transcriptionAvailable": cfg!(feature = "whisper"),
             "models": models,
             "download": download,
@@ -471,32 +517,71 @@ pub fn source_of(item: &str) -> &'static str {
 
 /// Sends the transcript to Claude and returns the notes.
 pub fn write_notes(
+    provider: &Provider,
     model: &str,
     source: notes::Source,
     context: &notes::CallContext,
     text: &str,
 ) -> Result<notes::CallNotes, String> {
-    let key = vault_read()?;
+    let key = if provider.needs_key() {
+        Some(vault_read(provider)?)
+    } else {
+        None
+    };
+    send_notes(
+        provider,
+        provider.url,
+        key.as_ref().map(|k| k.as_str()),
+        model,
+        source,
+        context,
+        text,
+    )
+}
+
+/// Sends one notes request to `url` (the service's address; a test points it at a local stand-in).
+fn send_notes(
+    provider: &Provider,
+    url: &str,
+    key: Option<&str>,
+    model: &str,
+    source: notes::Source,
+    context: &notes::CallContext,
+    text: &str,
+) -> Result<notes::CallNotes, String> {
     let client = reqwest::blocking::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(180))
         .build()
         .map_err(|_| "The AI request couldn't start.")?;
-    let response = client
-        .post(notes::API_URL)
-        .header("x-api-key", key.as_str())
-        .header("anthropic-version", notes::API_VERSION)
-        .json(&notes::request_body(model, source, context, text))
-        .send()
-        .map_err(|_| "Couldn't reach Claude. Check your connection.")?;
+    let mut request = client
+        .post(url)
+        .json(&provider.request_body(model, source, context, text));
+    request = match (provider.style, key) {
+        (Style::Messages, Some(key)) => request
+            .header("x-api-key", key)
+            .header("anthropic-version", notes::API_VERSION),
+        (Style::Chat, Some(key)) => request.bearer_auth(key),
+        (_, None) => request,
+    };
+    let response = request.send().map_err(|_| {
+        if provider.local {
+            format!(
+                "Couldn't reach {}. Is it running on this computer?",
+                provider.name
+            )
+        } else {
+            format!("Couldn't reach {}. Check your connection.", provider.name)
+        }
+    })?;
     let status = response.status().as_u16();
     if !response.status().is_success() {
-        return Err(notes::api_error_message(status).into());
+        return Err(notes::api_error_message(provider.name, status));
     }
     let reply: Value = response
         .json()
         .map_err(|_| "The AI reply couldn't be read.")?;
-    notes::parse_response(&reply).map_err(|e| e.to_string())
+    provider.parse_response(&reply).map_err(|e| e.to_string())
 }
 
 /// Everything the search index should find for a call: what was said and the notes.
@@ -521,14 +606,19 @@ fn process(
     pbx: &crate::pbx::PbxState,
     item: &str,
 ) -> Result<(), String> {
-    let (dir, whisper, model) = {
+    let (dir, whisper, provider, model) = {
         let ai = ai.lock().map_err(|_| "AI unavailable.")?;
         let whisper = models::find(&ai.settings.whisper_model)
             .ok_or("Pick a speech model in Settings › AI.")?;
         if !ai.installed(whisper) {
             return Err("Download a speech model in Settings › AI first.".into());
         }
-        (ai.dir.clone(), whisper, ai.settings.model.clone())
+        (
+            ai.dir.clone(),
+            whisper,
+            ai.settings.provider(),
+            ai.settings.model.clone(),
+        )
     };
     let source = source_of(item);
     let set = |status: &str, error: Option<&str>| {
@@ -579,7 +669,7 @@ fn process(
     context.you_percent = stats.you_percent;
     set("summarising", None);
     let text = transcript::plain_text(&segments);
-    let written = write_notes(&model, kind, &context, &text)?;
+    let written = write_notes(provider, &model, kind, &context, &text)?;
     let search = search_text(&segments, &written);
     history
         .lock()
@@ -796,10 +886,23 @@ struct Request {
     id: Option<String>,
     key: Option<String>,
     query: Option<String>,
+    provider: Option<String>,
     model: Option<String>,
     whisper_model: Option<String>,
     auto_record: Option<bool>,
     auto_notes: Option<bool>,
+}
+
+/// The service a key request is about: the one named in the request, else the selected one.
+fn provider_of(req: &Request, ai: &AiState) -> Result<&'static Provider, String> {
+    match req.provider.as_deref() {
+        Some(id) => providers::find(id).ok_or_else(|| "Unknown AI provider.".into()),
+        None => Ok(ai
+            .lock()
+            .map_err(|_| "AI unavailable.")?
+            .settings
+            .provider()),
+    }
 }
 
 #[tauri::command]
@@ -828,9 +931,25 @@ pub async fn ai_command(
             "status" => Ok(ai.lock().map_err(|_| "AI unavailable.")?.status()),
             "settings" => {
                 let mut a = ai.lock().map_err(|_| "AI unavailable.")?;
+                if let Some(id) = req.provider.as_deref() {
+                    let next = providers::find(id).ok_or("Unknown AI provider.")?;
+                    if next.id != a.settings.provider {
+                        // Remember the model in use, and bring back the one used here before.
+                        let (old, model) = (a.settings.provider.clone(), a.settings.model.clone());
+                        a.settings.provider_models.insert(old, model);
+                        a.settings.model = a
+                            .settings
+                            .provider_models
+                            .get(next.id)
+                            .filter(|m| next.valid_model(m))
+                            .cloned()
+                            .unwrap_or_else(|| next.default_model().into());
+                        a.settings.provider = next.id.into();
+                    }
+                }
                 if let Some(model) = req.model.as_deref() {
-                    if !notes::MODELS.contains(&model) {
-                        return Err("Unknown Claude model.".into());
+                    if !a.settings.provider().valid_model(model) {
+                        return Err("That model name isn't valid.".into());
                     }
                     a.settings.model = model.into();
                 }
@@ -847,13 +966,40 @@ pub async fn ai_command(
                 Ok(a.status())
             }
             "setKey" => {
-                let key = key.ok_or("Enter your Claude API key.")?;
-                vault_write(Some(validate_key(&key)?))?;
+                let provider = provider_of(&req, &ai)?;
+                if !provider.needs_key() {
+                    return Err(format!("{} doesn't need a key.", provider.name));
+                }
+                let key = key.ok_or_else(|| format!("Enter your {} API key.", provider.name))?;
+                vault_write(provider, Some(provider.check_key(&key)?))?;
                 Ok(ai.lock().map_err(|_| "AI unavailable.")?.status())
             }
             "clearKey" => {
-                vault_write(None)?;
+                vault_write(provider_of(&req, &ai)?, None)?;
                 Ok(ai.lock().map_err(|_| "AI unavailable.")?.status())
+            }
+            "test" => {
+                // A tiny made-up conversation, to see that the key, model and service work.
+                let (provider, model) = {
+                    let a = ai.lock().map_err(|_| "AI unavailable.")?;
+                    (a.settings.provider(), a.settings.model.clone())
+                };
+                let context = notes::CallContext {
+                    remote_party: "Test".into(),
+                    direction: "incoming".into(),
+                    started_at_ms: now_ms(),
+                    duration_seconds: 20,
+                    you_percent: None,
+                };
+                write_notes(
+                    provider,
+                    &model,
+                    notes::Source::Call,
+                    &context,
+                    "Caller: Hello, I would like to book a table for Friday.\nYou: Of course, \
+                     for how many people?\nCaller: Four, at seven in the evening.\nYou: Done.",
+                )?;
+                Ok(json!({ "ok": true, "provider": provider.id, "model": model }))
             }
             "download" => {
                 let mut a = ai.lock().map_err(|_| "AI unavailable.")?;
@@ -935,25 +1081,17 @@ pub async fn ai_command(
 mod tests {
     use super::*;
 
-    #[test]
-    fn keys_must_look_like_anthropic_keys() {
-        assert!(validate_key("  sk-ant-api03-abcdefghijklmnop_QRS-tuv  ").is_ok());
-        for bad in [
-            "",
-            "sk-ant-short",
-            "sk-proj-abcdefghijklmnopqrstuvwxyz",
-            "sk-ant-abc def ghi jkl mno pqr",
-            "sk-ant-abcdefghijklmnop\u{0}",
-        ] {
-            assert!(validate_key(bad).is_err(), "{bad:?}");
-        }
+    fn temp_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("yeyofone-ai-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
     fn settings_default_and_survive_a_restart() {
-        let dir = std::env::temp_dir().join(format!("yeyofone-ai-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = temp_dir();
         let mut ai = Ai::open(dir.clone());
+        assert_eq!(ai.settings.provider, "anthropic");
         assert_eq!(ai.settings.model, notes::DEFAULT_MODEL);
         assert!(!ai.settings.auto_record);
         ai.settings.auto_record = true;
@@ -962,13 +1100,227 @@ mod tests {
         let reopened = Ai::open(dir.clone());
         assert!(reopened.settings.auto_record);
         assert_eq!(reopened.settings.whisper_model, "small");
+        // A model name that could never be valid starts over from the default.
         std::fs::write(
             dir.join("ai-settings.json"),
-            br#"{"model":"gpt","whisperModel":"base","autoRecord":true,"autoNotes":true}"#,
+            br#"{"model":"bad model!","whisperModel":"base","autoRecord":true,"autoNotes":true}"#,
         )
         .unwrap();
         assert_eq!(Ai::open(dir.clone()).settings.model, notes::DEFAULT_MODEL);
+        // So does an unknown service.
+        std::fs::write(
+            dir.join("ai-settings.json"),
+            br#"{"provider":"nope","model":"x","whisperModel":"base","autoRecord":true,"autoNotes":true}"#,
+        )
+        .unwrap();
+        assert_eq!(Ai::open(dir.clone()).settings.provider, "anthropic");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_settings_file_from_before_providers_still_loads_as_claude() {
+        let dir = temp_dir();
+        std::fs::write(
+            dir.join("ai-settings.json"),
+            br#"{"model":"claude-opus-5-5","whisperModel":"small","autoRecord":true,"autoNotes":false}"#,
+        )
+        .unwrap();
+        let ai = Ai::open(dir.clone());
+        assert_eq!(ai.settings.provider, "anthropic");
+        assert_eq!(ai.settings.model, "claude-opus-5-5");
+        assert_eq!(ai.settings.whisper_model, "small");
+        assert!(ai.settings.provider_models.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn each_service_keeps_its_own_key_and_claudes_keeps_its_old_name() {
+        let accounts: Vec<String> = providers::PROVIDERS.iter().map(vault_account).collect();
+        assert_eq!(accounts[0], "anthropic-api-key");
+        assert_eq!(accounts[1], "openai-api-key");
+        let unique: std::collections::HashSet<_> = accounts.iter().collect();
+        assert_eq!(unique.len(), accounts.len());
+        // A service that needs no key is always ready on that count.
+        assert!(has_key(providers::find("ollama").unwrap()));
+    }
+
+    #[test]
+    fn status_lists_every_service_and_the_model_chosen_for_each() {
+        let dir = temp_dir();
+        let mut ai = Ai::open(dir.clone());
+        ai.settings.provider = "openai".into();
+        ai.settings.model = "gpt-5-mini".into();
+        ai.settings
+            .provider_models
+            .insert("anthropic".into(), "claude-opus-5-5".into());
+        let status = ai.status();
+        assert_eq!(status["provider"], "openai");
+        let list = status["providers"].as_array().unwrap();
+        assert_eq!(list.len(), providers::PROVIDERS.len());
+        let model_of = |id: &str| {
+            list.iter().find(|p| p["id"] == id).unwrap()["model"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(model_of("openai"), "gpt-5-mini");
+        assert_eq!(model_of("anthropic"), "claude-opus-5-5");
+        assert_eq!(model_of("google"), "gemini-2.5-pro");
+        let ollama = list.iter().find(|p| p["id"] == "ollama").unwrap();
+        assert_eq!(ollama["needsKey"], false);
+        assert_eq!(ollama["hasKey"], true);
+        assert_eq!(ollama["local"], true);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A stand-in AI service on this computer. It answers one request with `reply`, and hands
+    /// back the request it received.
+    fn stand_in(status: u16, reply: Value) -> (String, std::thread::JoinHandle<(String, Value)>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1/chat", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut data = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let (head, body) = loop {
+                let n = stream.read(&mut chunk).unwrap();
+                data.extend_from_slice(&chunk[..n]);
+                if let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&data[..end]).to_lowercase();
+                    let length = head
+                        .lines()
+                        .find_map(|l| l.strip_prefix("content-length: "))
+                        .and_then(|v| v.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if data.len() >= end + 4 + length {
+                        break (head, data[end + 4..end + 4 + length].to_vec());
+                    }
+                }
+                if n == 0 {
+                    panic!("request ended early");
+                }
+            };
+            let text = reply.to_string();
+            write!(
+                stream,
+                "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                text.len()
+            )
+            .unwrap();
+            (head, serde_json::from_slice(&body).unwrap())
+        });
+        (url, handle)
+    }
+
+    fn sample_notes() -> Value {
+        json!({"summary": "A table was booked.", "outcome": "Booked", "actionItems": [],
+            "decisions": [], "followUp": {"subject": "s", "body": "b"}, "sentiment": "positive",
+            "sentimentScore": 30, "topics": ["Booking"], "coaching": [], "urgency": "low"})
+    }
+
+    fn write(
+        provider: &str,
+        url: &str,
+        key: Option<&str>,
+        model: &str,
+    ) -> Result<notes::CallNotes, String> {
+        send_notes(
+            providers::find(provider).unwrap(),
+            url,
+            key,
+            model,
+            notes::Source::Call,
+            &notes::CallContext::default(),
+            "You: Hello",
+        )
+    }
+
+    #[test]
+    fn chatgpt_style_request_carries_a_bearer_key_and_reads_the_tool_call() {
+        let reply = json!({"choices": [{"finish_reason": "tool_calls", "message": {"tool_calls": [{
+            "id": "c", "type": "function", "function": {
+                "name": "record_call_notes", "arguments": sample_notes().to_string()}}]}}]});
+        let (url, seen) = stand_in(200, reply);
+        let notes = write("openai", &url, Some("sk-test-key-1234567890"), "gpt-5-mini").unwrap();
+        assert_eq!(notes.summary, "A table was booked.");
+        let (head, body) = seen.join().unwrap();
+        assert!(head.contains("authorization: bearer sk-test-key-1234567890"));
+        assert!(!head.contains("x-api-key"));
+        assert_eq!(body["model"], "gpt-5-mini");
+        assert_eq!(body["tool_choice"], "required");
+        assert!(
+            body["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .contains("You: Hello")
+        );
+    }
+
+    #[test]
+    fn claude_request_still_uses_its_own_headers() {
+        let reply = json!({"stop_reason": "tool_use", "content": [{
+            "type": "tool_use", "name": "record_call_notes", "id": "t", "input": sample_notes()}]});
+        let (url, seen) = stand_in(200, reply);
+        assert!(
+            write(
+                "anthropic",
+                &url,
+                Some("sk-ant-abcdefghijklmnop"),
+                notes::DEFAULT_MODEL
+            )
+            .is_ok()
+        );
+        let (head, body) = seen.join().unwrap();
+        assert!(head.contains("x-api-key: sk-ant-abcdefghijklmnop"));
+        assert!(head.contains("anthropic-version: 2023-06-01"));
+        assert!(!head.contains("authorization"));
+        assert_eq!(body["tool_choice"]["name"], "record_call_notes");
+    }
+
+    #[test]
+    fn a_local_service_is_called_without_any_key() {
+        let reply = json!({"choices": [{"finish_reason": "stop", "message": {
+            "content": format!("```json\n{}\n```", sample_notes())}}]});
+        let (url, seen) = stand_in(200, reply);
+        assert!(write("ollama", &url, None, "llama3.1").is_ok());
+        let (head, _) = seen.join().unwrap();
+        assert!(!head.contains("authorization") && !head.contains("x-api-key"));
+    }
+
+    #[test]
+    fn service_errors_are_named_and_never_echo_the_response() {
+        let (url, seen) = stand_in(
+            401,
+            json!({"error": {"message": "Incorrect API key sk-LEAK"}}),
+        );
+        let error = write("openai", &url, Some("sk-test-key-1234567890"), "gpt-5").unwrap_err();
+        seen.join().unwrap();
+        assert!(error.contains("ChatGPT API key was rejected"), "{error}");
+        assert!(!error.contains("LEAK"));
+        let (url, seen) = stand_in(404, json!({}));
+        let error = write(
+            "google",
+            &url,
+            Some("AIzaSyabcdefghijklmnopqrst"),
+            "gemini-9",
+        )
+        .unwrap_err();
+        seen.join().unwrap();
+        assert!(error.contains("isn't available from Gemini"), "{error}");
+        // Nothing listening: the message says which service, and for a local one where to look.
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let dead = format!("http://{}/v1/chat", closed.local_addr().unwrap());
+        drop(closed);
+        let error = write("ollama", &dead, None, "llama3.1").unwrap_err();
+        assert!(error.contains("Is it running on this computer?"), "{error}");
+        let error = write(
+            "mistral",
+            &dead,
+            Some("abcdefghijklmnopqrstuvwx"),
+            "mistral-large-latest",
+        )
+        .unwrap_err();
+        assert!(error.contains("Couldn't reach Mistral"), "{error}");
     }
 
     #[test]
