@@ -507,6 +507,284 @@ fn transcribe_voicemail(
     Err("Transcription isn't included in this build of the app.".into())
 }
 
+/// The most audio accepted for one transcription, as bytes (an hour of CD-quality stereo).
+const MAX_AUDIO_BYTES: usize = 700 * 1024 * 1024;
+/// The most segments accepted back for an export.
+const MAX_EXPORT_SEGMENTS: usize = 50_000;
+
+/// Language codes the speech models understand, or "auto" to detect.
+fn valid_language(code: &str) -> bool {
+    code == "auto"
+        || ((2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase()))
+}
+
+/// Turns audio of any common kind into 16 kHz mono samples. WAV is read directly; other formats
+/// (MP3, M4A, MP4, MOV…) are converted by macOS's own `afconvert`, on this computer.
+fn decode_audio(dir: &Path, bytes: &[u8], extension: &str) -> Result<Vec<f32>, String> {
+    if bytes.len() > MAX_AUDIO_BYTES {
+        return Err("That audio is too large to transcribe here.".into());
+    }
+    if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE") {
+        let pcm = wav::read_wav(bytes).map_err(|e| e.to_string())?;
+        return Ok(wav::to_whisper_rate(&pcm));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // Only a plain extension is passed on, so a file name can't smuggle in anything else.
+        let ext: String = extension
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .take(5)
+            .collect();
+        if ext.is_empty() {
+            return Err("That file type isn't recognised.".into());
+        }
+        let work = dir.join("tmp").join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&work).map_err(|_| "Couldn't prepare the audio.")?;
+        let (input, output) = (work.join(format!("in.{ext}")), work.join("out.wav"));
+        let result = (|| -> Result<Vec<f32>, String> {
+            std::fs::write(&input, bytes).map_err(|_| "Couldn't prepare the audio.")?;
+            let done = std::process::Command::new("/usr/bin/afconvert")
+                .args(["-f", "WAVE", "-d", "LEI16@16000", "-c", "1"])
+                .arg(&input)
+                .arg(&output)
+                .output()
+                .map_err(|_| "This Mac couldn't convert the audio.")?;
+            if !done.status.success() {
+                return Err(
+                    "That file's audio couldn't be read. Try a WAV, MP3 or M4A file.".into(),
+                );
+            }
+            let converted =
+                std::fs::read(&output).map_err(|_| "Couldn't read the converted audio.")?;
+            let pcm = wav::read_wav(&converted).map_err(|e| e.to_string())?;
+            Ok(wav::to_whisper_rate(&pcm))
+        })();
+        let _ = std::fs::remove_dir_all(&work);
+        result
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (dir, extension);
+        Err("Only WAV audio can be transcribed on this system.".into())
+    }
+}
+
+/// One local transcription at a time: they use every spare core.
+static TRANSCRIBING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+struct TranscribeGuard;
+impl TranscribeGuard {
+    fn take() -> Result<Self, String> {
+        TRANSCRIBING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| Self)
+            .map_err(|_| "Another transcription is still running. Wait for it to finish.".into())
+    }
+}
+impl Drop for TranscribeGuard {
+    fn drop(&mut self) {
+        TRANSCRIBING.store(false, Ordering::Release);
+    }
+}
+
+/// Speech to text for audio the user recorded or chose, entirely on this computer.
+#[cfg(feature = "whisper")]
+fn transcribe_samples(
+    dir: &Path,
+    model: &models::WhisperModel,
+    samples: &[f32],
+    language: Option<&str>,
+) -> Result<Vec<transcript::Segment>, String> {
+    if wav::rms(samples) < SILENT_RMS {
+        return Ok(Vec::new());
+    }
+    let transcriber =
+        yeyofone_ai::whisper::Transcriber::load(&dir.join("ai-models").join(model.file))?;
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get().saturating_sub(1).max(1) as i32)
+        .unwrap_or(2);
+    transcriber.transcribe_in(samples, transcript::Speaker::Unknown, threads, language)
+}
+
+#[cfg(not(feature = "whisper"))]
+fn transcribe_samples(
+    _: &Path,
+    _: &models::WhisperModel,
+    _: &[f32],
+    _: Option<&str>,
+) -> Result<Vec<transcript::Segment>, String> {
+    Err("Transcription isn't included in this build of the app.".into())
+}
+
+fn transcribe_audio(
+    ai: &AiState,
+    audio: &[u8],
+    extension: &str,
+    language: Option<&str>,
+) -> Result<Value, String> {
+    let (dir, model) = {
+        let ai = ai.lock().map_err(|_| "AI unavailable.")?;
+        let model = models::find(&ai.settings.whisper_model)
+            .ok_or("Pick a speech model in Settings › AI.")?;
+        if !ai.installed(model) {
+            return Err("Download a speech model in Settings › AI first.".into());
+        }
+        (ai.dir.clone(), model)
+    };
+    if language.is_some_and(|l| !valid_language(l)) {
+        return Err("Unknown language.".into());
+    }
+    let _guard = TranscribeGuard::take()?;
+    let samples = decode_audio(&dir, audio, extension)?;
+    let duration_ms = samples.len() as u64 * 1000 / 16_000;
+    let segments = transcribe_samples(&dir, model, &samples, language.filter(|l| *l != "auto"))?;
+    Ok(json!({ "segments": segments, "durationMs": duration_ms, "model": model.id }))
+}
+
+/// Transcribes audio sent as the raw request body. Headers: `x-extension` (file type, for
+/// anything but WAV) and `x-language` ("auto" or a language code).
+#[tauri::command]
+pub async fn ai_transcribe(
+    request: tauri::ipc::Request<'_>,
+    ai: tauri::State<'_, AiState>,
+) -> Result<Value, String> {
+    let tauri::ipc::InvokeBody::Raw(audio) = request.body() else {
+        return Err("No audio was sent.".into());
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    };
+    let (extension, language) = (
+        header("x-extension").unwrap_or_default(),
+        header("x-language"),
+    );
+    let (audio, ai) = (audio.clone(), ai.inner().clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        transcribe_audio(&ai, &audio, &extension, language.as_deref())
+    })
+    .await
+    .map_err(|_| "Transcription stopped unexpectedly.".to_string())?
+}
+
+/// A file name that is safe on every system, from whatever the user called the transcript.
+fn safe_file_stem(name: &str) -> String {
+    let stem: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .trim_matches(|c: char| c == '-' || c == ' ')
+        .chars()
+        .take(60)
+        .collect();
+    if stem.is_empty() {
+        "transcript".into()
+    } else {
+        stem
+    }
+}
+
+/// The first of `name.ext`, `name (2).ext`… that doesn't exist in `folder` yet.
+fn unused_path(folder: &Path, stem: &str, extension: &str) -> PathBuf {
+    let mut n = 1;
+    loop {
+        let file = if n == 1 {
+            format!("{stem}.{extension}")
+        } else {
+            format!("{stem} ({n}).{extension}")
+        };
+        let path = folder.join(file);
+        if !path.exists() {
+            return path;
+        }
+        n += 1;
+    }
+}
+
+fn downloads_folder() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .ok_or("Couldn't find your Downloads folder.")?;
+    let folder = home.join("Downloads");
+    folder
+        .is_dir()
+        .then_some(folder)
+        .ok_or_else(|| "Couldn't find your Downloads folder.".into())
+}
+
+/// Writes subtitles or text made from a transcript into the Downloads folder.
+/// The body is `{"segments": [...]}`; headers: `x-format` (srt, vtt, txt), `x-speakers` ("1"
+/// to name who spoke) and `x-name` (the file's name, without its type).
+fn export_transcript(
+    folder: &Path,
+    body: &[u8],
+    format: &str,
+    speakers: bool,
+    name: &str,
+) -> Result<PathBuf, String> {
+    #[derive(Deserialize)]
+    struct Body {
+        segments: Vec<transcript::Segment>,
+    }
+    let format = yeyofone_ai::subtitles::Format::parse(format).ok_or("Unknown file type.")?;
+    let Body { segments } = serde_json::from_slice(body).map_err(|_| "Invalid transcript.")?;
+    if segments.len() > MAX_EXPORT_SEGMENTS {
+        return Err("That transcript is too long to export.".into());
+    }
+    let segments: Vec<_> = segments
+        .into_iter()
+        .filter_map(|mut s| {
+            s.text = transcript::clean(&s.text)?;
+            Some(s)
+        })
+        .collect();
+    if segments.is_empty() {
+        return Err("There is nothing to export yet.".into());
+    }
+    let text = yeyofone_ai::subtitles::render(&segments, format, speakers);
+    let path = unused_path(folder, &safe_file_stem(name), format.extension());
+    std::fs::write(&path, text).map_err(|_| "Couldn't save the file.")?;
+    Ok(path)
+}
+
+#[tauri::command]
+pub async fn ai_export(request: tauri::ipc::Request<'_>) -> Result<Value, String> {
+    let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
+        return Err("No transcript was sent.".into());
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+            .unwrap_or_default()
+    };
+    let (format, speakers, name) = (
+        header("x-format"),
+        header("x-speakers") == "1",
+        header("x-name"),
+    );
+    let body = body.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+        let path = export_transcript(&downloads_folder()?, &body, &format, speakers, &name)?;
+        Ok(json!({ "file": path.file_name().and_then(|n| n.to_str()).unwrap_or("transcript") }))
+    })
+    .await
+    .map_err(|_| "Export stopped unexpectedly.".to_string())?
+}
+
 /// Voicemail items are `vm:<message uuid>`; everything else is a call history ID.
 pub fn source_of(item: &str) -> &'static str {
     if item.starts_with("vm:") {
@@ -1323,6 +1601,183 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("Couldn't reach Mistral"), "{error}");
+    }
+
+    /// A 16-bit mono WAV of `seconds` of a 440 Hz tone at `rate`.
+    fn tone_wav(rate: u32, seconds: u32) -> Vec<u8> {
+        let samples = rate * seconds;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + samples * 2).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&rate.to_le_bytes());
+        out.extend_from_slice(&(rate * 2).to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&(samples * 2).to_le_bytes());
+        for i in 0..samples {
+            let t = i as f32 / rate as f32;
+            let v = ((t * 440.0 * std::f32::consts::TAU).sin() * 8000.0) as i16;
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn wav_audio_is_resampled_to_the_speech_rate() {
+        let dir = temp_dir();
+        let samples = decode_audio(&dir, &tone_wav(48_000, 2), "wav").unwrap();
+        assert!(
+            (samples.len() as i64 - 32_000).abs() < 100,
+            "{}",
+            samples.len()
+        );
+        assert!(wav::rms(&samples) > SILENT_RMS);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn unreadable_or_oversized_audio_is_refused_with_a_message() {
+        let dir = temp_dir();
+        let error = decode_audio(&dir, b"definitely not audio", "mp3").unwrap_err();
+        assert!(!error.is_empty());
+        // A name can't steer where the temporary file goes.
+        assert!(decode_audio(&dir, b"junk", "../../x").is_err());
+        assert!(decode_audio(&dir, b"junk", "").is_err());
+        assert!(
+            !dir.join("tmp").exists() || std::fs::read_dir(dir.join("tmp")).unwrap().count() == 0
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn other_formats_are_converted_by_the_system() {
+        // Core Audio Format with the same tone: afconvert makes one from the WAV.
+        let dir = temp_dir();
+        let (wav_path, caf) = (dir.join("a.wav"), dir.join("a.caf"));
+        std::fs::write(&wav_path, tone_wav(44_100, 1)).unwrap();
+        let ok = std::process::Command::new("/usr/bin/afconvert")
+            .args(["-f", "caff", "-d", "LEI16"])
+            .arg(&wav_path)
+            .arg(&caf)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+        let samples = decode_audio(&dir, &std::fs::read(&caf).unwrap(), "caf").unwrap();
+        assert!(
+            (samples.len() as i64 - 16_000).abs() < 200,
+            "{}",
+            samples.len()
+        );
+        assert!(wav::rms(&samples) > SILENT_RMS);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Needs a downloaded speech model and macOS speech synthesis:
+    /// `YF_SPEECH_MODEL_DIR=<folder with ggml-small.bin> cargo test --features whisper -- --ignored speech`
+    #[cfg(all(target_os = "macos", feature = "whisper"))]
+    #[test]
+    #[ignore]
+    fn real_speech_is_transcribed_in_a_file_and_in_french() {
+        let source = PathBuf::from(std::env::var("YF_SPEECH_MODEL_DIR").expect("model folder"));
+        let dir = temp_dir();
+        std::fs::create_dir_all(dir.join("ai-models")).unwrap();
+        std::os::unix::fs::symlink(
+            source.join("ggml-small.bin"),
+            dir.join("ai-models/ggml-small.bin"),
+        )
+        .unwrap();
+        let mut ai = Ai::open(dir.clone());
+        ai.settings.whisper_model = "small".into();
+        let ai: AiState = Arc::new(Mutex::new(ai));
+        let say = |voice: &str, text: &str, name: &str| {
+            let path = dir.join(name);
+            let ok = std::process::Command::new("/usr/bin/say")
+                .args(["-v", voice, "-o"])
+                .arg(&path)
+                .arg(text)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "say failed for {voice}");
+            std::fs::read(path).unwrap()
+        };
+        let english = say(
+            "Samantha",
+            "Please book a table for four people on Friday evening.",
+            "en.aiff",
+        );
+        let done = transcribe_audio(&ai, &english, "aiff", None).unwrap();
+        let said = done["segments"][0]["text"].as_str().unwrap().to_lowercase();
+        println!("english: {said}");
+        assert!(said.contains("table") && said.contains("friday"), "{said}");
+        let french = say(
+            "Thomas",
+            "Bonjour, je voudrais réserver une table pour demain soir.",
+            "fr.aiff",
+        );
+        let done = transcribe_audio(&ai, &french, "aiff", Some("fr")).unwrap();
+        let said = done["segments"][0]["text"].as_str().unwrap().to_lowercase();
+        println!("french: {said}");
+        assert!(said.contains("table") && said.contains("demain"), "{said}");
+        // Silence gives no text instead of invented words.
+        let mut silent = tone_wav(16_000, 2);
+        silent[44..].fill(0);
+        let none = transcribe_audio(&ai, &silent, "wav", None).unwrap();
+        assert_eq!(none["segments"].as_array().unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn languages_are_codes_or_auto() {
+        for ok in ["auto", "en", "fr", "yue"] {
+            assert!(valid_language(ok), "{ok}");
+        }
+        for bad in ["", "e", "english", "EN", "e1", "../"] {
+            assert!(!valid_language(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn exports_land_in_the_folder_with_safe_unique_names() {
+        let dir = temp_dir();
+        let body = json!({"segments": [
+            {"speaker": "you", "startMs": 0, "endMs": 1500, "text": "Hello"},
+            {"speaker": "them", "startMs": 1500, "endMs": 3000, "text": "[BLANK_AUDIO]"},
+            {"speaker": "them", "startMs": 1600, "endMs": 3000, "text": "Hi  there"},
+        ]})
+        .to_string();
+        let first =
+            export_transcript(&dir, body.as_bytes(), "srt", true, "../../Team call: Q4?").unwrap();
+        assert_eq!(first.parent().unwrap(), dir);
+        assert_eq!(first.file_name().unwrap(), "Team call- Q4.srt");
+        let text = std::fs::read_to_string(&first).unwrap();
+        assert!(text.contains("You: Hello") && text.contains("Caller: Hi there"));
+        assert!(!text.contains("BLANK_AUDIO"));
+        let second =
+            export_transcript(&dir, body.as_bytes(), "srt", true, "../../Team call: Q4?").unwrap();
+        assert_eq!(second.file_name().unwrap(), "Team call- Q4 (2).srt");
+        assert!(export_transcript(&dir, body.as_bytes(), "exe", false, "x").is_err());
+        assert!(export_transcript(&dir, b"{}", "txt", false, "x").is_err());
+        let empty = json!({"segments": []}).to_string();
+        assert!(export_transcript(&dir, empty.as_bytes(), "txt", false, "x").is_err());
+        assert_eq!(safe_file_stem("   "), "transcript");
+        assert_eq!(safe_file_stem(&"é".repeat(100)).chars().count(), 60);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_one_transcription_runs_at_a_time() {
+        let first = TranscribeGuard::take().unwrap();
+        assert!(TranscribeGuard::take().is_err());
+        drop(first);
+        assert!(TranscribeGuard::take().is_ok());
     }
 
     #[test]

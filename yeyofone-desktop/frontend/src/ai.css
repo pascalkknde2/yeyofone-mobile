@@ -713,3 +713,11 @@
 .ai-ok {
   color: #2f9e6b;
 }
+
+.ai-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}

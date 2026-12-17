@@ -12,6 +12,8 @@ fn main() {
             "recording_file_command",
             "recording_cloud_command",
             "ai_command",
+            "ai_transcribe",
+            "ai_export",
             "pbx_command",
         ]),
     ))

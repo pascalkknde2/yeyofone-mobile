@@ -4,6 +4,7 @@
 pub mod models;
 pub mod notes;
 pub mod providers;
+pub mod subtitles;
 pub mod transcript;
 pub mod wav;
 #[cfg(feature = "whisper")]

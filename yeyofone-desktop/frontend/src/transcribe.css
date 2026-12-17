@@ -1,0 +1,90 @@
+.transcribe__tabs {
+  display: flex;
+  gap: 6px;
+  margin: 14px 0 12px;
+}
+.transcribe__tabs button {
+  padding: 7px 14px;
+  border: 1px solid rgba(127, 127, 127, 0.3);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.transcribe__tabs button.is-active {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.1);
+}
+.transcribe__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.transcribe__record.is-recording {
+  background: #c0392b;
+  color: #fff;
+}
+.transcribe__file {
+  position: relative;
+  cursor: pointer;
+}
+.transcribe__file.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.transcribe__file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.transcribe__language,
+.transcribe__auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9em;
+}
+.transcribe__meter {
+  height: 6px;
+  margin: 14px 0 0;
+  border-radius: 3px;
+  background: rgba(127, 127, 127, 0.2);
+  overflow: hidden;
+}
+.transcribe__meter i {
+  display: block;
+  height: 100%;
+  background: #2f9e6b;
+  transition: width 80ms linear;
+}
+.transcribe__working,
+.transcribe__note {
+  margin: 14px 0 0;
+  opacity: 0.85;
+}
+.transcribe__result {
+  margin-top: 16px;
+}
+.transcribe__result textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid rgba(127, 127, 127, 0.3);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.transcribe__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.transcribe__spacer {
+  flex: 1;
+}

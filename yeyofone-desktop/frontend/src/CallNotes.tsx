@@ -10,6 +10,7 @@ import {
   talkBand,
   type NotesRecord,
 } from "./ai";
+import { exportTranscript, type ExportFormat } from "./transcription";
 import "./ai.css";
 
 const WORKING = ["queued", "transcribing", "summarising"];
@@ -31,6 +32,23 @@ export function CallNotes({
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<"notes" | "transcript">("notes");
+  const [saved, setSaved] = useState("");
+
+  /** Saves the call's transcript as subtitles or text, naming who spoke. */
+  async function saveTranscript(format: ExportFormat) {
+    setSaved("");
+    try {
+      const file = await exportTranscript(
+        record!.transcript,
+        format,
+        true,
+        title || "call",
+      );
+      setSaved(`${t("Saved to Downloads:")} ${file}`);
+    } catch (e) {
+      setError(aiError(e, "The file couldn't be saved."));
+    }
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -308,23 +326,44 @@ export function CallNotes({
               </footer>
             </div>
           ) : (
-            <ol className="ai-transcript">
-              {record!.transcript.map((segment, i) => (
-                <li key={i} className={`ai-line ai-line--${segment.speaker}`}>
-                  <span className="ai-line__who">
-                    {t(
-                      segment.speaker === "you"
-                        ? "You"
-                        : segment.speaker === "them"
-                          ? "Caller"
-                          : "Speaker",
-                    )}{" "}
-                    <time>{clock(segment.startMs)}</time>
-                  </span>
-                  <p>{segment.text}</p>
-                </li>
-              ))}
-            </ol>
+            <>
+              <div className="ai-export">
+                {(
+                  [
+                    ["srt", "Subtitles (.srt)"],
+                    ["vtt", "Subtitles (.vtt)"],
+                    ["txt", "Text (.txt)"],
+                  ] as const
+                ).map(([format, label]) => (
+                  <button
+                    key={format}
+                    className="ai-button ai-button--quiet"
+                    disabled={record!.transcript.length === 0}
+                    onClick={() => void saveTranscript(format)}
+                  >
+                    {t(label)}
+                  </button>
+                ))}
+                {saved && <small role="status">{t(saved)}</small>}
+              </div>
+              <ol className="ai-transcript">
+                {record!.transcript.map((segment, i) => (
+                  <li key={i} className={`ai-line ai-line--${segment.speaker}`}>
+                    <span className="ai-line__who">
+                      {t(
+                        segment.speaker === "you"
+                          ? "You"
+                          : segment.speaker === "them"
+                            ? "Caller"
+                            : "Speaker",
+                      )}{" "}
+                      <time>{clock(segment.startMs)}</time>
+                    </span>
+                    <p>{segment.text}</p>
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
         </>
       )}

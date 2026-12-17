@@ -2,6 +2,153 @@ export const translations: Record<
   string,
   Record<"fr" | "es" | "de", string>
 > = {
+  "Transcription runs in the YeyoFone desktop app.": {
+    fr: "La transcription fonctionne dans l’application de bureau YeyoFone.",
+    es: "La transcripción funciona en la aplicación de escritorio de YeyoFone.",
+    de: "Die Transkription läuft in der YeyoFone-Desktop-App.",
+  },
+  "Turn speech into text for dictation, meetings and subtitles. It runs on this computer: the audio is never uploaded.":
+    {
+      fr: "Transformez la parole en texte pour la dictée, les réunions et les sous-titres. Tout se passe sur cet ordinateur : l’audio n’est jamais envoyé.",
+      es: "Convierta la voz en texto para dictado, reuniones y subtítulos. Todo ocurre en este ordenador: el audio nunca se sube.",
+      de: "Wandeln Sie Sprache in Text um – für Diktate, Besprechungen und Untertitel. Alles läuft auf diesem Computer: Das Audio wird nie hochgeladen.",
+    },
+  "Download a speech model first.": {
+    fr: "Téléchargez d’abord un modèle vocal.",
+    es: "Descargue primero un modelo de voz.",
+    de: "Laden Sie zuerst ein Sprachmodell herunter.",
+  },
+  Dictation: {
+    fr: "Dictée",
+    es: "Dictado",
+    de: "Diktat",
+  },
+  "Meetings and files": {
+    fr: "Réunions et fichiers",
+    es: "Reuniones y archivos",
+    de: "Besprechungen und Dateien",
+  },
+  "Start dictating": {
+    fr: "Commencer la dictée",
+    es: "Empezar a dictar",
+    de: "Diktat starten",
+  },
+  "Record a meeting": {
+    fr: "Enregistrer une réunion",
+    es: "Grabar una reunión",
+    de: "Besprechung aufnehmen",
+  },
+  "Meeting recording": {
+    fr: "Enregistrement de réunion",
+    es: "Grabación de reunión",
+    de: "Besprechungsaufnahme",
+  },
+  Stop: {
+    fr: "Arrêter",
+    es: "Detener",
+    de: "Stopp",
+  },
+  "Choose an audio or video file": {
+    fr: "Choisir un fichier audio ou vidéo",
+    es: "Elegir un archivo de audio o vídeo",
+    de: "Audio- oder Videodatei wählen",
+  },
+  "Detect automatically": {
+    fr: "Détecter automatiquement",
+    es: "Detectar automáticamente",
+    de: "Automatisch erkennen",
+  },
+  "Copy the text when it's ready": {
+    fr: "Copier le texte dès qu’il est prêt",
+    es: "Copiar el texto cuando esté listo",
+    de: "Text kopieren, sobald er fertig ist",
+  },
+  "Microphone level": {
+    fr: "Niveau du microphone",
+    es: "Nivel del micrófono",
+    de: "Mikrofonpegel",
+  },
+  "Transcribing on this computer… long recordings can take a few minutes.": {
+    fr: "Transcription sur cet ordinateur… les longs enregistrements peuvent prendre quelques minutes.",
+    es: "Transcribiendo en este ordenador… las grabaciones largas pueden tardar unos minutos.",
+    de: "Transkription auf diesem Computer … lange Aufnahmen können einige Minuten dauern.",
+  },
+  "Dictated text": {
+    fr: "Texte dicté",
+    es: "Texto dictado",
+    de: "Diktierter Text",
+  },
+  "Copied.": {
+    fr: "Copié.",
+    es: "Copiado.",
+    de: "Kopiert.",
+  },
+  "Save as text file": {
+    fr: "Enregistrer en fichier texte",
+    es: "Guardar como archivo de texto",
+    de: "Als Textdatei speichern",
+  },
+  "Subtitles (.srt)": {
+    fr: "Sous-titres (.srt)",
+    es: "Subtítulos (.srt)",
+    de: "Untertitel (.srt)",
+  },
+  "Subtitles (.vtt)": {
+    fr: "Sous-titres (.vtt)",
+    es: "Subtítulos (.vtt)",
+    de: "Untertitel (.vtt)",
+  },
+  "Text (.txt)": {
+    fr: "Texte (.txt)",
+    es: "Texto (.txt)",
+    de: "Text (.txt)",
+  },
+  "Saved to Downloads:": {
+    fr: "Enregistré dans Téléchargements :",
+    es: "Guardado en Descargas:",
+    de: "In Downloads gespeichert:",
+  },
+  "No speech was found.": {
+    fr: "Aucune parole n’a été trouvée.",
+    es: "No se encontró ningún habla.",
+    de: "Es wurde keine Sprache gefunden.",
+  },
+  "That was too short to transcribe.": {
+    fr: "C’était trop court pour être transcrit.",
+    es: "Fue demasiado corto para transcribirlo.",
+    de: "Das war zu kurz zum Transkribieren.",
+  },
+  "Microphone access was refused. Allow it in System Settings › Privacy & Security › Microphone.":
+    {
+      fr: "L’accès au microphone a été refusé. Autorisez-le dans Réglages Système › Confidentialité et sécurité › Microphone.",
+      es: "Se denegó el acceso al micrófono. Permítalo en Ajustes del Sistema › Privacidad y seguridad › Micrófono.",
+      de: "Der Mikrofonzugriff wurde verweigert. Erlauben Sie ihn unter Systemeinstellungen › Datenschutz & Sicherheit › Mikrofon.",
+    },
+  "Transcription failed.": {
+    fr: "La transcription a échoué.",
+    es: "La transcripción falló.",
+    de: "Die Transkription ist fehlgeschlagen.",
+  },
+  "The microphone couldn't start.": {
+    fr: "Le microphone n’a pas pu démarrer.",
+    es: "No se pudo iniciar el micrófono.",
+    de: "Das Mikrofon konnte nicht gestartet werden.",
+  },
+  "That file couldn't be read.": {
+    fr: "Ce fichier n’a pas pu être lu.",
+    es: "No se pudo leer ese archivo.",
+    de: "Diese Datei konnte nicht gelesen werden.",
+  },
+  "The file couldn't be saved.": {
+    fr: "Le fichier n’a pas pu être enregistré.",
+    es: "No se pudo guardar el archivo.",
+    de: "Die Datei konnte nicht gespeichert werden.",
+  },
+  "Copying isn't available here. Select the text and copy it.": {
+    fr: "La copie n’est pas disponible ici. Sélectionnez le texte et copiez-le.",
+    es: "Copiar no está disponible aquí. Seleccione el texto y cópielo.",
+    de: "Kopieren ist hier nicht verfügbar. Markieren Sie den Text und kopieren Sie ihn.",
+  },
   "Calls are transcribed on this Mac and the notes are written on this computer. Nothing leaves it.":
     {
       fr: "Les appels sont transcrits sur ce Mac et les notes sont rédigées sur cet ordinateur. Rien n’en sort.",
