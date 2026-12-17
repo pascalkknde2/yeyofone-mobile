@@ -2,6 +2,37 @@ export const translations: Record<
   string,
   Record<"fr" | "es" | "de", string>
 > = {
+  "Require encrypted audio (SRTP)": {
+    fr: "Exiger l’audio chiffré (SRTP)",
+    es: "Exigir audio cifrado (SRTP)",
+    de: "Verschlüsseltes Audio verlangen (SRTP)",
+  },
+  "Calls fail instead of sending unencrypted audio. The PBX must support SRTP.":
+    {
+      fr: "Les appels échouent plutôt que d’envoyer un audio non chiffré. Le PBX doit prendre en charge SRTP.",
+      es: "Las llamadas fallan en lugar de enviar audio sin cifrar. La centralita debe admitir SRTP.",
+      de: "Anrufe schlagen fehl, statt unverschlüsseltes Audio zu senden. Die Telefonanlage muss SRTP unterstützen.",
+    },
+  "Needs the TLS transport, so the audio keys are protected.": {
+    fr: "Nécessite le transport TLS, afin que les clés audio soient protégées.",
+    es: "Requiere el transporte TLS, para que las claves de audio estén protegidas.",
+    de: "Benötigt den TLS-Transport, damit die Audioschlüssel geschützt sind.",
+  },
+  Encrypted: {
+    fr: "Chiffré",
+    es: "Cifrado",
+    de: "Verschlüsselt",
+  },
+  "Call setup encrypted, audio not": {
+    fr: "Établissement chiffré, audio non chiffré",
+    es: "Señalización cifrada, audio no",
+    de: "Verbindungsaufbau verschlüsselt, Audio nicht",
+  },
+  "Not encrypted": {
+    fr: "Non chiffré",
+    es: "Sin cifrar",
+    de: "Nicht verschlüsselt",
+  },
   "Phone system (FusionPBX)": {
     fr: "Système téléphonique (FusionPBX)",
     es: "Centralita (FusionPBX)",

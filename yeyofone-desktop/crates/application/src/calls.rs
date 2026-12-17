@@ -24,6 +24,9 @@ pub struct CallStatus {
     pub consult_parent_id: Option<String>,
     /// The other call this one is merged with into a three-way call.
     pub merged_with: Option<String>,
+    /// Whether the audio is SRTP-encrypted. `None` until the media stream exists. Stays as last
+    /// seen, so the call-ended summary still says how the call was protected.
+    pub media_encrypted: Option<bool>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +95,7 @@ impl CallMachine {
                 transfer_code: 0,
                 consult_parent_id: None,
                 merged_with: None,
+                media_encrypted: None,
             },
             connected: None,
             ended: None,
@@ -431,6 +435,7 @@ mod tests {
             ice: false,
             turn_server: None,
             turn_username: None,
+            require_srtp: false,
         };
         assert_eq!(
             call_destination(&a, "1000").unwrap(),

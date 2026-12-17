@@ -505,6 +505,11 @@ impl Calls {
                 Err(_) => s.machine.finish("engine_failure", now),
             }
             if !s.machine.terminal()
+                && let Some(encrypted) = native.call_srtp(s.token)
+            {
+                s.machine.status.media_encrypted = Some(encrypted);
+            }
+            if !s.machine.terminal()
                 && let Ok(c) = native.controls(s.token)
             {
                 s.machine.status.held = c.held != 0;

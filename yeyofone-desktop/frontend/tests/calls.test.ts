@@ -13,6 +13,7 @@ const row = {
   transferCode: 0,
   consultParentId: null,
   mergedWith: null,
+  mediaEncrypted: null,
   state: "ringing",
   reason: null,
   sipCode: 180,
@@ -37,8 +38,21 @@ test("call snapshots reject stale, malformed, duplicate and unknown data", () =>
     { ...wire, data: [{ ...row, durationSeconds: -1 }] },
     { ...wire, data: [{ ...row, reason: "raw SIP text" }] },
     { ...wire, data: [{ ...row, audioActive: "yes" }] },
+    { ...wire, data: [{ ...row, mediaEncrypted: "yes" }] },
+    { ...wire, data: [{ ...row, mediaEncrypted: undefined }] },
   ])
     expect(() => parseCalls(bad, "one")).toThrow();
+});
+test("the media protection state is true, false or not known yet", () => {
+  for (const mediaEncrypted of [true, false, null]) {
+    const wire = {
+      schemaVersion: 1,
+      requestId: "one",
+      sequence: 0,
+      data: [{ ...row, mediaEncrypted }],
+    };
+    expect(parseCalls(wire, "one")[0].mediaEncrypted).toBe(mediaEncrypted);
+  }
 });
 test("call presentation distinguishes early media and uses backend connected duration", () => {
   expect(callLabel("early_media")).toBe("Early media");

@@ -208,10 +208,38 @@ mod tests {
             ice: false,
             turn_server: None,
             turn_username: None,
+            require_srtp: false,
         }
     }
     fn secret(value: &str) -> Option<zeroize::Zeroizing<String>> {
         Some(zeroize::Zeroizing::new(value.to_owned()))
+    }
+    #[test]
+    fn required_srtp_needs_tls_because_its_keys_travel_in_the_signaling() {
+        let mut a = account("one");
+        a.require_srtp = true;
+        for transport in ["udp", "tcp"] {
+            a.transport = transport.into();
+            assert_eq!(a.validate(), Err(AccountError::InvalidInput), "{transport}");
+        }
+        a.transport = "tls".into();
+        assert_eq!(a.validate(), Ok(()));
+        a.require_srtp = false;
+        assert_eq!(a.validate(), Ok(()));
+    }
+    #[test]
+    fn accounts_saved_before_the_media_policy_still_load_with_encryption_off() {
+        let mut stored = serde_json::to_value(account("one")).unwrap();
+        stored.as_object_mut().unwrap().remove("requireSrtp");
+        let loaded: Account = serde_json::from_value(stored).unwrap();
+        assert!(!loaded.require_srtp);
+        assert_eq!(loaded.validate(), Ok(()));
+        let mut tls = account("two");
+        tls.transport = "tls".into();
+        tls.require_srtp = true;
+        let json = serde_json::to_string(&tls).unwrap();
+        assert!(json.contains("\"requireSrtp\":true"), "{json}");
+        assert_eq!(serde_json::from_str::<Account>(&json).unwrap(), tls);
     }
     #[test]
     fn validators_reject_injection_ports_and_inconsistent_turn() {
@@ -442,6 +470,7 @@ mod vault_failure_tests {
             ice: false,
             turn_server: None,
             turn_username: None,
+            require_srtp: false,
         }
     }
     #[test]
