@@ -133,10 +133,21 @@ struct PhoneSystemScreen: View {
                 }
                 .padding(16)
             }
-            Picker("Section", selection: $tab) {
-                ForEach(PhoneSystemTab.allCases) { Text($0.title).tag($0) }
+            // A scrolling row, not a segmented control: five labels do not fit one line on a phone.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(PhoneSystemTab.allCases) { t in
+                        Button { tab = t } label: {
+                            Text(t.title).appFont(size: 14, weight: t == tab ? .bold : .regular).lineLimit(1)
+                                .foregroundStyle(t == tab ? Palette.accentBlue : Palette.textSecondary)
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .background(t == tab ? Palette.accentBlue.opacity(0.15) : Color.clear, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(t == tab ? .isSelected : [])
+                    }
+                }
             }
-            .pickerStyle(.segmented)
             .onChange(of: tab) { _, _ in stop() }
 
             if !allowed {
