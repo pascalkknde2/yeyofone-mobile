@@ -19,6 +19,7 @@ type Account = {
   ice: boolean;
   turnServer: string | null;
   turnUsername: string | null;
+  requireSrtp: boolean;
 };
 const blank = (): Account => ({
   id: crypto.randomUUID(),
@@ -32,6 +33,7 @@ const blank = (): Account => ({
   ice: false,
   turnServer: null,
   turnUsername: null,
+  requireSrtp: false,
 });
 export function Accounts() {
   const { t } = useLanguage();
@@ -118,7 +120,9 @@ export function Accounts() {
         e === "account_in_call"
           ? t("End the active call before changing this account.")
           : e === "vault_unavailable"
-            ? t("Secure password store is unavailable. Unlock it and try again.")
+            ? t(
+                "Secure password store is unavailable. Unlock it and try again.",
+              )
             : t("Account operation failed. Check the fields and try again."),
       );
       return false;
@@ -173,7 +177,11 @@ export function Accounts() {
         )}
       </p>
       {error && <p role="alert">{error}</p>}
-      <p>{t("Password cleanup retries when the secure password store is available.")}</p>
+      <p>
+        {t(
+          "Password cleanup retries when the secure password store is available.",
+        )}
+      </p>
       {!registrationAvailable && (
         <p role="status">{t("SIP registration is currently unavailable.")}</p>
       )}
@@ -329,6 +337,8 @@ export function Accounts() {
                   ...form,
                   transport: e.target.value,
                   port: e.target.value === "tls" ? 5061 : 5060,
+                  // Encrypted audio is the default for TLS, and only possible with it.
+                  requireSrtp: e.target.value === "tls",
                 })
               }
             >
@@ -338,6 +348,24 @@ export function Accounts() {
                 </option>
               ))}
             </select>
+          </label>
+          <label className="account-check">
+            <input
+              type="checkbox"
+              checked={form.requireSrtp}
+              disabled={form.transport !== "tls"}
+              onChange={(e) =>
+                setForm({ ...form, requireSrtp: e.target.checked })
+              }
+            />
+            {t("Require encrypted audio (SRTP)")}
+            <small>
+              {t(
+                form.transport === "tls"
+                  ? "Calls fail instead of sending unencrypted audio. The PBX must support SRTP."
+                  : "Needs the TLS transport, so the audio keys are protected.",
+              )}
+            </small>
           </label>
           <label>
             {t("SIP password")}

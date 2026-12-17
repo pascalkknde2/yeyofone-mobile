@@ -36,7 +36,7 @@ Initial triage from the 1 December 2026 audits. Each ID links to one assignment.
 | [D01 Overview, Statistics and search](desktop/prompts/D01-workspace.md) | P0 | Ready | Desktop UI | — | — |
 | [D02 Contacts, operators and presence](desktop/prompts/D02-directory.md) | P1 | Decision | Desktop + PBX | — | — |
 | [D03 NAT traversal](desktop/prompts/D03-nat.md) | P0 | Ready | Desktop + shared bridge | — | — |
-| [D04 Media encryption](desktop/prompts/D04-srtp.md) | P0 | Ready | Desktop + shared bridge | — | — |
+| [D04 Media encryption](desktop/prompts/D04-srtp.md) | P0 | Done | Desktop + shared bridge | Claude | 2026-12-17 · [Real PBX over TLS: protected call, clear-audio rejection and the call-screen indicator](desktop/prompts/D04-srtp.md#verification) |
 | [D05 Call waiting](desktop/prompts/D05-call-waiting.md) | P1 | Ready | Desktop calling | — | — |
 | [D06 Forwarding, ring groups and hosted audio rooms](desktop/prompts/D06-pbx-routing.md) | P1 | Ready | Desktop + PBX | — | — |
 | [D07 Team Room, video and file sharing](desktop/prompts/D07-team-room.md) | P2 | Decision | Desktop + meeting service | — | — |

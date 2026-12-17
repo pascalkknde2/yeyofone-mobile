@@ -570,6 +570,7 @@ mod tests {
                     transfer_code: 0,
                     consult_parent_id: None,
                     merged_with: None,
+                    media_encrypted: None,
                 },
                 2,
             )

@@ -23,6 +23,7 @@ fn main() {
         ice: false,
         turn_server: None,
         turn_username: None,
+        require_srtp: false,
     };
     let engine = PjsipEngine::new().unwrap();
     engine.start_engine().unwrap();

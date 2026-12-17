@@ -980,6 +980,7 @@ mod tests {
             ice: false,
             turn_server: None,
             turn_username: None,
+            require_srtp: false,
         }
     }
     fn wait_state(engine: &PjsipEngine, id: &str, state: &str) -> RegistrationStatus {

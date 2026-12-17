@@ -16,6 +16,10 @@ pub struct Account {
     pub ice: bool,
     pub turn_server: Option<String>,
     pub turn_username: Option<String>,
+    /// Refuse calls whose audio cannot be encrypted with SRTP. Needs TLS: the SRTP keys travel in
+    /// the call setup, so unprotected signaling would hand them to anyone watching the network.
+    #[serde(default)]
+    pub require_srtp: bool,
 }
 impl Account {
     pub fn validate(&self) -> Result<(), AccountError> {
@@ -55,6 +59,7 @@ impl Account {
             || self.turn_server.as_deref().is_some_and(|s| !host(s))
             || self.turn_username.as_deref().is_some_and(|s| !token(s))
             || self.turn_server.is_some() != self.turn_username.is_some()
+            || (self.require_srtp && self.transport != "tls")
         {
             return Err(AccountError::InvalidInput);
         }

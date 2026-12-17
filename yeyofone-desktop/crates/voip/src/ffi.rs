@@ -26,6 +26,15 @@ struct NativeAccountConfig {
     transport: i32,
 }
 #[repr(C)]
+struct NativeCallQuality {
+    rtt_ms: i32,
+    jitter_ms: i32,
+    loss_tenths: i32,
+    /// 1 when the audio is SRTP, 0 when it is plain RTP, -1 while the stream is not known yet.
+    srtp_active: i32,
+    codec: [u8; 32],
+}
+#[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub(crate) struct NativeRegistration {
     pub token: u64,
@@ -190,7 +199,12 @@ unsafe extern "C" {
     fn yv_peer_next(handle: *mut Opaque, out: *mut NativePeerMessage) -> i32;
     fn yv_call_level(handle: *mut Opaque, token: u64) -> i32;
 
-    fn yv_account_add(handle: *mut Opaque, config: *const NativeAccountConfig) -> i32;
+    fn yv_account_add_with_media_policy(
+        handle: *mut Opaque,
+        config: *const NativeAccountConfig,
+        require_srtp: i32,
+    ) -> i32;
+    fn yv_call_quality(handle: *mut Opaque, token: u64, out: *mut NativeCallQuality) -> i32;
     fn yv_set_account_port(handle: *mut Opaque, token: u64, port: u32) -> i32;
     fn yv_account_remove(handle: *mut Opaque, token: u64) -> i32;
     fn yv_account_register(handle: *mut Opaque, token: u64, renew: i32) -> i32;
@@ -489,8 +503,31 @@ impl Native {
             // SAFETY: live same-thread handle; numeric arguments only.
             checked(unsafe { yv_set_account_port(self.handle.as_ptr(), token, u32::from(stable_sip_port(&account.id))) })?;
             // SAFETY: all pointers refer to validated, bounded buffers alive through this synchronous call. Native copies them and never retains Rust pointers.
-            checked(unsafe { yv_account_add(self.handle.as_ptr(), &config) })
+            checked(unsafe {
+                yv_account_add_with_media_policy(
+                    self.handle.as_ptr(),
+                    &config,
+                    i32::from(account.require_srtp),
+                )
+            })
         })
+    }
+    /// Whether the call's audio is SRTP: `None` until the media stream exists.
+    pub fn call_srtp(&mut self, token: u64) -> Option<bool> {
+        let mut out = NativeCallQuality {
+            rtt_ms: -1,
+            jitter_ms: -1,
+            loss_tenths: -1,
+            srtp_active: -1,
+            codec: [0; 32],
+        };
+        // SAFETY: repr(C) layout matches bridge.h; synchronous same-thread valid output.
+        checked(unsafe { yv_call_quality(self.handle.as_ptr(), token, &mut out) }).ok()?;
+        match out.srtp_active {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
     pub fn remove_account(&mut self, token: u64) -> Result<(), i32> {
         // SAFETY: live same-thread handle, numeric generation token only.
@@ -576,16 +613,24 @@ mod stable_port_tests {
     #[test]
     fn port_is_stable_and_in_range() {
         let port = stable_sip_port("4c8ec151-71c2-491d-91a5-f8f834c934c5");
-        assert_eq!(port, stable_sip_port("4c8ec151-71c2-491d-91a5-f8f834c934c5"));
+        assert_eq!(
+            port,
+            stable_sip_port("4c8ec151-71c2-491d-91a5-f8f834c934c5")
+        );
         assert!((20_000..60_000).contains(&port));
         assert!((20_000..60_000).contains(&stable_sip_port("")));
     }
 
     #[test]
     fn different_accounts_usually_get_different_ports() {
-        let ports: std::collections::HashSet<u16> =
-            (0..50).map(|i| stable_sip_port(&format!("account-{i}"))).collect();
-        assert!(ports.len() >= 48, "{} distinct ports for 50 accounts", ports.len());
+        let ports: std::collections::HashSet<u16> = (0..50)
+            .map(|i| stable_sip_port(&format!("account-{i}")))
+            .collect();
+        assert!(
+            ports.len() >= 48,
+            "{} distinct ports for 50 accounts",
+            ports.len()
+        );
     }
 
     #[test]

@@ -19,6 +19,8 @@ export type CallStatus = {
   consultParentId: string | null;
   // The other call this one is merged with into a three-way call.
   mergedWith: string | null;
+  // Whether the audio is SRTP-encrypted; null until the media stream exists.
+  mediaEncrypted: boolean | null;
 };
 const states = [
   "incoming",
@@ -98,6 +100,7 @@ export function parseCalls(value: unknown, requestId: string): CallStatus[] {
       typeof r.recording !== "boolean" ||
       typeof r.held !== "boolean" ||
       typeof r.transferPending !== "boolean" ||
+      (r.mediaEncrypted !== null && typeof r.mediaEncrypted !== "boolean") ||
       !Number.isInteger(r.transferCode) ||
       r.transferCode < 0 ||
       r.transferCode > 699 ||

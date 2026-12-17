@@ -22,6 +22,7 @@ const call = (id: string, extra: Partial<CallStatus> = {}): CallStatus => ({
   transferCode: 0,
   consultParentId: null,
   mergedWith: null,
+  mediaEncrypted: null,
   ...extra,
 });
 

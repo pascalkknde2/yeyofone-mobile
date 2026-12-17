@@ -30,6 +30,19 @@ type Props = {
   initialTool?: Tool;
 };
 
+/** How much of a call is protected from someone watching the network, once the audio stream is known. */
+function protectionOf(
+  call: Call,
+  account: Account | undefined,
+): { kind: "encrypted" | "setup" | "none"; label: string } | null {
+  if (call.mediaEncrypted === null || !account?.transport) return null;
+  const tls = account.transport === "tls";
+  if (tls && call.mediaEncrypted)
+    return { kind: "encrypted", label: "Encrypted" };
+  if (tls) return { kind: "setup", label: "Call setup encrypted, audio not" };
+  return { kind: "none", label: "Not encrypted" };
+}
+
 export function CallPanel({
   session,
   sessions,
@@ -252,6 +265,13 @@ export function CallPanel({
             <p className="call-screen__account">
               {account?.label ?? main.accountId}
             </p>
+            {protectionOf(main, account) && (
+              <p
+                className={`call-screen__protection call-screen__protection--${protectionOf(main, account)!.kind}`}
+              >
+                {t(protectionOf(main, account)!.label)}
+              </p>
+            )}
             <p className="call-screen__status" role="status">
               {status(main)}
               {muted && (
