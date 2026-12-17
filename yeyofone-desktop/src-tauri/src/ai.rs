@@ -1,5 +1,6 @@
 //! AI call notes: local Whisper transcription of call recordings, notes written by the AI service
-//! the user picks (Claude, ChatGPT, Gemini, Mistral, OpenRouter, or Ollama on this computer),
+//! the user picks (Claude, ChatGPT, Gemini, DeepSeek, Mistral, OpenRouter, or Ollama on this
+//! computer),
 //! search over what was said, and insights across calls.
 //!
 //! Audio never leaves the computer: transcription runs on this Mac with whisper.cpp. Only the
@@ -1166,6 +1167,7 @@ mod tests {
         assert_eq!(model_of("openai"), "gpt-5-mini");
         assert_eq!(model_of("anthropic"), "claude-opus-5-5");
         assert_eq!(model_of("google"), "gemini-2.5-pro");
+        assert_eq!(model_of("deepseek"), "deepseek-chat");
         let ollama = list.iter().find(|p| p["id"] == "ollama").unwrap();
         assert_eq!(ollama["needsKey"], false);
         assert_eq!(ollama["hasKey"], true);

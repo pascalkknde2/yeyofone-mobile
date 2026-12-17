@@ -336,6 +336,15 @@ mod tests {
         );
         assert_eq!(claude["tool_choice"]["name"], "record_call_notes");
         assert!(claude["system"].is_string());
+        let deepseek =
+            find("deepseek")
+                .unwrap()
+                .request_body("deepseek-chat", Source::Call, &ctx, "You: Hi");
+        assert_eq!(deepseek["model"], "deepseek-chat");
+        assert_eq!(
+            deepseek["tools"][0]["function"]["name"],
+            "record_call_notes"
+        );
         let chat =
             find("openai")
                 .unwrap()
