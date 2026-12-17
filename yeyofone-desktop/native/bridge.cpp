@@ -877,7 +877,18 @@ int32_t start_call(YvHandle* h,uint64_t account,uint64_t token,const uint8_t* ur
         auto* pointer=call.get();h->calls.emplace(token,std::move(call));
         try{pj::CallOpParam options(true);options.opt.audioCount=1;options.opt.videoCount=0;options.opt.textCount=0;
             if(!replaces.empty()){pj::SipHeader header;header.hName="Replaces";header.hValue=replaces;options.txOption.headers.push_back(header);}
-            pointer->makeCall(destination,options);pointer->update();}
+            // A sips: target makes PJSIP treat the dialog as secure and hang up as soon as the answer carries a
+            // plain sip: Contact (FreeSWITCH and most PBXs send one). The account is already pinned to TLS, so
+            // hand PJSIP the sip: form with transport=tls: it still goes over TLS (and SRTP's secure-signaling
+            // check still sees TLS) but the dialog survives the answer.
+            std::string dial=destination;
+            if(secure){
+                dial="sip:"+destination.substr(5);
+                std::string lowered(dial);
+                std::transform(lowered.begin(),lowered.end(),lowered.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+                if(lowered.find(";transport=")==std::string::npos)dial+=";transport=tls";
+            }
+            pointer->makeCall(dial,options);pointer->update();}
         catch(...){h->calls.erase(token);if(audio&&h->calls.empty())h->endpoint->audDevManager().setNullDev();throw;}
         return 0;
     }catch(const pj::Error& e){return e.status;}catch(...){return -1;}
