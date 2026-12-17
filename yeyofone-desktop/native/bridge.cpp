@@ -84,6 +84,15 @@ bool valid_token(const uint8_t* p,uint32_t len,uint32_t max,bool call_id){
     for(uint32_t i=0;i<len;++i){unsigned char c=p[i];if(c==0||!(token_char(c)||(call_id&&(c=='@'||c==':'||c=='/'))))return false;}
     return true;
 }
+// PJSUA fills in port 3479 for a TURN server without a port; the standard TURN port is 3478.
+// Keeps an explicit port, and brackets a bare IPv6 address before adding one.
+std::string with_default_turn_port(const std::string& server){
+    const auto colons=std::count(server.begin(),server.end(),':');
+    if(colons==0)return server+":3478";
+    if(colons==1)return server;
+    if(server.front()=='['){return server.find("]:")!=std::string::npos?server:server+":3478";}
+    return "["+server+"]:3478";
+}
 std::string lower(std::string v){std::transform(v.begin(),v.end(),v.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});return v;}
 // True for a BYE or CANCEL carrying "Reason: SIP;cause=200", which FreeSWITCH sends with
 // "Call completed elsewhere" when another device takes over or answers the call.
@@ -782,7 +791,9 @@ extern "C" int32_t yv_account_add_configured(YvHandle* h, const YvAccountConfig*
             nat.iceEnabled = n.ice;
             if (*n.turn) {
                 nat.turnEnabled = true;
-                nat.turnServer = n.turn;
+                // PJSUA defaults a TURN server without a port to 3479; the standard port is 3478.
+                // The account editor only takes a bare host, so give PJSUA the port explicitly.
+                nat.turnServer = with_default_turn_port(n.turn);
                 nat.turnUserName = n.turn_user;
                 nat.turnPassword = n.turn_password;
             }

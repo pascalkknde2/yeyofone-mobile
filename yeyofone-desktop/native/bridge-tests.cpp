@@ -36,7 +36,12 @@ int main() {
         require(actual.reg_timeout == 723 && pj_strcmp2(&actual.reg_uri, options.registrar) == 0);
         require(actual.proxy_cnt == 1 && pj_strcmp2(&actual.proxy[0], options.proxy) == 0);
         require(actual.ice_cfg.enable_ice && actual.turn_cfg.enable_turn);
-        require(pj_strcmp2(&actual.turn_cfg.turn_server, options.turn) == 0);
+        require(pj_strcmp2(&actual.turn_cfg.turn_server, options.turn) == 0); // an explicit port is kept
+        require(with_default_turn_port("turn.example.com") == "turn.example.com:3478");
+        require(with_default_turn_port("turn.example.com:5349") == "turn.example.com:5349");
+        require(with_default_turn_port("203.0.113.9") == "203.0.113.9:3478");
+        require(with_default_turn_port("2001:db8::1") == "[2001:db8::1]:3478");
+        require(with_default_turn_port("[2001:db8::1]:5349") == "[2001:db8::1]:5349");
         require(actual.media_stun_use == PJSUA_STUN_USE_DISABLED);
         pj_pool_release(pool);
         // A conflicting account must fail before changing the endpoint-wide STUN selection.

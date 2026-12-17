@@ -33,7 +33,8 @@ esac
 say() { printf '%s\n' "$*"; }
 # Reads all of its input, so a matching early line cannot break the pipe under pipefail.
 matches() { grep -E "$1" >/dev/null; }
-udp_listening() { ss -lnu | awk '{print $5}' | matches "$1"; }
+# Column 4 of `ss -lnu` is the local address:port.
+udp_listening() { ss -lnu | awk '{print $4}' | matches "$1"; }
 ok() { printf '  ok    %s\n' "$*"; }
 bad() { printf '  FAIL  %s\n' "$*"; failures=$((failures + 1)); }
 failures=0
@@ -50,7 +51,7 @@ persist_rules() {
     fi
 }
 
-if [ "$mode" = rollback ]; then
+rollback() {
     latest="$(ls -1d "$BACKUP_ROOT"/* 2>/dev/null | tail -1 || true)"
     say "== rollback"
     systemctl stop coturn 2>/dev/null || true
@@ -63,6 +64,9 @@ if [ "$mode" = rollback ]; then
     persist_rules
     rm -f "$CRED_FILE"
     say "  coturn stopped and disabled; the package is left installed (apt-get purge coturn removes it)"
+}
+if [ "$mode" = rollback ]; then
+    rollback
     exit 0
 fi
 
@@ -97,7 +101,7 @@ say "  backup in $backup"
 
 on_error() {
     echo "== apply failed; rolling back" >&2
-    "$0" --rollback || true
+    rollback || true
 }
 trap on_error ERR
 
@@ -126,8 +130,8 @@ no-dtls
 no-tcp-relay
 no-cli
 no-multicast-peers
-user-quota=4
-total-quota=20
+user-quota=20
+total-quota=50
 simple-log
 EOF
 chown root:turnserver "$CONF" 2>/dev/null || true
