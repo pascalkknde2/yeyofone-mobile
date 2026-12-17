@@ -43,7 +43,7 @@ const fn model(id: &'static str, label: &'static str) -> Model {
 
 pub const DEFAULT_PROVIDER: &str = "anthropic";
 
-pub static PROVIDERS: [Provider; 6] = [
+pub static PROVIDERS: [Provider; 7] = [
     Provider {
         id: "anthropic",
         label: "Claude (Anthropic)",
@@ -88,6 +88,23 @@ pub static PROVIDERS: [Provider; 6] = [
             model("gemini-2.5-pro", "Gemini 2.5 Pro · most capable"),
             model("gemini-2.5-flash", "Gemini 2.5 Flash · balanced"),
             model("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite · fastest"),
+        ],
+    },
+    Provider {
+        id: "deepseek",
+        label: "DeepSeek",
+        name: "DeepSeek",
+        url: "https://api.deepseek.com/chat/completions",
+        style: Style::Chat,
+        local: false,
+        key_prefix: Some("sk-"),
+        key_site: "platform.deepseek.com",
+        models: &[
+            model("deepseek-chat", "DeepSeek Chat · fast, everyday"),
+            model(
+                "deepseek-reasoner",
+                "DeepSeek Reasoner · slower, thinks first",
+            ),
         ],
     },
     Provider {
@@ -253,6 +270,19 @@ mod tests {
         let openai = find("openai").unwrap();
         assert!(openai.check_key("sk-proj-abcdefghijklmnop_QRS-tuv").is_ok());
         assert!(openai.check_key("AIzaSyabcdefghijklmnopqrstuv").is_err());
+        let deepseek = find("deepseek").unwrap();
+        assert!(
+            deepseek
+                .check_key("sk-0123456789abcdef0123456789abcdef")
+                .is_ok()
+        );
+        assert!(deepseek.check_key("AIzaSyabcdefghijklmnopqrstuv").is_err());
+        assert!(
+            deepseek
+                .check_key("nope")
+                .unwrap_err()
+                .contains("DeepSeek API key")
+        );
         let google = find("google").unwrap();
         assert!(google.check_key("AIzaSyabcdefghijklmnopqrstuv").is_ok());
         let mistral = find("mistral").unwrap();
