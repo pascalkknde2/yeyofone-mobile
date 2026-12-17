@@ -48,6 +48,8 @@ enum Operation {
     Configure {
         account: Account,
         credentials: SipCredentials,
+        /// Only for accounts with a TURN server.
+        turn: Option<SipCredentials>,
     },
     Registrations,
     Register(String),
@@ -308,10 +310,20 @@ impl PjsipEngine {
         account: Account,
         credentials: SipCredentials,
     ) -> Result<Vec<RegistrationStatus>, EngineError> {
+        self.configure_account_with_turn(account, credentials, None)
+    }
+    /// Configure an account that may relay media through TURN. `turn` is its TURN password.
+    pub fn configure_account_with_turn(
+        &self,
+        account: Account,
+        credentials: SipCredentials,
+        turn: Option<SipCredentials>,
+    ) -> Result<Vec<RegistrationStatus>, EngineError> {
         account.validate().map_err(|_| EngineError::Native(-6))?;
         self.registration_request(Operation::Configure {
             account,
             credentials,
+            turn,
         })
     }
     pub fn registrations(&self) -> Result<Vec<RegistrationStatus>, EngineError> {
@@ -640,6 +652,7 @@ impl Registrations {
             Operation::Configure {
                 account,
                 credentials,
+                turn,
             } => {
                 if self.accounts.len() >= 32 && !self.accounts.contains_key(&account.id) {
                     return Err(EngineError::Native(-9));
@@ -662,12 +675,16 @@ impl Registrations {
                         .subsec_nanos() as u64;
                 let mut machine = RegistrationMachine::new(seed);
                 machine.network(self.online, now);
-                let create = native.add_account(token, &account, &credentials);
+                let create = native.add_account(token, &account, &credentials, turn.as_ref());
                 if let Err(status) = create {
                     machine.register(now);
                     machine.failed(
                         if status == -9 {
                             RegistrationFailure::Capacity
+                        } else if account.uses_nat_settings() && [-6, -12].contains(&status) {
+                            // The bridge refuses an unsupported STUN/ICE/TURN combination, or a second
+                            // STUN server while another account holds the engine's only one.
+                            RegistrationFailure::NetworkSettings
                         } else {
                             RegistrationFailure::EngineUnavailable
                         },
@@ -1129,6 +1146,51 @@ mod tests {
         worker.join().unwrap();
     }
     #[test]
+    fn turn_without_ice_is_refused_with_a_specific_reason() {
+        let _serial = SERIAL.lock().unwrap();
+        let engine = PjsipEngine::new().unwrap();
+        engine.start_engine().unwrap();
+        let mut account = test_account("relay", 9);
+        account.turn_server = Some("turn.example".into());
+        account.turn_username = Some("user".into());
+        engine
+            .configure_account_with_turn(
+                account,
+                SipCredentials::new(b"test-only".to_vec()).unwrap(),
+                Some(SipCredentials::new(b"turn-test-only".to_vec()).unwrap()),
+            )
+            .unwrap();
+        let result = wait_state(&engine, "relay", "failed");
+        assert_eq!(result.failure, Some(RegistrationFailure::NetworkSettings));
+        assert_eq!(result.retry_in_seconds, None);
+        engine.shutdown().unwrap();
+    }
+    #[test]
+    fn a_second_account_cannot_use_a_different_stun_server() {
+        let _serial = SERIAL.lock().unwrap();
+        let engine = PjsipEngine::new().unwrap();
+        engine.start_engine().unwrap();
+        for (id, stun) in [("first", "127.0.0.1"), ("second", "127.0.0.2")] {
+            let mut account = test_account(id, 9);
+            account.ice = true;
+            account.stun_server = Some(stun.into());
+            engine
+                .configure_account(account, SipCredentials::new(b"test-only".to_vec()).unwrap())
+                .unwrap();
+        }
+        let result = wait_state(&engine, "second", "failed");
+        assert_eq!(result.failure, Some(RegistrationFailure::NetworkSettings));
+        // The first account was accepted, whatever its registration then does.
+        let first = engine
+            .registrations()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.account_id == "first")
+            .unwrap();
+        assert_ne!(first.failure, Some(RegistrationFailure::NetworkSettings));
+        engine.shutdown().unwrap();
+    }
+    #[test]
     fn native_account_capacity_is_explicit_and_failure_disposes_cleanly() {
         let _serial = SERIAL.lock().unwrap();
         let engine = PjsipEngine::new().unwrap();
@@ -1338,6 +1400,7 @@ mod tests {
                 Operation::Configure {
                     account: test_account("one", port),
                     credentials: SipCredentials::new(b"synthetic-call-password".to_vec()).unwrap(),
+                    turn: None,
                 },
             )
             .unwrap();
@@ -1493,6 +1556,7 @@ mod tests {
                 Operation::Configure {
                     account: test_account("one", port),
                     credentials: SipCredentials::new(b"synthetic-call-password".to_vec()).unwrap(),
+                    turn: None,
                 },
             )
             .unwrap();
@@ -1678,6 +1742,7 @@ mod tests {
                 Operation::Configure {
                     account: test_account("one", port),
                     credentials: SipCredentials::new(b"synthetic-call-password".to_vec()).unwrap(),
+                    turn: None,
                 },
             )
             .unwrap();

@@ -295,9 +295,12 @@ fn synchronize_account(service: &Accounts, id: &str, engine: &yeyofone_voip::Pjs
         let _ = engine.remove_account(id);
         return;
     }
-    match service.registration_account(id) {
-        Ok((account, credentials)) => {
-            if engine.configure_account(account, credentials).is_err() {
+    match service.registration_account_with_turn(id) {
+        Ok((account, credentials, turn)) => {
+            if engine
+                .configure_account_with_turn(account, credentials, turn)
+                .is_err()
+            {
                 let _ = engine.account_failure(id, RegistrationFailure::EngineUnavailable);
             }
         }

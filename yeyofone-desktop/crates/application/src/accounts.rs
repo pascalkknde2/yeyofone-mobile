@@ -22,6 +22,11 @@ pub struct Account {
     pub require_srtp: bool,
 }
 impl Account {
+    /// Whether any STUN, ICE or TURN setting is in use. Accounts without one keep the engine's
+    /// original address-rewriting behaviour untouched.
+    pub fn uses_nat_settings(&self) -> bool {
+        self.ice || self.stun_server.is_some() || self.turn_server.is_some()
+    }
     pub fn validate(&self) -> Result<(), AccountError> {
         let valid_id = !self.id.is_empty()
             && self.id.len() <= 64
@@ -105,6 +110,36 @@ impl<R: AccountRepository, V: CredentialStore> AccountService<R, V> {
             .collect())
     }
     /// Native-only secret access for registration; never used in an IPC response.
+    /// Like `registration_account`, plus the TURN password when the account relays media.
+    pub fn registration_account_with_turn(
+        &self,
+        id: &str,
+    ) -> Result<(Account, SipCredentials, Option<SipCredentials>), AccountError> {
+        let (account, secret) = self.registration_account(id)?;
+        let turn = if account.turn_server.is_some() {
+            let stored = self
+                .repository
+                .list()?
+                .into_iter()
+                .find(|s| s.account.id == id)
+                .ok_or(AccountError::NotFound)?;
+            let key = CredentialRef::new(
+                stored
+                    .turn_ref
+                    .as_deref()
+                    .ok_or(AccountError::VaultUnavailable)?,
+            )
+            .map_err(|_| AccountError::StorageUnavailable)?;
+            Some(
+                self.vault
+                    .read(&key)
+                    .map_err(|_| AccountError::VaultUnavailable)?,
+            )
+        } else {
+            None
+        };
+        Ok((account, secret, turn))
+    }
     pub fn registration_account(
         &self,
         id: &str,
