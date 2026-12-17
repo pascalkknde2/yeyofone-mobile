@@ -82,7 +82,8 @@ pub static PROVIDERS: [Provider; 7] = [
         url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         style: Style::Chat,
         local: false,
-        key_prefix: Some("AIza"),
+        // Older keys start with "AIza", newer ones with "AQ.", so no start is required.
+        key_prefix: None,
         key_site: "aistudio.google.com",
         models: &[
             model("gemini-2.5-pro", "Gemini 2.5 Pro · most capable"),
@@ -285,6 +286,16 @@ mod tests {
         );
         let google = find("google").unwrap();
         assert!(google.check_key("AIzaSyabcdefghijklmnopqrstuv").is_ok());
+        assert!(
+            google
+                .check_key("AQ.Ab8RN6abcdefghijklmnopqrstuvwxyz_-0123")
+                .is_ok()
+        );
+        assert!(
+            google
+                .check_key("AQ.Ab8RN6 spaced out key abcdefghij")
+                .is_err()
+        );
         let mistral = find("mistral").unwrap();
         assert!(
             mistral
