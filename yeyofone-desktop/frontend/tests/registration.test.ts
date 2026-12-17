@@ -36,6 +36,23 @@ test("in-flight registration can be cancelled and authentication failures show a
     ).error,
   ).toContain("username and password");
 });
+test("unusable NAT settings are reported as such and parse from the wire", () => {
+  const failed = {
+    ...status,
+    state: "failed" as const,
+    failure: "network_settings" as const,
+  };
+  expect(registrationPresentation(failed, true).error).toContain(
+    "STUN, ICE or TURN",
+  );
+  const wire = {
+    schemaVersion: 1,
+    requestId: "r",
+    sequence: 0,
+    data: [failed],
+  };
+  expect(parseRegistrations(wire, "r")).toEqual([failed]);
+});
 test("wire parser rejects stale, duplicated, malformed and unknown status data", () => {
   const wire = {
     schemaVersion: 1,

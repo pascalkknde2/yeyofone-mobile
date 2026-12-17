@@ -38,6 +38,7 @@ const failures = [
   "vault_unavailable",
   "engine_unavailable",
   "capacity",
+  "network_settings",
 ];
 export function parseRegistrations(
   value: unknown,
@@ -117,10 +118,13 @@ export function registrationPresentation(
     transport: "The SIP transport failed. Retrying when possible.",
     offline: "Your network is unavailable.",
     timeout: "The SIP server did not respond in time.",
-    vault_unavailable: "Secure password store is unavailable. Unlock it and try again.",
+    vault_unavailable:
+      "Secure password store is unavailable. Unlock it and try again.",
     engine_unavailable: "The SIP engine could not configure this account.",
     capacity:
       "The active account limit has been reached. Disable an account and try again.",
+    network_settings:
+      "The STUN, ICE or TURN settings can't be used. TURN needs ICE, ICE needs a STUN or TURN server, and every account must share one STUN server.",
   };
   return {
     label: labels[state],

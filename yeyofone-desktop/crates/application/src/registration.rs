@@ -14,6 +14,8 @@ pub enum RegistrationFailure {
     VaultUnavailable,
     EngineUnavailable,
     Capacity,
+    /// The account's STUN, ICE or TURN settings cannot be applied, for example TURN without ICE.
+    NetworkSettings,
 }
 impl RegistrationFailure {
     fn retryable(self, code: i32) -> bool {
@@ -22,7 +24,8 @@ impl RegistrationFailure {
             | Self::Tls
             | Self::VaultUnavailable
             | Self::EngineUnavailable
-            | Self::Capacity => false,
+            | Self::Capacity
+            | Self::NetworkSettings => false,
             Self::SipRejected => code == 408 || code == 429 || code >= 500,
             _ => true,
         }

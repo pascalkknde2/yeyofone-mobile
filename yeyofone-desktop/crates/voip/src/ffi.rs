@@ -25,6 +25,18 @@ struct NativeAccountConfig {
     port: u32,
     transport: i32,
 }
+/// Mirrors `YvAccountNetwork` in bridge.h: borrowed NUL-terminated strings, empty meaning unset.
+#[repr(C)]
+struct NativeAccountNetwork {
+    registrar: *const std::ffi::c_char,
+    proxy: *const std::ffi::c_char,
+    stun: *const std::ffi::c_char,
+    turn: *const std::ffi::c_char,
+    turn_user: *const std::ffi::c_char,
+    turn_password: *const std::ffi::c_char,
+    expiry: u32,
+    ice: i32,
+}
 #[repr(C)]
 struct NativeCallQuality {
     rtt_ms: i32,
@@ -203,6 +215,12 @@ unsafe extern "C" {
         handle: *mut Opaque,
         config: *const NativeAccountConfig,
         require_srtp: i32,
+    ) -> i32;
+    fn yv_account_add_configured(
+        handle: *mut Opaque,
+        config: *const NativeAccountConfig,
+        require_srtp: i32,
+        network: *const NativeAccountNetwork,
     ) -> i32;
     fn yv_call_quality(handle: *mut Opaque, token: u64, out: *mut NativeCallQuality) -> i32;
     fn yv_set_account_port(handle: *mut Opaque, token: u64, port: u32) -> i32;
@@ -474,6 +492,7 @@ impl Native {
         token: u64,
         account: &yeyofone_application::accounts::Account,
         password: &yeyofone_domain::SipCredentials,
+        turn_password: Option<&yeyofone_domain::SipCredentials>,
     ) -> Result<(), i32> {
         account.validate().map_err(|_| -6)?;
         if account.host.contains(':') {
@@ -502,6 +521,9 @@ impl Native {
             // replaces the previous launch's binding instead of ringing it until it expires.
             // SAFETY: live same-thread handle; numeric arguments only.
             checked(unsafe { yv_set_account_port(self.handle.as_ptr(), token, u32::from(stable_sip_port(&account.id))) })?;
+            if account.uses_nat_settings() {
+                return self.add_account_with_network(&config, account, turn_password);
+            }
             // SAFETY: all pointers refer to validated, bounded buffers alive through this synchronous call. Native copies them and never retains Rust pointers.
             checked(unsafe {
                 yv_account_add_with_media_policy(
@@ -511,6 +533,59 @@ impl Native {
                 )
             })
         })
+    }
+    /// Adds an account that uses STUN, ICE or TURN. Native rejects unsupported combinations (TURN
+    /// without ICE, ICE without a server) with -6, and a second STUN server with -12.
+    fn add_account_with_network(
+        &mut self,
+        config: &NativeAccountConfig,
+        account: &yeyofone_application::accounts::Account,
+        turn_password: Option<&yeyofone_domain::SipCredentials>,
+    ) -> Result<(), i32> {
+        use std::ffi::CString;
+        let text = |value: &str| CString::new(value.as_bytes()).map_err(|_| -6);
+        let host = |value: &Option<String>| value.clone().unwrap_or_default().to_lowercase();
+        let stun = text(&host(&account.stun_server))?;
+        let turn = text(&host(&account.turn_server))?;
+        let turn_user = text(account.turn_username.as_deref().unwrap_or_default())?;
+        let empty = text("")?;
+        let mut turn_secret: Vec<u8> = Vec::new();
+        if account.turn_server.is_some() {
+            let secret = turn_password.ok_or(-6)?;
+            secret.expose(|bytes| turn_secret.extend_from_slice(bytes));
+            if turn_secret.contains(&0) {
+                turn_secret.fill(0);
+                return Err(-6);
+            }
+        }
+        turn_secret.push(0);
+        let network = NativeAccountNetwork {
+            registrar: empty.as_ptr(),
+            proxy: empty.as_ptr(),
+            stun: stun.as_ptr(),
+            turn: turn.as_ptr(),
+            turn_user: turn_user.as_ptr(),
+            turn_password: turn_secret.as_ptr().cast(),
+            // The same registration interval the bridge uses when no network settings are given.
+            expiry: 300,
+            ice: i32::from(account.ice),
+        };
+        // SAFETY: every pointer refers to a NUL-terminated buffer alive through this synchronous call.
+        // Native copies the strings and never retains Rust pointers.
+        let result = checked(unsafe {
+            yv_account_add_configured(
+                self.handle.as_ptr(),
+                config,
+                i32::from(account.require_srtp),
+                &network,
+            )
+        });
+        // Wipe the temporary copy of the TURN password with volatile writes the optimiser keeps.
+        for byte in turn_secret.iter_mut() {
+            // SAFETY: `byte` is a valid, exclusive reference into the Vec.
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+        result
     }
     /// Whether the call's audio is SRTP: `None` until the media stream exists.
     pub fn call_srtp(&mut self, token: u64) -> Option<bool> {

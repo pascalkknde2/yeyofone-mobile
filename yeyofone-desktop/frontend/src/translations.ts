@@ -33,6 +33,12 @@ export const translations: Record<
     es: "Sin cifrar",
     de: "Nicht verschlüsselt",
   },
+  "The STUN, ICE or TURN settings can't be used. TURN needs ICE, ICE needs a STUN or TURN server, and every account must share one STUN server.":
+    {
+      fr: "Les paramètres STUN, ICE ou TURN sont inutilisables. TURN nécessite ICE, ICE nécessite un serveur STUN ou TURN, et tous les comptes doivent partager le même serveur STUN.",
+      es: "No se pueden usar los ajustes STUN, ICE o TURN. TURN necesita ICE, ICE necesita un servidor STUN o TURN y todas las cuentas deben compartir un servidor STUN.",
+      de: "Die STUN-, ICE- oder TURN-Einstellungen sind nicht nutzbar. TURN benötigt ICE, ICE benötigt einen STUN- oder TURN-Server, und alle Konten müssen denselben STUN-Server verwenden.",
+    },
   "Phone system (FusionPBX)": {
     fr: "Système téléphonique (FusionPBX)",
     es: "Centralita (FusionPBX)",
