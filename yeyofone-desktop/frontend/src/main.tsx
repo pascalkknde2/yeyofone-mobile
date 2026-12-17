@@ -23,6 +23,8 @@ import { AutoRecorder } from "./AutoRecorder";
 import { LiveCalls } from "./LiveCalls";
 import { PhoneSystem, type PhoneTab } from "./PhoneSystem";
 import { PbxSettings } from "./PbxSettings";
+import { PersonalOverview, PersonalStatistics } from "./Workspace";
+import { useAccounts } from "./useAccounts";
 import {
   CallWaitingSettings,
   useApplyCallWaiting,
@@ -369,6 +371,12 @@ function App() {
   const { t } = useLanguage();
   const theme = useTheme();
   useApplyCallWaiting();
+  const { accounts } = useAccounts();
+  // The real workspace is what ships. The built-in sample workspace is for working on the
+  // design and can only be switched on in a development build.
+  const [demo, setDemo] = useState(false);
+  const sample = import.meta.env.DEV && demo;
+  const you = accounts.find((a) => a.enabled) ?? accounts[0];
   const [page, setPage] = useState("Overview");
   const [search, setSearch] = useState("");
   const [direction, setDirection] = useState("Incoming");
@@ -399,15 +407,15 @@ function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#" onClick={() => setPage("Statistics")}>
+        <a className="brand" href="#" onClick={() => setPage("Overview")}>
           <img className="brand-logo" src={logoUrl} alt="" aria-hidden="true" />
           YeyoFone
         </a>
         <label className="search">
           <Icon name="search" />
           <input
-            aria-label={t("Search calls and operators")}
-            placeholder={t("Search calls and operators")}
+            aria-label={t("Search calls")}
+            placeholder={t("Search calls")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -452,10 +460,24 @@ function App() {
           <i />
         </button>
         <div className="profile">
-          <Avatar person={people[0]!} online />
+          {sample ? (
+            <Avatar person={people[0]!} online />
+          ) : (
+            <span className="avatar" style={{ background: "#d9e9ed" }}>
+              {(you?.label ?? "?").slice(0, 2).toUpperCase()}
+            </span>
+          )}
           <div>
-            <strong>Sarah Ndio</strong>
-            <small>{t("Team lead")}</small>
+            <strong>
+              {sample ? "Sarah Ndio" : (you?.label ?? t("No account"))}
+            </strong>
+            <small>
+              {sample
+                ? t("Team lead")
+                : you
+                  ? `${t("Extension")} ${you.username}`
+                  : t("Add an account in Settings")}
+            </small>
           </div>
         </div>
       </header>
@@ -527,6 +549,14 @@ function App() {
               <i /> {t("Design preview")}{" "}
               <span className="note-divider">/</span> {t("Sample data")}
             </span>
+            <button
+              type="button"
+              className="preview-toggle"
+              aria-pressed={demo}
+              onClick={() => setDemo(!demo)}
+            >
+              {demo ? t("Sample workspace: on") : t("Sample workspace: off")}
+            </button>
             <NativeStatus />
           </div>
         )}
@@ -541,7 +571,19 @@ function App() {
             </button>
           </div>
         )}
-        {page === "Overview" ? (
+        {page === "Overview" && !sample ? (
+          <PersonalOverview
+            search={search}
+            onDial={() => setDialer("")}
+            onHistory={() => setPage("Call history")}
+            onSettings={() => setPage("Settings")}
+          />
+        ) : page === "Statistics" && !sample ? (
+          <PersonalStatistics
+            onDial={() => setDialer("")}
+            onSettings={() => setPage("Settings")}
+          />
+        ) : page === "Overview" ? (
           <Overview
             search={search}
             onNotice={setNotice}
@@ -796,6 +838,11 @@ function App() {
           </div>
         ) : page === "Contacts" ? (
           <div className="contact-page">
+            <p className="ws-sample-note" role="note">
+              {t(
+                "Sample contacts. A real directory needs a phone system connection.",
+              )}
+            </p>
             <div className="contact-breadcrumb">
               <span>{t("Contacts")}</span>
               <span>›</span>

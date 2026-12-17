@@ -365,6 +365,146 @@ export const translations: Record<
     es: "Regla de desvío desconocida.",
     de: "Unbekannte Weiterleitungsregel.",
   },
+  "Sample contacts. A real directory needs a phone system connection.": {
+    fr: "Contacts d’exemple. Un vrai annuaire nécessite une connexion au système téléphonique.",
+    es: "Contactos de ejemplo. Un directorio real necesita conexión con el sistema telefónico.",
+    de: "Beispielkontakte. Ein echtes Verzeichnis benötigt eine Verbindung zur Telefonanlage.",
+  },
+  Period: {
+    fr: "Période",
+    es: "Período",
+    de: "Zeitraum",
+  },
+  Today: {
+    fr: "Aujourd’hui",
+    es: "Hoy",
+    de: "Heute",
+  },
+  "This month": {
+    fr: "Ce mois-ci",
+    es: "Este mes",
+    de: "Dieser Monat",
+  },
+  "Calls per hour": {
+    fr: "Appels par heure",
+    es: "Llamadas por hora",
+    de: "Anrufe pro Stunde",
+  },
+  "Calls per day": {
+    fr: "Appels par jour",
+    es: "Llamadas por día",
+    de: "Anrufe pro Tag",
+  },
+  "Not answered": {
+    fr: "Sans réponse",
+    es: "Sin contestar",
+    de: "Nicht angenommen",
+  },
+  "No calls yet": {
+    fr: "Aucun appel pour l’instant",
+    es: "Aún no hay llamadas",
+    de: "Noch keine Anrufe",
+  },
+  "Calls you make and receive will show up here.": {
+    fr: "Les appels que vous passez et recevez apparaîtront ici.",
+    es: "Las llamadas que haga y reciba aparecerán aquí.",
+    de: "Gewählte und empfangene Anrufe erscheinen hier.",
+  },
+  "Add your phone account in Settings, then make your first call.": {
+    fr: "Ajoutez votre compte téléphonique dans les Réglages, puis passez votre premier appel.",
+    es: "Añada su cuenta telefónica en Ajustes y haga su primera llamada.",
+    de: "Fügen Sie Ihr Telefonkonto in den Einstellungen hinzu und führen Sie Ihren ersten Anruf.",
+  },
+  "Open Settings": {
+    fr: "Ouvrir les Réglages",
+    es: "Abrir Ajustes",
+    de: "Einstellungen öffnen",
+  },
+  Missed: {
+    fr: "Manqué",
+    es: "Perdida",
+    de: "Verpasst",
+  },
+  Declined: {
+    fr: "Refusé",
+    es: "Rechazada",
+    de: "Abgelehnt",
+  },
+  "In progress": {
+    fr: "En cours",
+    es: "En curso",
+    de: "Läuft",
+  },
+  "Not connected": {
+    fr: "Non établi",
+    es: "No conectada",
+    de: "Nicht verbunden",
+  },
+  Average: {
+    fr: "Moyenne",
+    es: "Promedio",
+    de: "Durchschnitt",
+  },
+  "Talk time": {
+    fr: "Temps de parole",
+    es: "Tiempo de conversación",
+    de: "Gesprächszeit",
+  },
+  "Recent calls": {
+    fr: "Appels récents",
+    es: "Llamadas recientes",
+    de: "Letzte Anrufe",
+  },
+  "Open call history": {
+    fr: "Ouvrir l’historique des appels",
+    es: "Abrir el historial de llamadas",
+    de: "Anrufliste öffnen",
+  },
+  "Average call": {
+    fr: "Appel moyen",
+    es: "Llamada media",
+    de: "Durchschnittlicher Anruf",
+  },
+  "By account": {
+    fr: "Par compte",
+    es: "Por cuenta",
+    de: "Nach Konto",
+  },
+  "No calls in this period.": {
+    fr: "Aucun appel sur cette période.",
+    es: "No hay llamadas en este período.",
+    de: "Keine Anrufe in diesem Zeitraum.",
+  },
+  "Team totals appear here once a phone system report is connected.": {
+    fr: "Les totaux de l’équipe apparaîtront ici une fois un rapport du système téléphonique connecté.",
+    es: "Los totales del equipo aparecerán aquí cuando se conecte un informe del sistema telefónico.",
+    de: "Die Teamsummen erscheinen hier, sobald ein Bericht der Telefonanlage verbunden ist.",
+  },
+  "Search calls": {
+    fr: "Rechercher des appels",
+    es: "Buscar llamadas",
+    de: "Anrufe suchen",
+  },
+  "No account": {
+    fr: "Aucun compte",
+    es: "Sin cuenta",
+    de: "Kein Konto",
+  },
+  "Add an account in Settings": {
+    fr: "Ajoutez un compte dans les Réglages",
+    es: "Añada una cuenta en Ajustes",
+    de: "Konto in den Einstellungen hinzufügen",
+  },
+  "Sample workspace: on": {
+    fr: "Espace d’exemple : activé",
+    es: "Espacio de ejemplo: activado",
+    de: "Beispiel-Arbeitsbereich: an",
+  },
+  "Sample workspace: off": {
+    fr: "Espace d’exemple : désactivé",
+    es: "Espacio de ejemplo: desactivado",
+    de: "Beispiel-Arbeitsbereich: aus",
+  },
   "Call waiting": {
     fr: "Appel en attente",
     es: "Llamada en espera",
