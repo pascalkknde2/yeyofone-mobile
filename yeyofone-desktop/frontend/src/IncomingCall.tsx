@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useCalls } from "./useCalls";
 import { callLabel } from "./calls";
-import { callName, initials } from "./callGroup";
+import { callName, initials, waitingCall } from "./callGroup";
 import { BigButton } from "./CallingScreen";
 import { useLanguage } from "./i18n";
 import "./incoming-call.css";
@@ -24,9 +24,15 @@ export function IncomingCall({
   const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null),
     answer = useRef<HTMLButtonElement>(null);
-  const call = rows.find(
-    (c) => c.direction === "incoming" && c.state !== "ended",
-  );
+  // A ringing call comes first (it may be a second call during a call); then the call you are
+  // talking on, not the one on hold.
+  const incoming = (c: (typeof rows)[number]) =>
+    c.direction === "incoming" && c.state !== "ended";
+  const call =
+    rows.find((c) => incoming(c) && c.state === "incoming") ??
+    rows.find((c) => incoming(c) && !c.held) ??
+    rows.find(incoming);
+  const waiting = waitingCall(rows);
   useEffect(() => {
     let active = true;
     let unlisten: undefined | (() => void);
@@ -82,6 +88,12 @@ export function IncomingCall({
       {ringing ? (
         <section className="call-screen" aria-label={t("Incoming call")}>
           <header className="call-screen__hero">
+            {waiting && (
+              <p className="call-screen__waiting" role="status">
+                {t("Call waiting")}: {callName(waiting.current)}{" "}
+                {t("is still on the line")}
+              </p>
+            )}
             <span className="call-screen__avatar is-pulsing" aria-hidden="true">
               {initials(callName(call))}
             </span>
@@ -110,7 +122,9 @@ export function IncomingCall({
               <CallIcon name="hangup" />
             </BigButton>
             <BigButton
-              label={busy ? "Answering…" : "Answer"}
+              label={
+                busy ? "Answering…" : waiting ? "Hold and answer" : "Answer"
+              }
               tone="answer"
               buttonRef={answer}
               disabled={busy || !available}
@@ -119,6 +133,21 @@ export function IncomingCall({
               <CallIcon name="phone" />
             </BigButton>
           </div>
+          {waiting && (
+            <button
+              type="button"
+              className="call-screen__end-and-answer"
+              disabled={busy || !available}
+              onClick={() =>
+                void (async () => {
+                  if (await request("hangup", { id: waiting.current.id }))
+                    await request("answer", { id: call.id });
+                })()
+              }
+            >
+              {t("End current call and answer")}
+            </button>
+          )}
         </section>
       ) : (
         <CallPanel

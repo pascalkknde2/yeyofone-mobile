@@ -407,8 +407,12 @@ async fn calls_command(
                 None
             };
             let result = match req.action {
+                CallAction::SetCallWaiting => engine
+                    .set_call_waiting(req.enabled.unwrap_or(true))
+                    .and_then(|()| engine.calls()),
                 CallAction::Hold
                 | CallAction::Resume
+                | CallAction::Swap
                 | CallAction::Transfer
                 | CallAction::ConsultStart
                 | CallAction::ConsultComplete
@@ -418,6 +422,7 @@ async fn calls_command(
                     match req.action {
                         CallAction::Hold => "hold",
                         CallAction::Resume => "resume",
+                        CallAction::Swap => "swap",
                         CallAction::Transfer => "transfer",
                         CallAction::ConsultStart => "consult_start",
                         CallAction::ConsultComplete => "consult_complete",

@@ -4,7 +4,7 @@ import { CallIcon } from "./CallIcon";
 import "./call-screen.css";
 import { useLanguage } from "./i18n";
 import { callLabel, reasonLabel, callTime } from "./calls";
-import { callGroup, callName, initials } from "./callGroup";
+import { callGroup, callName, initials, otherCall } from "./callGroup";
 import { moveInMenu, useCloseOnOutsideClick } from "./menuKeys";
 import { useHeldSeconds } from "./holdTimer";
 import { useRecentNumbers } from "./recentCalls";
@@ -76,6 +76,9 @@ export function CallPanel({
   const merged = group.kind === "merged" ? group.calls : null;
   const connected = talking.state === "connected";
   const ended = main.state === "ended";
+  // Call waiting: the other call that is connected beside this one (normally on hold).
+  const other =
+    !ended && group.kind === "single" ? otherCall(sessions, main) : null;
   const disabled = callsBusy || !callsAvailable || main.transferPending;
   const muted = merged ? merged.every((c) => c.muted) : talking.muted;
   // Everyone on a conference sees the same screen: the organiser from its merged calls, the others
@@ -362,6 +365,36 @@ export function CallPanel({
             )}
           </header>
         ))}
+
+      {other && (
+        <section className="call-screen__other" aria-label={t("Other call")}>
+          <span className="call-screen__avatar" aria-hidden="true">
+            {initials(callName(other))}
+          </span>
+          <span className="call-screen__who">
+            <strong>{callName(other)}</strong>
+            <small role="status">{status(other)}</small>
+          </span>
+          {other.held && (
+            <button
+              type="button"
+              className="call-screen__swap"
+              disabled={disabled}
+              onClick={() => void onRequest("swap", { id: other.id })}
+            >
+              {t("Swap")}
+            </button>
+          )}
+          <button
+            type="button"
+            className="call-screen__end-one"
+            disabled={disabled}
+            onClick={() => void onRequest("hangup", { id: other.id })}
+          >
+            {t("End")}
+          </button>
+        </section>
+      )}
 
       {talking.audioError && (
         <p className="call-screen__alert" role="alert">

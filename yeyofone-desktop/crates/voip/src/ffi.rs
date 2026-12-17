@@ -170,6 +170,7 @@ unsafe extern "C" {
     fn yv_call_hangup(handle: *mut Opaque, token: u64) -> i32;
     fn yv_call_controls(handle: *mut Opaque, token: u64, out: *mut NativeCallControls) -> i32;
     fn yv_call_hold(handle: *mut Opaque, token: u64, held: i32) -> i32;
+    fn yv_set_call_waiting(handle: *mut Opaque, enabled: i32) -> i32;
     fn yv_call_merge(handle: *mut Opaque, first: u64, second: u64) -> i32;
     fn yv_call_transfer(
         handle: *mut Opaque,
@@ -456,6 +457,11 @@ impl Native {
         let mut out = NativeCallControls::default();
         checked(unsafe { yv_call_controls(self.handle.as_ptr(), token, &mut out) })?;
         Ok(out)
+    }
+    /// Lets one more incoming call ring while a call is active (otherwise it gets Busy).
+    pub fn set_call_waiting(&mut self, enabled: bool) -> Result<(), i32> {
+        // SAFETY: live owner-thread handle; bridge checks thread affinity.
+        checked(unsafe { yv_set_call_waiting(self.handle.as_ptr(), i32::from(enabled)) })
     }
     pub fn hold(&mut self, token: u64, held: bool) -> Result<(), i32> {
         // SAFETY: live owner-thread handle; bridge checks thread affinity.

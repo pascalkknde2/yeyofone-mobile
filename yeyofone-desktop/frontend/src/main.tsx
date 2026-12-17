@@ -23,6 +23,10 @@ import { LiveCalls } from "./LiveCalls";
 import { PhoneSystem } from "./PhoneSystem";
 import { PbxSettings } from "./PbxSettings";
 import {
+  CallWaitingSettings,
+  useApplyCallWaiting,
+} from "./CallWaitingSettings";
+import {
   CallingFeatures,
   initialRoutingPreview,
   type CallingFeature,
@@ -355,6 +359,7 @@ function TrendChart({
 function App() {
   const { t } = useLanguage();
   const theme = useTheme();
+  useApplyCallWaiting();
   const [page, setPage] = useState("Overview");
   const [search, setSearch] = useState("");
   const [direction, setDirection] = useState("Incoming");
@@ -953,6 +958,8 @@ function App() {
             <h2>{t("AI assistant")}</h2>
             <AiSettings />
             <PbxSettings />
+            <h2>{t("Calls")}</h2>
+            <CallWaitingSettings />
             <h2>{t("Call recording storage")}</h2>
             {/* Call history reloads its list whenever it opens, so there's nothing to refresh here. */}
             <RecordingCloudSettings onChange={() => {}} />

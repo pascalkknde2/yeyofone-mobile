@@ -75,6 +75,8 @@ enum Operation {
     Levels(Vec<String>),
     /// Take over offer (first) as a new local call (second).
     TakeOver(String, String),
+    /// Allow a second incoming call to ring during a call.
+    CallWaiting(bool),
 }
 enum Reply {
     Engine(Snapshot),
@@ -199,6 +201,13 @@ impl PjsipEngine {
             destination.into(),
             consultation.into(),
         ))
+    }
+    /// Turns call waiting on or off. Off, a second caller during a call gets Busy.
+    pub fn set_call_waiting(&self, enabled: bool) -> Result<(), EngineError> {
+        match self.request(Operation::CallWaiting(enabled))? {
+            Reply::Peers(_) => Ok(()),
+            _ => Err(EngineError::Unavailable),
+        }
     }
     pub fn calls(&self) -> Result<Vec<yeyofone_application::calls::CallStatus>, EngineError> {
         self.call_request(Operation::Calls)
@@ -384,6 +393,8 @@ struct Owner {
     calls: calls::Calls,
     handoffs: handoff::Handoffs,
     peers: std::collections::VecDeque<PeerMessage>,
+    /// Whether a second incoming call may ring during a call; applied after every engine start.
+    call_waiting: bool,
 }
 impl Owner {
     fn transition(&mut self, next: EngineState) -> Result<(), EngineError> {
@@ -427,6 +438,7 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
         calls: calls::Calls::new(),
         handoffs: handoff::Handoffs::new(),
         peers: std::collections::VecDeque::new(),
+        call_waiting: true,
     };
     loop {
         match receiver.recv_timeout(Duration::from_millis(20)) {
@@ -443,6 +455,9 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                                 match native.start(port) {
                                     Ok(()) => {
                                         owner.registrations = Registrations::new();
+                                        native
+                                            .set_call_waiting(owner.call_waiting)
+                                            .map_err(EngineError::Native)?;
                                         owner.transition(EngineState::Running)?;
                                         Ok(Reply::Engine(owner.snapshot()))
                                     }
@@ -471,6 +486,18 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                                     .map_err(EngineError::Native)
                             }
                             _ => Err(EngineError::Unavailable),
+                        }
+                    }
+                    Operation::CallWaiting(enabled) => {
+                        // Remembered even while stopped; the next start applies it.
+                        owner.call_waiting = enabled;
+                        if owner.application.engine() == EngineState::Running {
+                            native
+                                .set_call_waiting(enabled)
+                                .map(|()| Reply::Peers(Vec::new()))
+                                .map_err(EngineError::Native)
+                        } else {
+                            Ok(Reply::Peers(Vec::new()))
                         }
                     }
                     Operation::Levels(ids) => {
