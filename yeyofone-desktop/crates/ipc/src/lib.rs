@@ -430,6 +430,10 @@ pub enum CallAction {
     ConsultComplete,
     ConsultCancel,
     ConsultMerge,
+    /// Brings a held call forward and holds the other active call.
+    Swap,
+    /// Turns call waiting on or off for every account.
+    SetCallWaiting,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -443,6 +447,7 @@ pub struct CallRequest {
     pub muted: Option<bool>,
     pub digits: Option<String>,
     pub consult_id: Option<String>,
+    pub enabled: Option<bool>,
 }
 pub fn validate_call_request(value: serde_json::Value) -> Result<CallRequest, IpcError> {
     if value.to_string().len() > 2048 {
@@ -470,8 +475,19 @@ pub fn validate_call_request(value: serde_json::Value) -> Result<CallRequest, Ip
     if req.consult_id.is_some() && !consultation_action {
         return Err(error(ErrorCode::InvalidRequest, Some(req.request_id)));
     }
+    // Only the call waiting switch carries `enabled`, and it carries nothing else.
+    if req.enabled.is_some() != (req.action == CallAction::SetCallWaiting) {
+        return Err(error(ErrorCode::InvalidRequest, Some(req.request_id)));
+    }
     let valid = match req.action {
-        CallAction::Hold | CallAction::Resume => {
+        CallAction::SetCallWaiting => {
+            req.id.is_none()
+                && req.account_id.is_none()
+                && req.destination.is_none()
+                && req.muted.is_none()
+                && req.digits.is_none()
+        }
+        CallAction::Hold | CallAction::Resume | CallAction::Swap => {
             identifier(&req.id)
                 && req.account_id.is_none()
                 && req.destination.is_none()
@@ -640,10 +656,34 @@ mod call_wire_tests {
         }
     }
     #[test]
+    fn call_waiting_switch_carries_only_its_flag() {
+        let ok = json!({"schemaVersion":1,"requestId":"test","action":"set_call_waiting","enabled":false});
+        assert!(validate_call_request(ok.clone()).is_ok());
+        let mut with_id = ok.clone();
+        with_id["id"] = json!("one");
+        assert!(validate_call_request(with_id).is_err());
+        // The flag is required, and no other action may carry it.
+        assert!(
+            validate_call_request(
+                json!({"schemaVersion":1,"requestId":"test","action":"set_call_waiting"})
+            )
+            .is_err()
+        );
+        for action in ["hold", "swap", "answer", "status"] {
+            let mut v =
+                json!({"schemaVersion":1,"requestId":"test","action":action,"enabled":true});
+            if action != "status" {
+                v["id"] = json!("one");
+            }
+            assert!(validate_call_request(v).is_err(), "{action}");
+        }
+    }
+    #[test]
     fn transfer_controls_validate_relationships_and_fields() {
         for action in [
             "hold",
             "resume",
+            "swap",
             "transfer",
             "consult_start",
             "consult_complete",

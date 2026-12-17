@@ -2,6 +2,43 @@ export const translations: Record<
   string,
   Record<"fr" | "es" | "de", string>
 > = {
+  "Call waiting": {
+    fr: "Appel en attente",
+    es: "Llamada en espera",
+    de: "Anklopfen",
+  },
+  "A second caller rings while you are on a call, and you can hold the first call to answer. Off, a second caller hears busy.":
+    {
+      fr: "Un deuxième appelant sonne pendant un appel et vous pouvez mettre le premier en attente pour répondre. Désactivé, le deuxième appelant entend occupé.",
+      es: "Un segundo llamante suena durante una llamada y puede poner la primera en espera para contestar. Desactivado, el segundo llamante oye ocupado.",
+      de: "Ein zweiter Anrufer klingelt während eines Gesprächs, und Sie können das erste Gespräch halten, um anzunehmen. Aus: Der zweite Anrufer hört Besetzt.",
+    },
+  "The call engine did not accept the change. Try again.": {
+    fr: "Le moteur d’appel n’a pas accepté la modification. Réessayez.",
+    es: "El motor de llamadas no aceptó el cambio. Inténtelo de nuevo.",
+    de: "Die Anrufengine hat die Änderung nicht übernommen. Versuchen Sie es erneut.",
+  },
+  "is still on the line": {
+    fr: "est toujours en ligne",
+    es: "sigue en la línea",
+    de: "ist noch in der Leitung",
+  },
+  "Hold and answer": {
+    fr: "Mettre en attente et répondre",
+    es: "Poner en espera y contestar",
+    de: "Halten und annehmen",
+  },
+  "End current call and answer": {
+    fr: "Terminer l’appel en cours et répondre",
+    es: "Finalizar la llamada actual y contestar",
+    de: "Aktuelles Gespräch beenden und annehmen",
+  },
+  "Other call": {
+    fr: "Autre appel",
+    es: "Otra llamada",
+    de: "Anderer Anruf",
+  },
+  Swap: { fr: "Basculer", es: "Alternar", de: "Wechseln" },
   "Require encrypted audio (SRTP)": {
     fr: "Exiger l’audio chiffré (SRTP)",
     es: "Exigir audio cifrado (SRTP)",

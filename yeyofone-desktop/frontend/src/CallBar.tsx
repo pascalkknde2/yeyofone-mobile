@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useCalls } from "./useCalls";
 import { callLabel, callTime, type CallStatus } from "./calls";
-import { callGroup, callName, initials } from "./callGroup";
+import { callGroup, callName, initials, otherCall } from "./callGroup";
 import { useLanguage } from "./i18n";
 import { CallIcon } from "./CallIcon";
 import { CallControlIcon } from "./CallControlIcon";
@@ -42,6 +42,8 @@ export function CallBar({
   const disabled = busy || !available || main.transferPending;
   const muted = merged ? calls.every((c) => c.muted) : talking.muted;
   const single = group.kind === "single";
+  // Call waiting: the other call, normally on hold, that Swap brings forward.
+  const other = single ? otherCall(rows, main) : null;
   const name =
     group.kind === "merged"
       ? t("Conference")
@@ -134,6 +136,15 @@ export function CallBar({
             onClick={() => void request("answer", { id: main.id })}
           >
             <CallIcon name="phone" />
+          </BarButton>
+        )}
+        {other?.held && (
+          <BarButton
+            label="Swap"
+            disabled={disabled}
+            onClick={() => void request("swap", { id: other.id })}
+          >
+            <CallControlIcon name="resume" />
           </BarButton>
         )}
         {group.kind === "consult" ? (

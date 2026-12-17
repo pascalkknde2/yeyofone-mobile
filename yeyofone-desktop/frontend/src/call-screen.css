@@ -539,3 +539,47 @@ dialog.incoming-call-dialog .incoming-dismiss {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+.call-screen__other {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.call-screen__other .call-screen__who {
+  flex: 1;
+  min-width: 0;
+}
+.call-screen__swap {
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: white;
+  background: #2563eb;
+  font-size: 13px;
+  font-weight: 600;
+}
+.call-screen__swap:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+.call-screen__waiting {
+  margin: 0 0 8px;
+  color: #f5b544;
+  font-size: 14px;
+  font-weight: 600;
+}
+.call-screen__end-and-answer {
+  align-self: center;
+  margin-top: 14px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  color: white;
+  background: #e5484d;
+  font-size: 14px;
+  font-weight: 600;
+}
+.call-screen__end-and-answer:hover:not(:disabled) {
+  background: #cf3a3f;
+}
