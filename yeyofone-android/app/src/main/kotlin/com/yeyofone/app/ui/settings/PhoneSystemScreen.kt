@@ -3,11 +3,13 @@ package com.yeyofone.app.ui.settings
 import android.content.Intent
 import android.media.MediaPlayer
 import android.text.format.DateUtils
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -205,10 +207,10 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 PsTab.entries.forEach { t ->
                     TextButton(onClick = { stopPlayback(); tab = t }) {
-                        Text(stringResource(t.label), fontWeight = if (t == tab) FontWeight.Bold else FontWeight.Normal, color = if (t == tab) AccentBlue else TextSecondary, fontSize = 13.sp)
+                        Text(stringResource(t.label), fontWeight = if (t == tab) FontWeight.Bold else FontWeight.Normal, color = if (t == tab) AccentBlue else TextSecondary, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
