@@ -32,6 +32,7 @@ use zeroize::Zeroizing;
 type History = Arc<Mutex<SqliteCallHistory>>;
 pub type AiState = Arc<Mutex<Ai>>;
 
+#[cfg(not(test))]
 const KEY_SERVICE: &str = "com.yeyofone.desktop.ai";
 /// Tracks quieter than this are treated as silent and not transcribed.
 #[cfg(feature = "whisper")]
@@ -122,6 +123,17 @@ fn vault_account(provider: &Provider) -> String {
     }
 }
 
+/// Tests never reach the real keychain: on a fresh test binary macOS waits for an approval
+/// dialog, which hangs the run, and a developer's own keys would change the results.
+#[cfg(test)]
+fn vault_read(provider: &Provider) -> Result<Zeroizing<String>, String> {
+    Err(format!(
+        "Add your {} API key in Settings › AI.",
+        provider.name
+    ))
+}
+
+#[cfg(not(test))]
 fn vault_read(provider: &Provider) -> Result<Zeroizing<String>, String> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
@@ -137,6 +149,12 @@ fn vault_read(provider: &Provider) -> Result<Zeroizing<String>, String> {
     }
 }
 
+#[cfg(test)]
+fn vault_write(_provider: &Provider, _key: Option<&str>) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(test))]
 fn vault_write(provider: &Provider, key: Option<&str>) -> Result<(), String> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {

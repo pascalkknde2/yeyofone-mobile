@@ -180,6 +180,7 @@ unsafe extern "C" {
         consultation: u64,
     ) -> i32;
     fn yv_call_mute(handle: *mut Opaque, token: u64, muted: i32) -> i32;
+    fn yv_call_test_tone(handle: *mut Opaque, token: u64, hz: i32) -> i32;
     fn yv_call_record_start(handle: *mut Opaque, token: u64, path: *const u8, len: u32) -> i32;
     fn yv_call_record_stop(handle: *mut Opaque, token: u64) -> i32;
     fn yv_call_dtmf(handle: *mut Opaque, token: u64, digits: *const u8, len: u32) -> i32;
@@ -426,6 +427,11 @@ impl Native {
     pub fn mute(&mut self, token: u64, muted: bool) -> Result<(), i32> {
         // SAFETY: same-thread live handle, scalar token and validated boolean.
         checked(unsafe { yv_call_mute(self.handle.as_ptr(), token, i32::from(muted)) })
+    }
+    /// Test only: sends a steady tone into the call instead of the microphone (0 restores it).
+    pub fn test_tone(&mut self, token: u64, hz: i32) -> Result<(), i32> {
+        // SAFETY: same-thread live handle and scalar arguments.
+        checked(unsafe { yv_call_test_tone(self.handle.as_ptr(), token, hz) })
     }
     pub fn start_recording(&mut self, token: u64, path: &str) -> Result<(), i32> {
         if path.is_empty() || path.len() > 4096 || path.as_bytes().contains(&0) {

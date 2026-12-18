@@ -265,6 +265,10 @@ class NativeCall final : public pj::Call {
     bool audio, capture_connected=false, playback_connected=false;
     float receive_gain=1.0f;
     pj::ToneGenerator ringtone;
+    // Test only: a steady tone sent into this call instead of the microphone, so automated checks
+    // can tell who hears whom. Never set by the app.
+    std::unique_ptr<pj::ToneGenerator> test_tone;
+    pj::AudioMedia& capture_source(){if(test_tone)return *test_tone;return endpoint.audDevManager().getCaptureDevMedia();}
     bool ringtone_active=false;
     pj::ToneGenerator ringback;
     bool ringback_created=false,ringback_active=false;
@@ -378,7 +382,7 @@ public:
             if(info.state==PJSIP_INV_STATE_DISCONNECTED){unlink_peer();stop_recording();return;}
             if(controls.held){
                 stop_peer_audio();
-                if(media_index>=0){try{auto stream=getAudioMedia(media_index);auto& d=endpoint.audDevManager();if(capture_connected)d.getCaptureDevMedia().stopTransmit(stream);if(playback_connected)stream.stopTransmit(d.getPlaybackDevMedia());}catch(...){}}
+                if(media_index>=0){try{auto stream=getAudioMedia(media_index);auto& d=endpoint.audDevManager();if(capture_connected)capture_source().stopTransmit(stream);if(playback_connected)stream.stopTransmit(d.getPlaybackDevMedia());}catch(...){}}
                 capture_connected=false;playback_connected=false;
                 unlink_track_streams();unlink_track_captures();
                 std::lock_guard<std::mutex> lock(mutex);latest.audio_active=0;latest.media_active=0;return;
@@ -397,8 +401,8 @@ public:
 #endif
                     if(refresh_connections||!playback_connected){stream.startTransmit(devices.getPlaybackDevMedia());playback_connected=true;}
                     const bool send=info.state==PJSIP_INV_STATE_CONFIRMED && !muted && !cancelled;
-                    if(send&&(refresh_connections||!capture_connected)){devices.getCaptureDevMedia().startTransmit(stream);capture_connected=true;}
-                    if(!send&&capture_connected){devices.getCaptureDevMedia().stopTransmit(stream);capture_connected=false;}
+                    if(send&&(refresh_connections||!capture_connected)){capture_source().startTransmit(stream);capture_connected=true;}
+                    if(!send&&capture_connected){capture_source().stopTransmit(stream);capture_connected=false;}
                     if(!tracks.empty()){
                         if(refresh_connections)for(auto& track:tracks)track.stream_connected=false;
                         link_tracks(stream,static_cast<int>(item.index),send);
@@ -512,6 +516,17 @@ public:
         tracks.clear();recording_media_index=-1;
         {std::lock_guard<std::mutex> lock(mutex);latest.recording=0;}
         return result;
+    }
+    void set_test_tone(int hz){
+        if(hz<0||hz>4000)throw pj::Error(PJ_EINVAL,"test tone","","",0);
+        if(media_index>=0&&capture_connected){try{capture_source().stopTransmit(getAudioMedia(media_index));}catch(...){}capture_connected=false;}
+        test_tone.reset();
+        if(hz>0){
+            auto tone=std::make_unique<pj::ToneGenerator>();tone->createToneGenerator(16000,1);
+            pj::ToneDesc d;d.freq1=hz;d.freq2=0;d.on_msec=1000;d.off_msec=0;d.volume=9000;
+            pj::ToneDescVector v;v.push_back(d);tone->play(v,true);test_tone=std::move(tone);
+        }
+        route(true);
     }
     void mute(bool value) { {std::lock_guard<std::mutex> lock(mutex);latest.muted=value?1:0;}route();auto snap=snapshot();if(snap.audio_error)throw pj::Error(snap.audio_error,"audio","","",0); }
     // Media quality of the audio stream from RTCP and the receive counters; -1 means not known yet.
@@ -1123,6 +1138,12 @@ extern "C" int32_t yv_call_mute(YvHandle* h,uint64_t token,int32_t muted) noexce
     if(auto code=check(h))return code;if(muted!=0&&muted!=1)return -6;
     auto found=h->calls.find(token);if(found==h->calls.end())return -6;
     try{found->second->mute(muted!=0);return 0;}catch(const pj::Error& e){return e.status;}catch(...){return -1;}
+}
+// Test only: sends a steady tone of `hz` into the call in place of the microphone; 0 restores it.
+extern "C" int32_t yv_call_test_tone(YvHandle* h,uint64_t token,int32_t hz) noexcept {
+    if(auto code=check(h))return code;
+    auto found=h->calls.find(token);if(found==h->calls.end())return -6;
+    try{found->second->set_test_tone(hz);return 0;}catch(const pj::Error& e){return e.status;}catch(...){return -1;}
 }
 // Signal level (0-255) of what a call is receiving, or of the microphone when token is 0; negative on error.
 extern "C" int32_t yv_call_level(YvHandle* h,uint64_t token) noexcept {
