@@ -45,6 +45,8 @@ pub struct Me {
     pub fax: bool,
     #[serde(default)]
     pub hot_desk: bool,
+    #[serde(default)]
+    pub forwarding: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
@@ -159,6 +161,49 @@ fn valid_uuid(value: &str) -> bool {
 }
 
 /// A desk to ring: an extension or phone number, with `*` for feature codes.
+/// Whether `value` can be an extension name: letters, digits and `* # + . _ -`, 1 to 32 long.
+fn valid_extension(value: &str) -> bool {
+    (1..=32).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"*#+._-".contains(&b))
+}
+
+/// A forwarding destination: a number, extension or feature code, with an optional leading `+`.
+pub fn valid_destination(value: &str) -> bool {
+    let digits = value.strip_prefix('+').unwrap_or(value);
+    (2..=32).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit() || b == b'*')
+}
+
+/// Checks a forwarding change before it is sent, so nothing odd reaches the PBX.
+fn check_forwarding<'a>(
+    extension: &'a str,
+    kind: &'a str,
+    destination: &'a str,
+    ring_seconds: Option<u32>,
+) -> Result<(&'a str, &'a str, &'a str, Option<u32>), String> {
+    if !valid_extension(extension) {
+        return Err("Invalid extension.".into());
+    }
+    if !["all", "busy", "no_answer", "unreachable"].contains(&kind) {
+        return Err("Unknown forwarding rule.".into());
+    }
+    if !destination.is_empty() && !valid_destination(destination) {
+        return Err(
+            "Enter a number or extension: digits only, with an optional + at the start.".into(),
+        );
+    }
+    if destination == extension {
+        return Err("A call can't be forwarded to the extension itself.".into());
+    }
+    match ring_seconds {
+        Some(s) if kind != "no_answer" || !(5..=120).contains(&s) => {
+            Err("Ring time must be 5 to 120 seconds, and applies to no-answer only.".into())
+        }
+        other => Ok((extension, kind, destination, other)),
+    }
+}
+
 pub fn valid_desk(desk: &str) -> bool {
     (2..=32).contains(&desk.len()) && desk.bytes().all(|b| b.is_ascii_digit() || b == b'*')
 }
@@ -223,6 +268,7 @@ pub fn parse_me(data: &Value) -> Me {
         queues: flag(data, "queues"),
         fax: flag(data, "fax"),
         hot_desk: flag(data, "hotDesk"),
+        forwarding: flag(data, "forwarding"),
     }
 }
 
@@ -281,7 +327,7 @@ fn feature_fields(action: &str) -> Option<&'static [&'static str]> {
         "ring_group_toggle" => Some(&["uuid", "enabled"]),
         "agent_status" | "voicemail_mark" => Some(&["uuid", "status"]),
         "voicemail_delete" | "fax_file" => Some(&["uuid"]),
-        "hot_desk" => Some(&[]),
+        "hot_desk" | "forwarding" => Some(&[]),
         "hot_desk_sign_in" => Some(&["extension", "desk"]),
         "hot_desk_sign_out" => Some(&["extension"]),
         _ => None,
@@ -521,11 +567,7 @@ impl Pbx {
                 }
                 "extension" => {
                     let extension = extension.unwrap_or_default();
-                    if !(1..=32).contains(&extension.len())
-                        || !extension
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"*#+._-".contains(&b))
-                    {
+                    if !valid_extension(extension) {
                         return Err("Invalid extension.".into());
                     }
                     form.push(("extension", extension));
@@ -580,6 +622,30 @@ impl Pbx {
             );
         }
         Ok(clean(&data, 0))
+    }
+
+    /// Sets one forwarding rule of one of the user's extensions. `kind` is `all`, `busy`,
+    /// `no_answer` or `unreachable`; an empty destination switches that rule off.
+    pub fn forwarding_set(
+        &self,
+        extension: &str,
+        kind: &str,
+        destination: &str,
+        ring_seconds: Option<u32>,
+    ) -> Result<Value, String> {
+        let (extension, kind, destination, ring) =
+            check_forwarding(extension, kind, destination, ring_seconds)?;
+        let ring = ring.map(|s| s.to_string());
+        let mut form = vec![
+            ("action", "forwarding_set"),
+            ("extension", extension),
+            ("kind", kind),
+            ("destination", destination),
+        ];
+        if let Some(ring) = ring.as_deref() {
+            form.push(("ring_seconds", ring));
+        }
+        Ok(clean(&self.request(&form)?, 0))
     }
 
     pub fn set_error(&mut self, error: Option<String>) {
@@ -720,6 +786,53 @@ mod tests {
             pbx.feature("voicemail_mark", Some(id), Some("deleted"), None, None)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn forwarding_changes_are_checked_before_they_are_sent() {
+        for ok in ["1001", "+447700900123", "*97", "0033612345678"] {
+            assert!(valid_destination(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "1",
+            "+",
+            "12a",
+            "1 2",
+            "+44 77",
+            "sip:1001@x",
+            &"9".repeat(33),
+        ] {
+            assert!(!valid_destination(bad), "{bad:?}");
+        }
+        assert!(check_forwarding("1005", "all", "1001", None).is_ok());
+        assert!(
+            check_forwarding("1005", "all", "", None).is_ok(),
+            "empty switches it off"
+        );
+        assert!(check_forwarding("1005", "no_answer", "1001", Some(20)).is_ok());
+        assert!(check_forwarding("1005", "unreachable", "+4", None).is_err());
+        for (ext, kind, dest, ring) in [
+            ("bad ext", "all", "1001", None),
+            ("", "all", "1001", None),
+            ("1005", "everything", "1001", None),
+            ("1005", "all", "1005", None),
+            ("1005", "all", "10 01", None),
+            ("1005", "busy", "1001", Some(20)),
+            ("1005", "no_answer", "1001", Some(4)),
+            ("1005", "no_answer", "1001", Some(121)),
+        ] {
+            assert!(
+                check_forwarding(ext, kind, dest, ring).is_err(),
+                "{ext} {kind} {dest} {ring:?}"
+            );
+        }
+        let pbx = Pbx::open(std::env::temp_dir());
+        assert!(pbx.forwarding_set("1005", "all", "10 01", None).is_err());
+        assert_eq!(feature_fields("forwarding"), Some(&[][..]));
+        // Not connected: a clear message, not a request.
+        let error = pbx.forwarding_set("1005", "all", "1001", None).unwrap_err();
+        assert!(error.contains("Connect your PBX"), "{error}");
     }
 
     #[test]

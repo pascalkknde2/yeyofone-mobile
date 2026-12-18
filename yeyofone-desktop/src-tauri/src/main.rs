@@ -852,6 +852,9 @@ struct PbxRequest {
     value: Option<String>,
     extension: Option<String>,
     desk: Option<String>,
+    kind: Option<String>,
+    destination: Option<String>,
+    ring_seconds: Option<u32>,
 }
 
 /// The PBX add-on: connection settings, the eavesdrop PIN, live calls and voicemail. `sendPin`
@@ -917,7 +920,7 @@ async fn pbx_command(
                 "voicemails" => Ok(serde_json::json!(lock()?.voicemails()?)),
                 "ringGroups" | "ringGroupToggle" | "queues" | "agentStatus" | "faxes"
                 | "faxFile" | "voicemailMark" | "voicemailDelete" | "hotDesk" | "hotDeskSignIn"
-                | "hotDeskSignOut" => {
+                | "hotDeskSignOut" | "forwarding" => {
                     let action = match req.action.as_str() {
                         "ringGroups" => "ring_groups",
                         "ringGroupToggle" => "ring_group_toggle",
@@ -929,6 +932,7 @@ async fn pbx_command(
                         "hotDesk" => "hot_desk",
                         "hotDeskSignIn" => "hot_desk_sign_in",
                         "hotDeskSignOut" => "hot_desk_sign_out",
+                        "forwarding" => "forwarding",
                         _ => "voicemail_delete",
                     };
                     lock()?.feature(
@@ -939,6 +943,12 @@ async fn pbx_command(
                         req.desk.as_deref(),
                     )
                 }
+                "forwardingSet" => lock()?.forwarding_set(
+                    req.extension.as_deref().unwrap_or_default(),
+                    req.kind.as_deref().unwrap_or_default(),
+                    req.destination.as_deref().unwrap_or_default(),
+                    req.ring_seconds,
+                ),
                 "sendPin" => {
                     let id = req.id.unwrap_or_default();
                     if id.is_empty()

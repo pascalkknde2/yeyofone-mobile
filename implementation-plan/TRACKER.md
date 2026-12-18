@@ -38,7 +38,7 @@ Initial triage from the 1 December 2026 audits. Each ID links to one assignment.
 | [D03 NAT traversal](desktop/prompts/D03-nat.md) | P0 | Done | Desktop + shared bridge | Claude | 2026-12-17 · [evidence](desktop/prompts/D03-nat.md#verification) |
 | [D04 Media encryption](desktop/prompts/D04-srtp.md) | P0 | Done | Desktop + shared bridge | Claude | 2026-12-17 · [Real PBX over TLS: protected call, clear-audio rejection and the call-screen indicator](desktop/prompts/D04-srtp.md#verification) |
 | [D05 Call waiting](desktop/prompts/D05-call-waiting.md) | P1 | Done | Desktop calling | Claude | 2026-12-17 · [evidence](desktop/prompts/D05-call-waiting.md#verification) |
-| [D06 Forwarding, ring groups and hosted audio rooms](desktop/prompts/D06-pbx-routing.md) | P1 | Ready | Desktop + PBX | — | — |
+| [D06 Forwarding, ring groups and hosted audio rooms](desktop/prompts/D06-pbx-routing.md) | P1 | In progress | Desktop + PBX | Claude | 2026-12-18 · Forwarding done and proven on the real PBX ([evidence](desktop/prompts/D06-pbx-routing.md#verification)). Still open: ring-group administration and hosted audio rooms (separate PBX contracts), busy and no-answer rules not exercised live. |
 | [D07 Team Room, video and file sharing](desktop/prompts/D07-team-room.md) | P2 | Decision | Desktop + meeting service | — | — |
 | [D08 Desktop lifecycle and alerts](desktop/prompts/D08-lifecycle.md) | P1 | Decision | Desktop OS integration | — | — |
 | [D09 Audio devices, codecs and network transitions](desktop/prompts/D09-audio-network.md) | P1 | Verify | Desktop native audio | — | — |

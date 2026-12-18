@@ -248,6 +248,123 @@ export const translations: Record<
     es: "La IA está escribiendo las notas…",
     de: "Die KI schreibt die Notizen…",
   },
+  Forwarding: {
+    fr: "Renvoi",
+    es: "Desvío",
+    de: "Weiterleitung",
+  },
+  "Set on your PBX: busy, unanswered and unreachable rules": {
+    fr: "Réglé sur votre PBX : occupé, sans réponse et injoignable",
+    es: "Se configura en su PBX: ocupado, sin respuesta e inaccesible",
+    de: "Auf Ihrer PBX eingestellt: besetzt, keine Antwort und nicht erreichbar",
+  },
+  "When not answered": {
+    fr: "Sans réponse",
+    es: "Sin respuesta",
+    de: "Bei Nichtannahme",
+  },
+  "When unreachable": {
+    fr: "Si injoignable",
+    es: "Si no está accesible",
+    de: "Bei Nichterreichbarkeit",
+  },
+  "Every call to this extension goes to the number below.": {
+    fr: "Chaque appel vers ce poste va au numéro ci-dessous.",
+    es: "Todas las llamadas a esta extensión van al número de abajo.",
+    de: "Jeder Anruf an diese Nebenstelle geht an die Nummer unten.",
+  },
+  "Used when this extension is already on a call.": {
+    fr: "Utilisé quand ce poste est déjà en communication.",
+    es: "Se usa cuando esta extensión ya está en una llamada.",
+    de: "Wird genutzt, wenn diese Nebenstelle bereits telefoniert.",
+  },
+  "Used when nobody picks up in time.": {
+    fr: "Utilisé quand personne ne décroche à temps.",
+    es: "Se usa cuando nadie contesta a tiempo.",
+    de: "Wird genutzt, wenn niemand rechtzeitig abhebt.",
+  },
+  "Used when no phone is registered for this extension.": {
+    fr: "Utilisé quand aucun téléphone n’est enregistré pour ce poste.",
+    es: "Se usa cuando no hay ningún teléfono registrado para esta extensión.",
+    de: "Wird genutzt, wenn für diese Nebenstelle kein Telefon registriert ist.",
+  },
+  "These rules are kept on your PBX, so they keep working when this computer is off. Forwarding all calls turns off do not disturb and hot desk for that extension.":
+    {
+      fr: "Ces règles sont conservées sur votre PBX : elles fonctionnent même ordinateur éteint. Renvoyer tous les appels désactive Ne pas déranger et le poste mobile pour ce poste.",
+      es: "Estas reglas se guardan en su PBX, así que siguen funcionando con este ordenador apagado. Desviar todas las llamadas desactiva No molestar y el puesto móvil de esa extensión.",
+      de: "Diese Regeln liegen auf Ihrer PBX und funktionieren auch bei ausgeschaltetem Computer. Das Weiterleiten aller Anrufe schaltet „Nicht stören“ und Hot-Desk für diese Nebenstelle aus.",
+    },
+  "Do not disturb is on for this extension.": {
+    fr: "Ne pas déranger est activé pour ce poste.",
+    es: "No molestar está activado para esta extensión.",
+    de: "„Nicht stören“ ist für diese Nebenstelle aktiv.",
+  },
+  "This extension is also ringing a desk (hot desk).": {
+    fr: "Ce poste sonne aussi sur un bureau (poste mobile).",
+    es: "Esta extensión también suena en un puesto (puesto móvil).",
+    de: "Diese Nebenstelle klingelt auch an einem Arbeitsplatz (Hot-Desk).",
+  },
+  "Forwarding to": {
+    fr: "Renvoi vers",
+    es: "Desviando a",
+    de: "Weiterleitung an",
+  },
+  Off: {
+    fr: "Désactivé",
+    es: "Desactivado",
+    de: "Aus",
+  },
+  "Ring for": {
+    fr: "Sonner pendant",
+    es: "Sonar durante",
+    de: "Klingeln für",
+  },
+  Update: {
+    fr: "Mettre à jour",
+    es: "Actualizar",
+    de: "Aktualisieren",
+  },
+  "Turn on": {
+    fr: "Activer",
+    es: "Activar",
+    de: "Einschalten",
+  },
+  "Turn off": {
+    fr: "Désactiver",
+    es: "Desactivar",
+    de: "Ausschalten",
+  },
+  "Forwarding saved on your PBX.": {
+    fr: "Renvoi enregistré sur votre PBX.",
+    es: "Desvío guardado en su PBX.",
+    de: "Weiterleitung auf Ihrer PBX gespeichert.",
+  },
+  "Forwarding off.": {
+    fr: "Renvoi désactivé.",
+    es: "Desvío desactivado.",
+    de: "Weiterleitung aus.",
+  },
+  "Enter a number or extension: digits only, with an optional + at the start.":
+    {
+      fr: "Saisissez un numéro ou un poste : chiffres uniquement, avec un + facultatif au début.",
+      es: "Introduzca un número o extensión: solo dígitos, con un + opcional al principio.",
+      de: "Geben Sie eine Nummer oder Nebenstelle ein: nur Ziffern, optional mit + am Anfang.",
+    },
+  "A call can't be forwarded to the extension itself.": {
+    fr: "Un appel ne peut pas être renvoyé vers le poste lui-même.",
+    es: "Una llamada no se puede desviar a la propia extensión.",
+    de: "Ein Anruf kann nicht an die Nebenstelle selbst weitergeleitet werden.",
+  },
+  "Ring time must be 5 to 120 seconds, and applies to no-answer only.": {
+    fr: "La durée de sonnerie doit être de 5 à 120 secondes et ne concerne que « sans réponse ».",
+    es: "El tiempo de timbre debe ser de 5 a 120 segundos y solo se aplica a «sin respuesta».",
+    de: "Die Klingeldauer muss 5 bis 120 Sekunden betragen und gilt nur für „keine Antwort“.",
+  },
+  "Unknown forwarding rule.": {
+    fr: "Règle de renvoi inconnue.",
+    es: "Regla de desvío desconocida.",
+    de: "Unbekannte Weiterleitungsregel.",
+  },
   "Call waiting": {
     fr: "Appel en attente",
     es: "Llamada en espera",

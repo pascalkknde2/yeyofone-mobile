@@ -90,7 +90,8 @@ fn main() {
         ice: false,
         turn_server: None,
         turn_username: None,
-        require_srtp: true,
+        // YF_REQUIRE_SRTP=0 accepts plain audio, for calls the PBX starts itself (forwarding tests).
+        require_srtp: std::env::var("YF_REQUIRE_SRTP").map_or(true, |v| v != "0"),
     };
     let engine = PjsipEngine::new().expect("engine");
     if mode == "off" {
