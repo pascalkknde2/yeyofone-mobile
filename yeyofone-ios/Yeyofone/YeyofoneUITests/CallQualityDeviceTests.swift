@@ -2,7 +2,7 @@
 //  CallQualityDeviceTests.swift
 //  YeyofoneUITests
 //
-//  Calls another extension from a physical iPhone and reads the call-quality chip (round trip, jitter,
+//  Calls another extension from a physical iPhone and reads the call-quality signal icon's label (round trip, jitter,
 //  loss). Runs only when YF_QUALITY names the number to call; the callee must answer on its own
 //  (Auto Answer). Prints "QUALITY <text>" lines.
 //
@@ -24,7 +24,7 @@ final class CallQualityDeviceTests: XCTestCase {
         app.buttons["Call"].tap()
         XCTAssertTrue(app.buttons["Hang up"].waitForExistence(timeout: 25), "Call connected")
         // The chip appears after the first sample, about two seconds in, and needs an RTCP report for the round trip.
-        let chip = app.staticTexts.containing(NSPredicate(format: "label CONTAINS ' · '")).firstMatch
+        let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' · ' AND label CONTAINS 'ms'")).firstMatch
         var seen = false
         for _ in 0..<30 {
             if chip.exists, chip.label.contains("ms") { seen = true; break }
