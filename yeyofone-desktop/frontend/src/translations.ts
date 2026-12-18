@@ -247,6 +247,7 @@ export const translations: Record<
     fr: "L’IA rédige les notes…",
     es: "La IA está escribiendo las notas…",
     de: "Die KI schreibt die Notizen…",
+  },
   Forwarding: {
     fr: "Renvoi",
     es: "Desvío",
