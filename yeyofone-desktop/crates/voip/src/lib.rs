@@ -60,6 +60,8 @@ enum Operation {
     Dial(String, String, String),
     Hangup(String),
     Mute(String, bool),
+    /// Test only: send a steady tone (Hz, 0 = off) into a call instead of the microphone.
+    TestTone(String, i32),
     Answer(String),
     Reject(String),
     RecordStart(String, String),
@@ -299,6 +301,18 @@ impl PjsipEngine {
         muted: bool,
     ) -> Result<Vec<yeyofone_application::calls::CallStatus>, EngineError> {
         self.call_request(Operation::Mute(id.into(), muted))
+    }
+    /// For automated checks only: sends a steady tone of `hz` (1 to 4000) into the call in place
+    /// of the microphone, so a test can tell who hears whom; 0 puts the microphone back.
+    pub fn send_test_tone(
+        &self,
+        id: &str,
+        hz: u32,
+    ) -> Result<Vec<yeyofone_application::calls::CallStatus>, EngineError> {
+        if hz > 4000 {
+            return Err(EngineError::InvalidTransition);
+        }
+        self.call_request(Operation::TestTone(id.into(), hz as i32))
     }
     pub fn start_recording(
         &self,
@@ -556,6 +570,7 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                     | Operation::Dial(..)
                     | Operation::Hangup(..)
                     | Operation::Mute(..)
+                    | Operation::TestTone(..)
                     | Operation::Answer(..)
                     | Operation::Reject(..)
                     | Operation::RecordStart(..)

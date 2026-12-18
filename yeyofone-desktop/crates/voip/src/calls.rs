@@ -341,6 +341,12 @@ impl Calls {
                     s.machine.status.muted = value;
                 }
             }
+            Operation::TestTone(id, hz) => {
+                let s = self.sessions.get_mut(&id).ok_or(EngineError::Unavailable)?;
+                if !s.machine.terminal() {
+                    native.test_tone(s.token, hz).map_err(EngineError::Native)?;
+                }
+            }
             _ => return Err(EngineError::InvalidTransition),
         }
         self.poll(native, registrations);
