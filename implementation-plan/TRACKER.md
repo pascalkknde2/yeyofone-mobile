@@ -33,7 +33,7 @@ Initial triage from the 1 December 2026 audits. Each ID links to one assignment.
 
 | Task | Priority | Status | Scope | Owner | Evidence or blocker |
 |---|---|---|---|---|---|
-| [D01 Overview, Statistics and search](desktop/prompts/D01-workspace.md) | P0 | Ready | Desktop UI | — | — |
+| [D01 Overview, Statistics and search](desktop/prompts/D01-workspace.md) | P0 | In progress | Desktop UI | Claude | 2026-12-17 · Overview, Statistics, profile and search now use real call history, checked against the history database; sample workspace is development-only. [Team metrics need a PBX report decision; Contacts stay sample (D02)](desktop/prompts/D01-workspace.md#verification) |
 | [D02 Contacts, operators and presence](desktop/prompts/D02-directory.md) | P1 | Decision | Desktop + PBX | — | — |
 | [D03 NAT traversal](desktop/prompts/D03-nat.md) | P0 | Done | Desktop + shared bridge | Claude | 2026-12-17 · [evidence](desktop/prompts/D03-nat.md#verification) |
 | [D04 Media encryption](desktop/prompts/D04-srtp.md) | P0 | Done | Desktop + shared bridge | Claude | 2026-12-17 · [Real PBX over TLS: protected call, clear-audio rejection and the call-screen indicator](desktop/prompts/D04-srtp.md#verification) |
