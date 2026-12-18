@@ -42,7 +42,7 @@ Initial triage from the 1 December 2026 audits. Each ID links to one assignment.
 | [D07 Team Room, video and file sharing](desktop/prompts/D07-team-room.md) | P2 | Decision | Desktop + meeting service | — | — |
 | [D08 Desktop lifecycle and alerts](desktop/prompts/D08-lifecycle.md) | P1 | Decision | Desktop OS integration | — | — |
 | [D09 Audio devices, codecs and network transitions](desktop/prompts/D09-audio-network.md) | P1 | Verify | Desktop native audio | — | — |
-| [D10 Voicemail and AI notes](desktop/prompts/D10-voicemail-ai.md) | P1 | Verify | Desktop + PBX | — | — |
+| [D10 Voicemail and AI notes](desktop/prompts/D10-voicemail-ai.md) | P1 | In progress | Desktop + PBX | Claude | 2026-12-17 · Real WAV voicemail, a real two-track recording and a two-voice dialogue transcribed, searched and labelled correctly; late-speaker timing bug fixed; MP3 voicemails now decoded on macOS ([evidence](desktop/prompts/D10-voicemail-ai.md#verification)). Open: notes from a live AI service, and an end-to-end run through the app against the PBX add-on. |
 | [D11 Manager monitoring and provider interoperability](desktop/prompts/D11-provider-calls.md) | P1 | Verify | Desktop + PBX | — | — |
 | [D12 Cloud recording recovery](desktop/prompts/D12-cloud-recovery.md) | P2 | Decision | Desktop + recording service | — | — |
 | [D13 macOS release](desktop/prompts/D13-macos-release.md) | P1 | Verify | macOS + CI | — | — |

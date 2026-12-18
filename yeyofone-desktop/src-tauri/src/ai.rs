@@ -423,6 +423,20 @@ fn context_for(history: &History, item: &str) -> Result<(String, notes::CallCont
     ))
 }
 
+/// Corrects each segment's times against where its track really has speech; see `snap_span`.
+#[cfg(feature = "whisper")]
+fn snap_segments(
+    samples: &[f32],
+    mut segments: Vec<transcript::Segment>,
+) -> Vec<transcript::Segment> {
+    let regions = wav::speech_regions(samples);
+    for segment in &mut segments {
+        (segment.start_ms, segment.end_ms) =
+            wav::snap_span(&regions, segment.start_ms, segment.end_ms);
+    }
+    segments
+}
+
 #[cfg(feature = "whisper")]
 fn transcribe(
     dir: &Path,
@@ -452,18 +466,27 @@ fn transcribe(
         .unwrap_or(2);
     if you.exists() || them.exists() {
         let you_segments = match load(you)? {
-            Some(samples) => transcriber.transcribe(&samples, Speaker::You, threads)?,
+            Some(samples) => snap_segments(
+                &samples,
+                transcriber.transcribe(&samples, Speaker::You, threads)?,
+            ),
             None => Vec::new(),
         };
         let them_segments = match load(them)? {
-            Some(samples) => transcriber.transcribe(&samples, Speaker::Them, threads)?,
+            Some(samples) => snap_segments(
+                &samples,
+                transcriber.transcribe(&samples, Speaker::Them, threads)?,
+            ),
             None => Vec::new(),
         };
         Ok(transcript::merge(you_segments, them_segments))
     } else {
         // Older recordings have only the mixed track, so speakers can't be told apart.
         match load(mixed)? {
-            Some(samples) => transcriber.transcribe(&samples, Speaker::Unknown, threads),
+            Some(samples) => Ok(snap_segments(
+                &samples,
+                transcriber.transcribe(&samples, Speaker::Unknown, threads)?,
+            )),
             None => Ok(Vec::new()),
         }
     }
@@ -486,7 +509,9 @@ fn transcribe_voicemail(
     audio: &Path,
 ) -> Result<Vec<transcript::Segment>, String> {
     let bytes = std::fs::read(audio).map_err(|_| "The voicemail audio couldn't be read.")?;
-    let samples = wav::to_whisper_rate(&wav::read_wav(&bytes).map_err(|e| e.to_string())?);
+    // WAV is read directly; MP3 and other formats go through the system converter.
+    let extension = audio.extension().and_then(|e| e.to_str()).unwrap_or("wav");
+    let samples = decode_audio(dir, &bytes, extension)?;
     if wav::rms(&samples) < SILENT_RMS {
         return Ok(Vec::new());
     }
@@ -495,7 +520,8 @@ fn transcribe_voicemail(
     let threads = std::thread::available_parallelism()
         .map(|n| n.get().saturating_sub(1).max(1) as i32)
         .unwrap_or(2);
-    transcriber.transcribe(&samples, transcript::Speaker::Them, threads)
+    let segments = transcriber.transcribe(&samples, transcript::Speaker::Them, threads)?;
+    Ok(snap_segments(&samples, segments))
 }
 
 #[cfg(not(feature = "whisper"))]
@@ -604,7 +630,9 @@ fn transcribe_samples(
     let threads = std::thread::available_parallelism()
         .map(|n| n.get().saturating_sub(1).max(1) as i32)
         .unwrap_or(2);
-    transcriber.transcribe_in(samples, transcript::Speaker::Unknown, threads, language)
+    let segments =
+        transcriber.transcribe_in(samples, transcript::Speaker::Unknown, threads, language)?;
+    Ok(snap_segments(samples, segments))
 }
 
 #[cfg(not(feature = "whisper"))]
@@ -1731,6 +1759,274 @@ mod tests {
         silent[44..].fill(0);
         let none = transcribe_audio(&ai, &silent, "wav", None).unwrap();
         assert_eq!(none["segments"].as_array().unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// 40 silent MPEG-1 Layer III frames (128 kbps, 44.1 kHz): about one second.
+    fn silent_mp3() -> Vec<u8> {
+        let mut out = Vec::new();
+        for _ in 0..40 {
+            let mut frame = vec![0u8; 417];
+            frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x64]);
+            out.extend_from_slice(&frame);
+        }
+        out
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_mp3_voicemail_is_decoded_by_the_system() {
+        let dir = temp_dir();
+        let samples = decode_audio(&dir, &silent_mp3(), "mp3").unwrap();
+        // 40 frames of 1152 samples at 44.1 kHz, as 16 kHz samples: about 16 700.
+        assert!(
+            (12_000..22_000).contains(&samples.len()),
+            "{}",
+            samples.len()
+        );
+        assert!(wav::rms(&samples) < SILENT_RMS, "silent audio stays silent");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Runs real media through the real pipeline, on this computer only (no AI service is called):
+    /// a voicemail file and a call recording with separate "you" and "caller" tracks.
+    /// `YF_SPEECH_MODEL_DIR=<folder with ggml-small.bin> YF_VM_FILE=<voicemail.wav>
+    ///  YF_REC_DIR=<call-recordings folder> YF_REC_ID=<recording id>
+    ///  cargo test --features whisper -- --ignored real_media --nocapture`
+    #[cfg(feature = "whisper")]
+    #[test]
+    #[ignore]
+    fn real_media_goes_through_transcription_search_and_stats() {
+        let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        let dir = temp_dir();
+        std::fs::create_dir_all(dir.join("ai-models")).unwrap();
+        std::os::unix::fs::symlink(
+            PathBuf::from(var("YF_SPEECH_MODEL_DIR")).join("ggml-small.bin"),
+            dir.join("ai-models/ggml-small.bin"),
+        )
+        .unwrap();
+        let model = models::find("small").unwrap();
+        let mut store = SqliteCallHistory::open(&dir.join("history.sqlite3")).unwrap();
+        let empty_notes = |summary: &str| {
+            notes::parse_response(&json!({"stop_reason": "tool_use", "content": [{
+                "type": "tool_use", "name": "record_call_notes", "id": "t", "input": {
+                    "summary": summary, "outcome": "", "actionItems": [], "decisions": [],
+                    "followUp": {"subject": "", "body": ""}, "sentiment": "neutral",
+                    "sentimentScore": 0, "topics": [], "coaching": [], "urgency": "low"}}]}))
+            .unwrap()
+        };
+
+        // 1. A voicemail, as the PBX stores it.
+        let voicemail = PathBuf::from(var("YF_VM_FILE"));
+        let started = std::time::Instant::now();
+        let segments = transcribe_voicemail(&dir, model, &voicemail).unwrap();
+        println!(
+            "voicemail: {} segment(s) in {:?}",
+            segments.len(),
+            started.elapsed()
+        );
+        for s in &segments {
+            println!("  [{}-{} ms] {}", s.start_ms, s.end_ms, s.text);
+        }
+        assert!(!segments.is_empty(), "no speech found in the voicemail");
+        assert!(
+            segments
+                .iter()
+                .all(|s| s.speaker == transcript::Speaker::Them)
+        );
+        let text = search_text(&segments, &empty_notes("Notes for the search test."));
+        store
+            .ai_save("vm:test", "voicemail", "[]", "{}", "{}", "small", &text, 1)
+            .unwrap();
+        let word = text
+            .split_whitespace()
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+            .find(|w| w.len() >= 5)
+            .expect("a searchable word")
+            .to_lowercase();
+        let hits = store.ai_search(&word, 10).unwrap();
+        println!("search for {word:?}: {} hit(s)", hits.len());
+        assert!(
+            hits.iter()
+                .any(|h| h.item_id == "vm:test" && h.source == "voicemail")
+        );
+
+        // 2. A two-speaker call recording.
+        let id = var("YF_REC_ID");
+        let recordings = dir.join("call-recordings");
+        std::fs::create_dir_all(&recordings).unwrap();
+        for suffix in [".you.wav", ".them.wav", ".wav"] {
+            std::fs::copy(
+                PathBuf::from(var("YF_REC_DIR")).join(format!("{id}{suffix}")),
+                recordings.join(format!("{id}{suffix}")),
+            )
+            .unwrap();
+        }
+        let started = std::time::Instant::now();
+        let segments = transcribe(&dir, model, &id).unwrap();
+        let stats = transcript::talk_stats(&segments);
+        println!(
+            "recording: {} segment(s) in {:?}; you {:?}%, turns {}, interruptions {}",
+            segments.len(),
+            started.elapsed(),
+            stats.you_percent,
+            stats.turns,
+            stats.interruptions
+        );
+        println!("{}", transcript::plain_text(&segments));
+        assert!(!segments.is_empty(), "no speech found in the recording");
+        assert!(
+            segments.windows(2).all(|w| w[0].start_ms <= w[1].start_ms),
+            "in time order"
+        );
+        let text = search_text(&segments, &empty_notes("Notes for the search test."));
+        store
+            .ai_save("call:test", "call", "[]", "{}", "{}", "small", &text, 2)
+            .unwrap();
+        let word = text
+            .split_whitespace()
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+            .rfind(|w| w.len() >= 5)
+            .expect("a searchable word")
+            .to_lowercase();
+        let hits = store.ai_search(&word, 10).unwrap();
+        println!("search for {word:?}: {} hit(s)", hits.len());
+        assert!(hits.iter().any(|h| h.item_id == "call:test"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A two-person dialogue made with two synthetic voices, one per track, through the real
+    /// two-track pipeline: transcription, speaker order, talk statistics and search.
+    /// `YF_SPEECH_MODEL_DIR=<folder with ggml-small.bin> cargo test --features whisper --
+    ///  --ignored two_speaker --nocapture`
+    #[cfg(all(target_os = "macos", feature = "whisper"))]
+    #[test]
+    #[ignore]
+    fn a_two_speaker_dialogue_keeps_who_said_what() {
+        let dir = temp_dir();
+        std::fs::create_dir_all(dir.join("ai-models")).unwrap();
+        std::os::unix::fs::symlink(
+            PathBuf::from(std::env::var("YF_SPEECH_MODEL_DIR").expect("model folder"))
+                .join("ggml-small.bin"),
+            dir.join("ai-models/ggml-small.bin"),
+        )
+        .unwrap();
+        let model = models::find("small").unwrap();
+        let speak = |voice: &str, text: &str| -> Vec<f32> {
+            let path = dir.join("say.aiff");
+            assert!(
+                std::process::Command::new("/usr/bin/say")
+                    .args(["-v", voice, "-o"])
+                    .arg(&path)
+                    .arg(text)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+            decode_audio(&dir, &std::fs::read(&path).unwrap(), "aiff").unwrap()
+        };
+        let turns = [
+            (
+                true,
+                "Samantha",
+                "Hello, I would like to book a table for four people on Friday evening.",
+            ),
+            (
+                false,
+                "Daniel",
+                "Of course. What time would you like the reservation?",
+            ),
+            (
+                true,
+                "Samantha",
+                "Seven thirty, please. My name is Maria Lopez.",
+            ),
+            (
+                false,
+                "Daniel",
+                "Thank you Maria. Your table is confirmed for Friday at seven thirty.",
+            ),
+        ];
+        let (mut you, mut them) = (Vec::<f32>::new(), Vec::<f32>::new());
+        for (is_you, voice, text) in turns {
+            let spoken = speak(voice, text);
+            let (own, other) = if is_you {
+                (&mut you, &mut them)
+            } else {
+                (&mut them, &mut you)
+            };
+            own.extend_from_slice(&spoken);
+            other.extend(std::iter::repeat_n(0.0, spoken.len()));
+            // A short pause between turns on both tracks.
+            own.extend(std::iter::repeat_n(0.0, 8_000));
+            other.extend(std::iter::repeat_n(0.0, 8_000));
+        }
+        let to_wav = |samples: &[f32]| -> Vec<u8> {
+            let data: Vec<u8> = samples
+                .iter()
+                .flat_map(|s| ((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())
+                .collect();
+            let mut out = Vec::new();
+            out.extend_from_slice(b"RIFF");
+            out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+            out.extend_from_slice(b"WAVEfmt ");
+            out.extend_from_slice(&16u32.to_le_bytes());
+            out.extend_from_slice(&1u16.to_le_bytes());
+            out.extend_from_slice(&1u16.to_le_bytes());
+            out.extend_from_slice(&16_000u32.to_le_bytes());
+            out.extend_from_slice(&32_000u32.to_le_bytes());
+            out.extend_from_slice(&2u16.to_le_bytes());
+            out.extend_from_slice(&16u16.to_le_bytes());
+            out.extend_from_slice(b"data");
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&data);
+            out
+        };
+        let recordings = dir.join("call-recordings");
+        std::fs::create_dir_all(&recordings).unwrap();
+        std::fs::write(recordings.join("dialogue.you.wav"), to_wav(&you)).unwrap();
+        std::fs::write(recordings.join("dialogue.them.wav"), to_wav(&them)).unwrap();
+        let segments = transcribe(&dir, model, "dialogue").unwrap();
+        let stats = transcript::talk_stats(&segments);
+        for s in &segments {
+            println!(
+                "  {:?} {}-{} ms {}",
+                s.speaker, s.start_ms, s.end_ms, s.text
+            );
+        }
+        println!(
+            "you {:?}%, turns {}, interruptions {}",
+            stats.you_percent, stats.turns, stats.interruptions
+        );
+        let said = |who: transcript::Speaker| {
+            segments
+                .iter()
+                .filter(|s| s.speaker == who)
+                .map(|s| s.text.to_lowercase())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let (mine, theirs) = (
+            said(transcript::Speaker::You),
+            said(transcript::Speaker::Them),
+        );
+        assert!(
+            mine.contains("table") && mine.contains("friday") && mine.contains("maria"),
+            "{mine}"
+        );
+        assert!(
+            theirs.contains("time") && theirs.contains("confirmed"),
+            "{theirs}"
+        );
+        assert!(
+            !mine.contains("confirmed") && !theirs.contains("book a table"),
+            "speakers got mixed up"
+        );
+        assert!(segments.windows(2).all(|w| w[0].start_ms <= w[1].start_ms));
+        // Four speaking turns are three switches between the speakers.
+        assert_eq!(stats.turns, 3);
+        assert!(stats.you_percent.is_some_and(|p| (30..=70).contains(&p)));
+        assert_eq!(stats.interruptions, 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

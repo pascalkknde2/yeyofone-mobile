@@ -161,6 +161,18 @@ fn valid_uuid(value: &str) -> bool {
 }
 
 /// A desk to ring: an extension or phone number, with `*` for feature codes.
+/// The file type of a voicemail's audio, from its first bytes: `wav` (RIFF) or `mp3` (an ID3 tag
+/// or an MPEG audio frame).
+fn audio_kind(body: &[u8]) -> Option<&'static str> {
+    match body {
+        [b'R', b'I', b'F', b'F', ..] => Some("wav"),
+        [b'I', b'D', b'3', ..] => Some("mp3"),
+        // An MPEG audio frame starts with eleven set bits.
+        [0xFF, second, ..] if second & 0xE0 == 0xE0 => Some("mp3"),
+        _ => None,
+    }
+}
+
 /// Whether `value` can be an extension name: letters, digits and `* # + . _ -`, 1 to 32 long.
 fn valid_extension(value: &str) -> bool {
     (1..=32).contains(&value.len())
@@ -518,9 +530,12 @@ impl Pbx {
         }
         let dir = self.dir.join("voicemails");
         std::fs::create_dir_all(&dir).map_err(|_| "Couldn't save the voicemail.")?;
-        let path = dir.join(format!("{uuid}.wav"));
-        if path.exists() {
-            return Ok(path);
+        // A message already downloaded, whichever format the PBX stores it in.
+        for extension in ["wav", "mp3"] {
+            let path = dir.join(format!("{uuid}.{extension}"));
+            if path.exists() {
+                return Ok(path);
+            }
         }
         let key = secret_read(KEY_ACCOUNT)
             .map_err(|_| "Add your FusionPBX API key in Settings › AI assistant.")?;
@@ -529,18 +544,16 @@ impl Pbx {
             &key,
             &[("action", "voicemail_audio"), ("uuid", uuid)],
         )?;
-        if status != 200 || body.get(0..4) != Some(b"RIFF") {
-            if body.first() == Some(&b'{') {
-                data_of(status, &body)?;
+        let extension = match (status, audio_kind(&body)) {
+            (200, Some(extension)) => extension,
+            _ => {
+                if body.first() == Some(&b'{') {
+                    data_of(status, &body)?;
+                }
+                return Err("The voicemail audio couldn't be downloaded.".into());
             }
-            return Err(
-                if body.get(0..3) == Some(b"ID3") || body.first() == Some(&0xFF) {
-                    "This voicemail is stored as MP3, which can't be transcribed yet.".into()
-                } else {
-                    "The voicemail audio couldn't be downloaded.".into()
-                },
-            );
-        }
+        };
+        let path = dir.join(format!("{uuid}.{extension}"));
         write_atomically(&path, &body)?;
         Ok(path)
     }
@@ -615,11 +628,13 @@ impl Pbx {
         let data = self.request(&form)?;
         if action == "voicemail_delete" {
             // Drop the downloaded copy and its transcript source too.
-            let _ = std::fs::remove_file(
-                self.dir
-                    .join("voicemails")
-                    .join(format!("{}.wav", uuid.unwrap_or_default())),
-            );
+            for extension in ["wav", "mp3"] {
+                let _ = std::fs::remove_file(
+                    self.dir
+                        .join("voicemails")
+                        .join(format!("{}.{extension}", uuid.unwrap_or_default())),
+                );
+            }
         }
         Ok(clean(&data, 0))
     }
@@ -786,6 +801,24 @@ mod tests {
             pbx.feature("voicemail_mark", Some(id), Some("deleted"), None, None)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn voicemail_audio_is_told_apart_by_its_first_bytes() {
+        assert_eq!(audio_kind(b"RIFF....WAVEfmt "), Some("wav"));
+        assert_eq!(audio_kind(b"ID3\x04\x00"), Some("mp3"));
+        assert_eq!(audio_kind(&[0xFF, 0xFB, 0x90, 0x64]), Some("mp3"));
+        assert_eq!(audio_kind(&[0xFF, 0xF3]), Some("mp3"));
+        for not_audio in [
+            &b"{\"error\":\"x\"}"[..],
+            b"<html>",
+            b"",
+            b"R",
+            &[0xFF],
+            &[0xFF, 0x00],
+        ] {
+            assert_eq!(audio_kind(not_audio), None, "{not_audio:?}");
+        }
     }
 
     #[test]
