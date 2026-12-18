@@ -44,8 +44,15 @@
       "icons/icon.icns",
       "icons/icon.png"
     ],
+    "shortDescription": "YeyoFone desktop softphone",
+    "longDescription": "Desktop softphone for the YeyoFone phone system: calls, voicemail, call recording and team tools.",
     "macOS": {
       "minimumSystemVersion": "13.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libasound2 | libasound2t64", "libsecret-1-0", "gnome-keyring | kwalletmanager | keepassxc"]
+      }
     },
     "resources": {
       "../native/licenses/OpenSSL-Apache-2.0.txt": "licenses/OpenSSL-Apache-2.0.txt",
