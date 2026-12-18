@@ -45,7 +45,7 @@ Initial triage from the 1 December 2026 audits. Each ID links to one assignment.
 | [D10 Voicemail and AI notes](desktop/prompts/D10-voicemail-ai.md) | P1 | In progress | Desktop + PBX | Claude | 2026-12-17 · Real WAV voicemail, a real two-track recording and a two-voice dialogue transcribed, searched and labelled correctly; late-speaker timing bug fixed; MP3 voicemails now decoded on macOS ([evidence](desktop/prompts/D10-voicemail-ai.md#verification)). Open: notes from a live AI service, and an end-to-end run through the app against the PBX add-on. |
 | [D11 Manager monitoring and provider interoperability](desktop/prompts/D11-provider-calls.md) | P1 | Verify | Desktop + PBX | — | — |
 | [D12 Cloud recording recovery](desktop/prompts/D12-cloud-recovery.md) | P2 | Decision | Desktop + recording service | — | — |
-| [D13 macOS release](desktop/prompts/D13-macos-release.md) | P1 | Verify | macOS + CI | — | — |
+| [D13 macOS release](desktop/prompts/D13-macos-release.md) | P1 | In progress | macOS + CI | Claude | 2026-12-17 · Tests now gate packaging and internal builds are marked and published as pre-releases; commands pass locally, workflow not yet run on GitHub ([evidence](desktop/prompts/D13-macos-release.md#verification)). Open: signing and licensing decision, clean Intel and Apple Silicon Mac checks. |
 | [D14 Linux release](desktop/prompts/D14-linux-release.md) | P2 | Verify | Linux | — | — |
 | [D15 Windows release](desktop/prompts/D15-windows-release.md) | P2 | Decision | Windows | — | — |
 | [D16 Product roadmap decisions](desktop/prompts/D16-product-discovery.md) | P2 | Decision | Desktop product | — | — |
