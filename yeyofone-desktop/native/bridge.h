@@ -66,6 +66,8 @@ int32_t yv_account_register(struct YvHandle*, uint64_t token, int32_t renew) YV_
 int32_t yv_registration(struct YvHandle*, uint64_t token, struct YvRegistration*) YV_NOEXCEPT;
 int32_t yv_failure_kind(int32_t status, int32_t sip_code) YV_NOEXCEPT;
 int32_t yv_network_online(void) YV_NOEXCEPT;
+/* Fingerprint of the usable network addresses; 0 when none or unsupported. */
+uint64_t yv_network_signature(void) YV_NOEXCEPT;
 int32_t yv_create(struct YvHandle** output) YV_NOEXCEPT;
 int32_t yv_start(struct YvHandle* handle, uint32_t udp_port) YV_NOEXCEPT;
 int32_t yv_stop(struct YvHandle* handle) YV_NOEXCEPT;

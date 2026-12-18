@@ -230,6 +230,8 @@ unsafe extern "C" {
     fn yv_registration(handle: *mut Opaque, token: u64, output: *mut NativeRegistration) -> i32;
     fn yv_failure_kind(status: i32, code: i32) -> i32;
     fn yv_network_online() -> i32;
+    fn yv_network_signature() -> u64;
+    fn yv_handle_ip_change(handle: *mut Opaque) -> i32;
     fn yv_create(output: *mut *mut Opaque) -> i32;
     fn yv_start(handle: *mut Opaque, port: u32) -> i32;
     fn yv_stop(handle: *mut Opaque) -> i32;
@@ -526,7 +528,13 @@ impl Native {
             // The same local SIP port on every launch keeps the account's Contact stable, so the PBX
             // replaces the previous launch's binding instead of ringing it until it expires.
             // SAFETY: live same-thread handle; numeric arguments only.
-            checked(unsafe { yv_set_account_port(self.handle.as_ptr(), token, u32::from(stable_sip_port(&account.id))) })?;
+            checked(unsafe {
+                yv_set_account_port(
+                    self.handle.as_ptr(),
+                    token,
+                    u32::from(stable_sip_port(&account.id)),
+                )
+            })?;
             if account.uses_nat_settings() {
                 return self.add_account_with_network(&config, account, turn_password);
             }
@@ -635,6 +643,21 @@ impl Native {
             1 => Some(true),
             _ => None,
         }
+    }
+    /// A fingerprint of the usable network addresses; `None` when there are none or the platform
+    /// can't tell.
+    pub fn network_signature() -> Option<u64> {
+        // SAFETY: bounded OS interface enumeration; no native engine state/pointers.
+        match unsafe { yv_network_signature() } {
+            0 => None,
+            signature => Some(signature),
+        }
+    }
+    /// Tells the engine its network changed: it re-registers and moves live calls to the new
+    /// address instead of dropping them.
+    pub fn handle_ip_change(&mut self) -> Result<(), i32> {
+        // SAFETY: the handle is live and used only from its owner thread (`Rc` marker).
+        checked(unsafe { yv_handle_ip_change(self.handle.as_ptr()) })
     }
     pub fn create() -> Result<Self, i32> {
         let mut output = std::ptr::null_mut();

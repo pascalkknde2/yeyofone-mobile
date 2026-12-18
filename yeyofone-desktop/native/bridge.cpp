@@ -31,6 +31,8 @@
 #ifndef _WIN32
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <sys/socket.h>
 #endif
 
@@ -725,6 +727,44 @@ extern "C" int32_t yv_network_online() noexcept {
     freeifaddrs(list);return up ? 1 : 0;
 #else
     return -1; // No unsupported-platform connectivity claim.
+#endif
+}
+// A fingerprint of the addresses calls can use, so a switch between two live networks (Ethernet
+// to Wi-Fi, a new Wi-Fi, a VPN coming up) is noticed even though "something is online" throughout.
+// Loopback, IPv6 link-local and the system's internal interfaces are left out, as they change
+// without any change in how this Mac reaches the PBX. Zero means none or not supported.
+extern "C" uint64_t yv_network_signature() noexcept {
+#ifndef _WIN32
+    ifaddrs* list=nullptr;
+    if (getifaddrs(&list) != 0) return 0;
+    std::set<std::string> entries;
+    for (auto* i=list;i;i=i->ifa_next) {
+        if (!i->ifa_addr || !(i->ifa_flags & IFF_UP) || !(i->ifa_flags & IFF_RUNNING) || (i->ifa_flags & IFF_LOOPBACK)) continue;
+        const std::string name=i->ifa_name?i->ifa_name:"";
+        static const char* const internal[]={"awdl","llw","anpi","ap","gif","stf","bridge","p2p","vmnet","vboxnet","docker","veth"};
+        bool skip=false;
+        for (const char* prefix:internal) if (name.rfind(prefix,0)==0) {skip=true;break;}
+        if (skip) continue;
+        char text[INET6_ADDRSTRLEN]{};
+        if (i->ifa_addr->sa_family==AF_INET) {
+            if (!inet_ntop(AF_INET,&reinterpret_cast<const sockaddr_in*>(i->ifa_addr)->sin_addr,text,sizeof(text))) continue;
+            if (std::strncmp(text,"169.254.",8)==0) continue; // self-assigned: no network behind it
+        } else if (i->ifa_addr->sa_family==AF_INET6) {
+            const auto& a=reinterpret_cast<const sockaddr_in6*>(i->ifa_addr)->sin6_addr;
+            if (IN6_IS_ADDR_LINKLOCAL(&a)||IN6_IS_ADDR_LOOPBACK(&a)) continue;
+            if (!inet_ntop(AF_INET6,&a,text,sizeof(text))) continue;
+        } else continue;
+        entries.insert(name+"/"+text);
+    }
+    freeifaddrs(list);
+    uint64_t hash=1469598103934665603ULL; // FNV-1a over the sorted entries
+    for (const auto& entry:entries) {
+        for (unsigned char c:entry) {hash^=c;hash*=1099511628211ULL;}
+        hash^=0xFF;hash*=1099511628211ULL;
+    }
+    return entries.empty()?0:hash;
+#else
+    return 0;
 #endif
 }
 extern "C" int32_t yv_account_add(YvHandle* h, const YvAccountConfig* c) noexcept {
