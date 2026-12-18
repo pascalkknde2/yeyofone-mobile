@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -141,8 +142,15 @@ fun OutgoingCallScreen(
             IconButton(onClick = onNavigateBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cd_back), tint = CallTextPrimary)
             }
-            IconButton(onClick = { onHoldChange(!media.held) }) {
-                Icon(if (media.held) Icons.Default.PlayArrow else Icons.Default.Pause, stringResource(if (media.held) R.string.resume else R.string.hold), tint = if (media.held) AccentBlue else CallTextPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The first RTCP reports of a call are unreliable (hundreds of ms of round trip), so wait a few seconds.
+                val rating = quality?.rating()?.takeIf { elapsedSeconds >= 6 }
+                if (rating != null && !media.held) {
+                    QualityIcon(rating, quality)
+                }
+                IconButton(onClick = { onHoldChange(!media.held) }) {
+                    Icon(if (media.held) Icons.Default.PlayArrow else Icons.Default.Pause, stringResource(if (media.held) R.string.resume else R.string.hold), tint = if (media.held) AccentBlue else CallTextPrimary)
+                }
             }
         }
 
@@ -159,12 +167,6 @@ fun OutgoingCallScreen(
             if (protection != null && !media.held) {
                 Spacer(Modifier.height(12.dp))
                 ProtectionChip(protection)
-            }
-            // The first RTCP reports of a call are unreliable (hundreds of ms of round trip), so wait a few seconds.
-            val rating = quality?.rating()?.takeIf { elapsedSeconds >= 6 }
-            if (rating != null && !media.held) {
-                Spacer(Modifier.height(12.dp))
-                QualityChip(rating, quality)
             }
             if (recording) {
                 Spacer(Modifier.height(16.dp))
@@ -258,7 +260,7 @@ private fun ProtectionChip(protection: Protection) {
 }
 
 @Composable
-private fun QualityChip(rating: QualityRating, quality: CallQuality?) {
+private fun QualityIcon(rating: QualityRating, quality: CallQuality?) {
     val color = when (rating) {
         QualityRating.GOOD -> if (Palette.isDark) AccentGreen else Color(0xFF047857)
         QualityRating.FAIR -> if (Palette.isDark) AccentOrange else Color(0xFFB45309)
@@ -276,15 +278,12 @@ private fun QualityChip(rating: QualityRating, quality: CallQuality?) {
         quality?.jitterMs?.let { stringResource(R.string.call_quality_jitter, it) },
         quality?.lossPercent?.let { stringResource(R.string.call_quality_loss, String.format(java.util.Locale.getDefault(), "%.1f", it)) },
     ).joinToString(" · ")
-    Row(
-        Modifier.clip(RoundedCornerShape(20.dp)).background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.size(8.dp).background(color, CircleShape))
-        Text(listOf(label, details).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
-    }
+    Icon(
+        Icons.Default.SignalCellularAlt,
+        contentDescription = listOf(label, details).filter { it.isNotEmpty() }.joinToString(" · "),
+        tint = color,
+        modifier = Modifier.size(24.dp),
+    )
 }
 
 @Composable
