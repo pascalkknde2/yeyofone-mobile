@@ -6,7 +6,7 @@ Linux is a target of the shared Tauri desktop app. The initial target is Linux x
 
 Use a native x86_64 Linux build host. Install the Tauri Linux development dependencies for your distribution, including GTK/WebKitGTK 4.1, ALSA development headers, a C/C++ toolchain, Perl, Python 3.12+, and CMake 4.1.2. The user session also needs a Secret Service implementation available over D-Bus (for example, GNOME Keyring or a compatible service); YeyoFone does not store credentials in plaintext if the service is unavailable.
 
-The upstream Tauri prerequisite list is at <https://v2.tauri.app/start/prerequisites/>. On Debian/Ubuntu, the core packages include `libwebkit2gtk-4.1-dev`, `build-essential`, `curl`, `wget`, `file`, `libxdo-dev`, `libssl-dev`, `librsvg2-dev`, `libayatana-appindicator3-dev`, and `libasound2-dev`.
+The upstream Tauri prerequisite list is at <https://v2.tauri.app/start/prerequisites/>. On Debian/Ubuntu, the core packages include `libwebkit2gtk-4.1-dev`, `build-essential`, `curl`, `wget`, `file`, `libxdo-dev`, `libssl-dev`, `librsvg2-dev`, `libayatana-appindicator3-dev`, and `libasound2-dev`. The speech-to-text crate also needs `libclang-dev` (found 2026-12-18: without it the build stops in `whisper-rs-sys`), and Python 3.12 (Ubuntu 22.04 needs the deadsnakes repository).
 
 ## Build
 
@@ -34,3 +34,12 @@ The Debian package should be written under `target/release/bundle/deb/`. Tauri's
 - Run the native CTest and Rust checks on Linux CI, then perform real-device audio and SIP interoperability checks. macOS results do not establish Linux support.
 
 Tauri can also generate AppImage, RPM, Snap and Flatpak bundles; each format needs its own packaging and runtime verification before being advertised.
+
+## Verification log (2026-12-18, Ubuntu 22.04 x86-64 in a container)
+
+- Built with the commands above on Ubuntu 22.04: native engine and its CTest passed (2 of 2), `YeyoFone_0.1.0_amd64.deb` (11.1 MiB) produced. The first build attempt failed until `libclang-dev` was installed. Cold build time was long: about 30 min for `bun install` on a slow network and 26 min for the Rust release build.
+- The binary needs glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+).
+- The package carries the four licence texts, a desktop entry and four icon sizes.
+- Clean install on plain Ubuntu 22.04 succeeded and `ldd` showed no missing libraries, but the package declared only WebKit and GTK; audio (`libasound`) and credentials (`libsecret`) arrived through WebKit's own dependencies. The deb now declares them (see `tauri.conf.json`); that change is not yet rebuilt.
+- The installed app started under a virtual display with a session D-Bus and stayed up for 20 s.
+- Not verified: Secret Service save/read/delete through the app, real microphone and speaker, registration and calls from a Linux machine, upgrade and uninstall, Debian 12 or other distributions, AppImage/RPM. A real desktop session is needed for audio.
