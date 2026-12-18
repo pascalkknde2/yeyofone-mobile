@@ -2,6 +2,252 @@ export const translations: Record<
   string,
   Record<"fr" | "es" | "de", string>
 > = {
+  "Transcription runs in the YeyoFone desktop app.": {
+    fr: "La transcription fonctionne dans l’application de bureau YeyoFone.",
+    es: "La transcripción funciona en la aplicación de escritorio de YeyoFone.",
+    de: "Die Transkription läuft in der YeyoFone-Desktop-App.",
+  },
+  "Turn speech into text for dictation, meetings and subtitles. It runs on this computer: the audio is never uploaded.":
+    {
+      fr: "Transformez la parole en texte pour la dictée, les réunions et les sous-titres. Tout se passe sur cet ordinateur : l’audio n’est jamais envoyé.",
+      es: "Convierta la voz en texto para dictado, reuniones y subtítulos. Todo ocurre en este ordenador: el audio nunca se sube.",
+      de: "Wandeln Sie Sprache in Text um – für Diktate, Besprechungen und Untertitel. Alles läuft auf diesem Computer: Das Audio wird nie hochgeladen.",
+    },
+  "Download a speech model first.": {
+    fr: "Téléchargez d’abord un modèle vocal.",
+    es: "Descargue primero un modelo de voz.",
+    de: "Laden Sie zuerst ein Sprachmodell herunter.",
+  },
+  Dictation: {
+    fr: "Dictée",
+    es: "Dictado",
+    de: "Diktat",
+  },
+  "Meetings and files": {
+    fr: "Réunions et fichiers",
+    es: "Reuniones y archivos",
+    de: "Besprechungen und Dateien",
+  },
+  "Start dictating": {
+    fr: "Commencer la dictée",
+    es: "Empezar a dictar",
+    de: "Diktat starten",
+  },
+  "Record a meeting": {
+    fr: "Enregistrer une réunion",
+    es: "Grabar una reunión",
+    de: "Besprechung aufnehmen",
+  },
+  "Meeting recording": {
+    fr: "Enregistrement de réunion",
+    es: "Grabación de reunión",
+    de: "Besprechungsaufnahme",
+  },
+  Stop: {
+    fr: "Arrêter",
+    es: "Detener",
+    de: "Stopp",
+  },
+  "Choose an audio or video file": {
+    fr: "Choisir un fichier audio ou vidéo",
+    es: "Elegir un archivo de audio o vídeo",
+    de: "Audio- oder Videodatei wählen",
+  },
+  "Detect automatically": {
+    fr: "Détecter automatiquement",
+    es: "Detectar automáticamente",
+    de: "Automatisch erkennen",
+  },
+  "Copy the text when it's ready": {
+    fr: "Copier le texte dès qu’il est prêt",
+    es: "Copiar el texto cuando esté listo",
+    de: "Text kopieren, sobald er fertig ist",
+  },
+  "Microphone level": {
+    fr: "Niveau du microphone",
+    es: "Nivel del micrófono",
+    de: "Mikrofonpegel",
+  },
+  "Transcribing on this computer… long recordings can take a few minutes.": {
+    fr: "Transcription sur cet ordinateur… les longs enregistrements peuvent prendre quelques minutes.",
+    es: "Transcribiendo en este ordenador… las grabaciones largas pueden tardar unos minutos.",
+    de: "Transkription auf diesem Computer … lange Aufnahmen können einige Minuten dauern.",
+  },
+  "Dictated text": {
+    fr: "Texte dicté",
+    es: "Texto dictado",
+    de: "Diktierter Text",
+  },
+  "Copied.": {
+    fr: "Copié.",
+    es: "Copiado.",
+    de: "Kopiert.",
+  },
+  "Save as text file": {
+    fr: "Enregistrer en fichier texte",
+    es: "Guardar como archivo de texto",
+    de: "Als Textdatei speichern",
+  },
+  "Subtitles (.srt)": {
+    fr: "Sous-titres (.srt)",
+    es: "Subtítulos (.srt)",
+    de: "Untertitel (.srt)",
+  },
+  "Subtitles (.vtt)": {
+    fr: "Sous-titres (.vtt)",
+    es: "Subtítulos (.vtt)",
+    de: "Untertitel (.vtt)",
+  },
+  "Text (.txt)": {
+    fr: "Texte (.txt)",
+    es: "Texto (.txt)",
+    de: "Text (.txt)",
+  },
+  "Saved to Downloads:": {
+    fr: "Enregistré dans Téléchargements :",
+    es: "Guardado en Descargas:",
+    de: "In Downloads gespeichert:",
+  },
+  "No speech was found.": {
+    fr: "Aucune parole n’a été trouvée.",
+    es: "No se encontró ningún habla.",
+    de: "Es wurde keine Sprache gefunden.",
+  },
+  "That was too short to transcribe.": {
+    fr: "C’était trop court pour être transcrit.",
+    es: "Fue demasiado corto para transcribirlo.",
+    de: "Das war zu kurz zum Transkribieren.",
+  },
+  "Microphone access was refused. Allow it in System Settings › Privacy & Security › Microphone.":
+    {
+      fr: "L’accès au microphone a été refusé. Autorisez-le dans Réglages Système › Confidentialité et sécurité › Microphone.",
+      es: "Se denegó el acceso al micrófono. Permítalo en Ajustes del Sistema › Privacidad y seguridad › Micrófono.",
+      de: "Der Mikrofonzugriff wurde verweigert. Erlauben Sie ihn unter Systemeinstellungen › Datenschutz & Sicherheit › Mikrofon.",
+    },
+  "Transcription failed.": {
+    fr: "La transcription a échoué.",
+    es: "La transcripción falló.",
+    de: "Die Transkription ist fehlgeschlagen.",
+  },
+  "The microphone couldn't start.": {
+    fr: "Le microphone n’a pas pu démarrer.",
+    es: "No se pudo iniciar el micrófono.",
+    de: "Das Mikrofon konnte nicht gestartet werden.",
+  },
+  "That file couldn't be read.": {
+    fr: "Ce fichier n’a pas pu être lu.",
+    es: "No se pudo leer ese archivo.",
+    de: "Diese Datei konnte nicht gelesen werden.",
+  },
+  "The file couldn't be saved.": {
+    fr: "Le fichier n’a pas pu être enregistré.",
+    es: "No se pudo guardar el archivo.",
+    de: "Die Datei konnte nicht gespeichert werden.",
+  },
+  "Copying isn't available here. Select the text and copy it.": {
+    fr: "La copie n’est pas disponible ici. Sélectionnez le texte et copiez-le.",
+    es: "Copiar no está disponible aquí. Seleccione el texto y cópielo.",
+    de: "Kopieren ist hier nicht verfügbar. Markieren Sie den Text und kopieren Sie ihn.",
+  },
+  "Calls are transcribed on this Mac and the notes are written on this computer. Nothing leaves it.":
+    {
+      fr: "Les appels sont transcrits sur ce Mac et les notes sont rédigées sur cet ordinateur. Rien n’en sort.",
+      es: "Las llamadas se transcriben en este Mac y las notas se escriben en este ordenador. Nada sale de él.",
+      de: "Anrufe werden auf diesem Mac transkribiert und die Notizen auf diesem Computer geschrieben. Nichts verlässt ihn.",
+    },
+  "Calls are transcribed on this Mac; audio never leaves it. Only the text transcript is sent to":
+    {
+      fr: "Les appels sont transcrits sur ce Mac ; l’audio ne le quitte jamais. Seule la transcription écrite est envoyée à",
+      es: "Las llamadas se transcriben en este Mac; el audio nunca sale de él. Solo la transcripción de texto se envía a",
+      de: "Anrufe werden auf diesem Mac transkribiert; das Audio verlässt ihn nie. Nur das Textprotokoll wird gesendet an",
+    },
+  "to write notes.": {
+    fr: "pour rédiger les notes.",
+    es: "para escribir las notas.",
+    de: "um Notizen zu schreiben.",
+  },
+  "AI service": {
+    fr: "Service d’IA",
+    es: "Servicio de IA",
+    de: "KI-Dienst",
+  },
+  "On this computer": {
+    fr: "Sur cet ordinateur",
+    es: "En este ordenador",
+    de: "Auf diesem Computer",
+  },
+  "Key saved": {
+    fr: "Clé enregistrée",
+    es: "Clave guardada",
+    de: "Schlüssel gespeichert",
+  },
+  "Key needed": {
+    fr: "Clé requise",
+    es: "Clave necesaria",
+    de: "Schlüssel erforderlich",
+  },
+  "API key": {
+    fr: "clé API",
+    es: "clave API",
+    de: "API-Schlüssel",
+  },
+  "Create one at": {
+    fr: "Créez-en une sur",
+    es: "Cree una en",
+    de: "Erstellen Sie einen auf",
+  },
+  "Another model…": {
+    fr: "Un autre modèle…",
+    es: "Otro modelo…",
+    de: "Anderes Modell…",
+  },
+  "Model name": {
+    fr: "Nom du modèle",
+    es: "Nombre del modelo",
+    de: "Modellname",
+  },
+  "Type the model's name exactly as the service lists it.": {
+    fr: "Saisissez le nom du modèle exactement comme le service l’indique.",
+    es: "Escriba el nombre del modelo exactamente como lo indica el servicio.",
+    de: "Geben Sie den Modellnamen genau so ein, wie der Dienst ihn aufführt.",
+  },
+  "Check the connection": {
+    fr: "Vérifier la connexion",
+    es: "Comprobar la conexión",
+    de: "Verbindung prüfen",
+  },
+  "It works.": {
+    fr: "Ça fonctionne.",
+    es: "Funciona.",
+    de: "Es funktioniert.",
+  },
+  "Sends a short made-up conversation to the service.": {
+    fr: "Envoie une courte conversation fictive au service.",
+    es: "Envía una breve conversación inventada al servicio.",
+    de: "Sendet ein kurzes erfundenes Gespräch an den Dienst.",
+  },
+  Test: {
+    fr: "Tester",
+    es: "Probar",
+    de: "Testen",
+  },
+  "Choose an AI service, add its key if it needs one, and download a speech model to turn on AI notes.":
+    {
+      fr: "Choisissez un service d’IA, ajoutez sa clé si besoin, et téléchargez un modèle vocal pour activer les notes IA.",
+      es: "Elija un servicio de IA, añada su clave si la necesita y descargue un modelo de voz para activar las notas de IA.",
+      de: "Wählen Sie einen KI-Dienst, fügen Sie bei Bedarf seinen Schlüssel hinzu und laden Sie ein Sprachmodell herunter, um KI-Notizen zu aktivieren.",
+    },
+  "Set up AI notes first: choose an AI service, add its key if it needs one, and download a speech model.":
+    {
+      fr: "Configurez d’abord les notes IA : choisissez un service d’IA, ajoutez sa clé si besoin, et téléchargez un modèle vocal.",
+      es: "Configure primero las notas de IA: elija un servicio de IA, añada su clave si la necesita y descargue un modelo de voz.",
+      de: "Richten Sie zuerst KI-Notizen ein: Wählen Sie einen KI-Dienst, fügen Sie bei Bedarf seinen Schlüssel hinzu und laden Sie ein Sprachmodell herunter.",
+    },
+  "The AI is writing the notes…": {
+    fr: "L’IA rédige les notes…",
+    es: "La IA está escribiendo las notas…",
+    de: "Die KI schreibt die Notizen…",
+  },
   "Call waiting": {
     fr: "Appel en attente",
     es: "Llamada en espera",

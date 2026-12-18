@@ -153,6 +153,8 @@ fn main() {
             recording_file_command,
             recording_cloud_command,
             ai::ai_command,
+            ai::ai_transcribe,
+            ai::ai_export,
             pbx_command
         ])
         .build(tauri::generate_context!())

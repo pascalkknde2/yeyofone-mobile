@@ -16,6 +16,8 @@
     "allow-recording-file-command",
     "allow-recording-cloud-command",
     "allow-ai-command",
+    "allow-ai-transcribe",
+    "allow-ai-export",
     "allow-pbx-command",
     "core:event:allow-listen",
     "core:event:allow-unlisten"

@@ -18,6 +18,7 @@ import { Voicemail } from "./Voicemail";
 import { ConferenceRoom } from "./ConferenceRoom";
 import { AiInsights } from "./AiInsights";
 import { AiSettings } from "./AiSettings";
+import { Transcribe } from "./Transcribe";
 import { AutoRecorder } from "./AutoRecorder";
 import { LiveCalls } from "./LiveCalls";
 import { PhoneSystem } from "./PhoneSystem";
@@ -54,6 +55,7 @@ type IconName =
   | "arrow"
   | "conference"
   | "sparkles"
+  | "mic"
   | "headphones";
 // Icon paths from Lucide (https://lucide.dev, ISC License); see LICENSES-THIRD-PARTY.md.
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
@@ -113,6 +115,13 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     ),
     headphones: (
       <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
+    ),
+    mic: (
+      <>
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+        <line x1="12" x2="12" y1="19" y2="22" />
+      </>
     ),
     sparkles: (
       <>
@@ -458,6 +467,7 @@ function App() {
               ["Voicemail", "voicemail"],
               ["Statistics", "chart"],
               ["AI insights", "sparkles"],
+              ["Transcribe", "mic"],
               ["Live calls", "headphones"],
               ["Phone system", "users"],
               ["Settings", "settings"],
@@ -548,6 +558,8 @@ function App() {
           <PhoneSystem onSettings={() => setPage("Settings")} />
         ) : page === "AI insights" ? (
           <AiInsights onSettings={() => setPage("Settings")} />
+        ) : page === "Transcribe" ? (
+          <Transcribe onSettings={() => setPage("Settings")} />
         ) : page === "Statistics" ? (
           <div className="dashboard-grid">
             <div className="left-column">
