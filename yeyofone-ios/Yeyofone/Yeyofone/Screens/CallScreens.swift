@@ -23,6 +23,11 @@ struct OutgoingCallScreen: View {
                 .accessibilityLabel("Back")
                 .hidden()
                 Spacer()
+                // The first RTCP reports of a call are unreliable (hundreds of ms of round trip), so wait a few seconds.
+                if !session.held, let connectedAt = session.connectedAt, Date().timeIntervalSince(connectedAt) > 6,
+                   let quality = store.callQualities[session.token], let rating = quality.rating {
+                    QualityIcon(rating: rating, quality: quality)
+                }
                 Button { store.setHeld(!session.held) } label: {
                     Image(systemName: session.held ? "play.fill" : "pause.fill")
                         .foregroundStyle(session.held ? Palette.accentBlue : Palette.textPrimary)
@@ -43,11 +48,6 @@ struct OutgoingCallScreen: View {
                     if !session.held, let protection = CallProtection.of(tls: store.callOverTLS(session),
                                                                          srtp: store.callQualities[session.token]?.srtpActive) {
                         ProtectionChip(protection: protection)
-                    }
-                    // The first RTCP reports of a call are unreliable (hundreds of ms of round trip), so wait a few seconds.
-                    if !session.held, let connectedAt = session.connectedAt, Date().timeIntervalSince(connectedAt) > 6,
-                       let quality = store.callQualities[session.token], let rating = quality.rating {
-                        QualityChip(rating: rating, quality: quality)
                     }
                     if session.recording {
                         HStack(spacing: 8) {
@@ -140,8 +140,8 @@ private struct ProtectionChip: View {
     }
 }
 
-/// A one-line verdict on the call's audio with the numbers behind it.
-private struct QualityChip: View {
+/// A signal icon coloured by the call's audio quality; the numbers behind it are in its accessibility label.
+private struct QualityIcon: View {
     let rating: CallQuality.Rating
     let quality: CallQuality
 
@@ -161,15 +161,11 @@ private struct QualityChip: View {
             quality.jitterMs.map { String(localized: "jitter \($0) ms") },
             quality.lossPercent.map { String(localized: "\($0.formatted(.number.precision(.fractionLength(1))))% lost") },
         ].compactMap { $0 }
-        HStack(spacing: 8) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(([label] + details).joined(separator: " · "))
-                .appFont(size: 12, weight: .bold)
-                .foregroundStyle(color)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 6)
-        .background(Capsule().fill(color.opacity(0.12)))
-        .accessibilityElement(children: .combine)
+        Image(systemName: "cellularbars")
+            .foregroundStyle(color)
+            .frame(width: 32, height: 48)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(([label] + details).joined(separator: " · "))
     }
 }
 
