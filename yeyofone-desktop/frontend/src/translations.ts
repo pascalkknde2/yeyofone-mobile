@@ -3381,4 +3381,90 @@ export const translations: Record<
     es: "El equipo no aceptó el cambio. Inténtalo de nuevo.",
     de: "Der Computer hat die Änderung nicht übernommen. Versuchen Sie es erneut.",
   },
+  "Add contact": {
+    fr: "Ajouter un contact",
+    es: "Añadir contacto",
+    de: "Kontakt hinzufügen",
+  },
+  "Kept on this computer only.": {
+    fr: "Conservés uniquement sur cet ordinateur.",
+    es: "Se guardan solo en este equipo.",
+    de: "Nur auf diesem Computer gespeichert.",
+  },
+  "Your contacts could not be saved on this computer.": {
+    fr: "Vos contacts n’ont pas pu être enregistrés sur cet ordinateur.",
+    es: "No se pudieron guardar tus contactos en este equipo.",
+    de: "Ihre Kontakte konnten auf diesem Computer nicht gespeichert werden.",
+  },
+  Number: {
+    fr: "Numéro",
+    es: "Número",
+    de: "Nummer",
+  },
+  "Email (optional)": {
+    fr: "E-mail (facultatif)",
+    es: "Correo (opcional)",
+    de: "E-Mail (optional)",
+  },
+  "Note (optional)": {
+    fr: "Note (facultatif)",
+    es: "Nota (opcional)",
+    de: "Notiz (optional)",
+  },
+  "Enter a name of up to 80 characters.": {
+    fr: "Saisissez un nom de 80 caractères au maximum.",
+    es: "Escribe un nombre de hasta 80 caracteres.",
+    de: "Geben Sie einen Namen mit höchstens 80 Zeichen ein.",
+  },
+  "Enter a phone number, such as +44 20 7946 0000 or 1005.": {
+    fr: "Saisissez un numéro de téléphone, par exemple +44 20 7946 0000 ou 1005.",
+    es: "Escribe un número de teléfono, como +44 20 7946 0000 o 1005.",
+    de: "Geben Sie eine Telefonnummer ein, z. B. +44 20 7946 0000 oder 1005.",
+  },
+  "Save contact": {
+    fr: "Enregistrer le contact",
+    es: "Guardar contacto",
+    de: "Kontakt speichern",
+  },
+  "No contacts yet": {
+    fr: "Aucun contact pour l’instant",
+    es: "Aún no hay contactos",
+    de: "Noch keine Kontakte",
+  },
+  "Add a contact to call it in one click.": {
+    fr: "Ajoutez un contact pour l’appeler en un clic.",
+    es: "Añade un contacto para llamarlo con un clic.",
+    de: "Fügen Sie einen Kontakt hinzu, um ihn mit einem Klick anzurufen.",
+  },
+  "No contacts match your search.": {
+    fr: "Aucun contact ne correspond à votre recherche.",
+    es: "Ningún contacto coincide con tu búsqueda.",
+    de: "Kein Kontakt entspricht Ihrer Suche.",
+  },
+  "Confirm delete": {
+    fr: "Confirmer la suppression",
+    es: "Confirmar eliminación",
+    de: "Löschen bestätigen",
+  },
+  "Operator status is not available": {
+    fr: "Le statut des opérateurs n’est pas disponible",
+    es: "El estado de los operadores no está disponible",
+    de: "Der Operatorstatus ist nicht verfügbar",
+  },
+  "Who is online and how many calls wait in a queue come from your phone system, which does not provide them to this app yet.":
+    {
+      fr: "Qui est en ligne et combien d’appels attendent dans une file proviennent de votre système téléphonique, qui ne les fournit pas encore à cette application.",
+      es: "Quién está en línea y cuántas llamadas esperan en una cola vienen de tu sistema telefónico, que aún no los ofrece a esta aplicación.",
+      de: "Wer online ist und wie viele Anrufe in einer Warteschlange warten, kommt von Ihrer Telefonanlage, die diese Angaben der App noch nicht liefert.",
+    },
+  Edit: {
+    fr: "Modifier",
+    es: "Editar",
+    de: "Bearbeiten",
+  },
+  Delete: {
+    fr: "Supprimer",
+    es: "Eliminar",
+    de: "Löschen",
+  },
 };

@@ -12,6 +12,7 @@ import { Dialer } from "./Dialer";
 import { CallBar, type CallTool } from "./CallBar";
 import { IncomingCall } from "./IncomingCall";
 import { QuitGuard } from "./QuitGuard";
+import { ContactsPage, OperatorsUnavailable } from "./Contacts";
 import { LaunchAtLogin } from "./LaunchAtLogin";
 import { ConferenceHost } from "./ConferenceHost";
 import { HandoffBanner } from "./HandoffBanner";
@@ -838,6 +839,13 @@ function App() {
               </section>
             </div>
           </div>
+        ) : page === "Contacts" && !sample ? (
+          <ContactsPage
+            search={search}
+            onCall={(number) => setDialer(number)}
+          />
+        ) : page === "Operators" && !sample ? (
+          <OperatorsUnavailable />
         ) : page === "Contacts" ? (
           <div className="contact-page">
             <p className="ws-sample-note" role="note">
