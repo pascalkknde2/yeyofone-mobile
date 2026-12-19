@@ -71,9 +71,9 @@ fun ChatScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
-    ) { _ ->
+    ) { paddingValues ->
         // The header owns the status-bar inset and the input bar the navigation-bar inset.
-        Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxSize().imePadding().padding(paddingValues)) {
             val contact = state.contact
                 ?: ChatContact("", stringResource(R.string.chat_navigation), statusText = "")
             ChatHeader(contact, onBack, onVoiceCall, onVideoCall)

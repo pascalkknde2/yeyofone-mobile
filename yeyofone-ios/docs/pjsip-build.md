@@ -89,7 +89,7 @@ Each test launches the app with `-YFResetData`, which in debug builds deletes sa
 
 ## Not yet supported
 
-- **Call waiting:** the shared bridge answers a second incoming call with 486 Busy Here.
+- **Call waiting:** implemented in the iOS app and CallKit integration. The active call is held while the waiting call is accepted; Hold & Accept, End & Accept, swap, and ending the held call are supported. The physical-device UI test is available as `VoiceMatrixDeviceTests/testCallWaiting`.
 - **Incoming calls while the app is suspended:** these need PushKit VoIP push, which requires a paid Apple Developer Program membership. CallKit already handles every call the app receives while it's running.
 
 ## Licence gate
