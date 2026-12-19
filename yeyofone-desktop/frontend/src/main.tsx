@@ -5,6 +5,7 @@ import { useTheme } from "./theme";
 import { useLanguage, LanguageProvider, LanguageSelector } from "./i18n";
 import { useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import "@fontsource-variable/inter";
 import "./theme-colors.css";
 import "./style.css";
 import "./sidebar.css";
@@ -38,6 +39,8 @@ import {
   type CallingFeature,
 } from "./CallingFeatures";
 import logoUrl from "./assets/yeyofone-logo.svg";
+// Last, so it wins over the per-screen sheets (including those the imports above pull in).
+import "./platform.css";
 
 type IconName =
   | "grid"

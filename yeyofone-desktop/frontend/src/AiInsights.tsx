@@ -45,7 +45,7 @@ export function AiInsights({ onSettings }: { onSettings: () => void }) {
 
   return (
     <section className="standalone ai-insights">
-      <h1>✦ {t("AI insights")}</h1>
+      <h1>{t("AI insights")}</h1>
       <p className="ai-insights__intro">
         {t(
           "How calls are going, from the AI notes of recorded calls: mood, talk balance, recurring topics and coaching.",

@@ -306,7 +306,7 @@ export function CallHistory({ search = "" }: { search?: string }) {
       )}
       {callHits.length > 0 && (
         <div className="ai-search-hits">
-          <h2>✦ {t("Said on calls")}</h2>
+          <h2>{t("Said on calls")}</h2>
           {callHits.map((hit) => {
             const row = rows.find((r) => r.id === hit.id)!;
             return (
@@ -389,7 +389,6 @@ export function CallHistory({ search = "" }: { search?: string }) {
                       title={t("AI notes")}
                       onClick={() => setNotesFor(row)}
                     >
-                      ✦{" "}
                       {t(
                         !notes[row.id]
                           ? "AI notes"

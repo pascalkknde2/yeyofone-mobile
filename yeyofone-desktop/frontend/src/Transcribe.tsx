@@ -202,7 +202,7 @@ export function Transcribe({ onSettings }: { onSettings: () => void }) {
 
   return (
     <section className="standalone transcribe">
-      <h1>🎙 {t("Transcribe")}</h1>
+      <h1>{t("Transcribe")}</h1>
       <p className="ai-insights__intro">
         {t(
           "Turn speech into text for dictation, meetings and subtitles. It runs on this computer: the audio is never uploaded.",
