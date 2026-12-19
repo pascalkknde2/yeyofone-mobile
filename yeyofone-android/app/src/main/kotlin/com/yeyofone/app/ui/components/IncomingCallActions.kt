@@ -3,6 +3,8 @@ package com.yeyofone.app.ui.components
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,15 +43,19 @@ fun PrimaryCallActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    // The ripple is drawn on the circle; on the whole column it flashes as a square.
+    val interaction = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.alpha(if (enabled) 1f else 0.45f).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier = modifier.alpha(if (enabled) 1f else 0.45f)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         Box(
             Modifier.size(72.dp)
                 .shadow(8.dp, CircleShape, ambientColor = backgroundColor.copy(alpha = 0.3f), spotColor = backgroundColor.copy(alpha = 0.3f))
                 .clip(CircleShape)
-                .background(backgroundColor),
+                .background(backgroundColor)
+                .indication(interaction, ripple()),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, null, tint = Color.White, modifier = Modifier.size(32.dp))
@@ -59,11 +67,16 @@ fun PrimaryCallActionButton(
 
 @Composable
 fun SecondaryCallActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+    ) {
         Box(
             Modifier.size(56.dp).shadow(if (Palette.isDark) 0.dp else 4.dp, CircleShape).clip(CircleShape)
                 .background(if (Palette.isDark) Color.Transparent else GlassCard)
-                .border(1.dp, if (Palette.isDark) BorderLight else Color.Transparent, CircleShape),
+                .border(1.dp, if (Palette.isDark) BorderLight else Color.Transparent, CircleShape)
+                .indication(interaction, ripple()),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, label, tint = CallTextPrimary, modifier = Modifier.size(22.dp))
