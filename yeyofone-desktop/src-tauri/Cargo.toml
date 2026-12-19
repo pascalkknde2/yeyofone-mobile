@@ -30,6 +30,7 @@ yeyofone-voip = { path = "../crates/voip", optional = true }
 
 reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "json", "rustls", "form"] }
 tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-notification = "=2.8.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "=3.6.3", features = ["apple-native"] }

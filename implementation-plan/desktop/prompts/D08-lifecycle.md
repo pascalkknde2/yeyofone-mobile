@@ -47,3 +47,16 @@ Not verified:
 - Dock reopen, Linux (tray needs an indicator service) and Windows.
 - Alerts when the window is hidden: Stage 2. Until then a call rings by bringing the window forward, with no sound-only or notification alert.
 - The same call answered from the window and from another place (Stage 2 introduces a second place to answer).
+
+## Stage 2: incoming-call notification
+
+18 December 2026. Decision: a simple notification, not Answer and Decline buttons (Tauri's notification plugin has no buttons on desktop; native buttons would need separate macOS and Linux code, a signed app to test, and leave Windows out).
+
+- When a call rings and the window is hidden in the tray, minimized or behind another app, the app sends a system notification "Incoming call from <caller>". A window that is visible and in front gets none. The window still comes forward as before.
+- It is sent once per ringing call (the same change check that already drives the window), so answering or declining in the window cannot be repeated from the notification: the notification has no actions.
+- The text is English only for now; the caller number needs no translation, but the words do. The desktop side does not know the language chosen in the window.
+- Uses `tauri-plugin-notification`, pinned at 2.8.1.
+
+Checks run: one unit test for when a notification is sent (hidden, behind another app and minimized send one, in front sends none); desktop crate 35 tests pass; clippy clean.
+
+Not verified: that a notification actually appears. That needs a real incoming call to a packaged app, and on macOS the system must allow notifications for it; an unpackaged debug build is shown under another identity or not at all. Whether clicking it brings the app forward on each system is also unchecked. Launch at login (Stage 3) is not built.
