@@ -93,7 +93,6 @@
 }
 .call-history-outcome {
   color: var(--c-6e7b91-t);
-  text-transform: capitalize;
 }
 .call-history-duration {
   font-variant-numeric: tabular-nums;
