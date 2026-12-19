@@ -14,16 +14,22 @@
   justify-content: space-between;
   gap: 20px;
   align-items: center;
+  /* When they don't fit, the buttons move below the details together, not one by one. */
+  flex-wrap: wrap;
+}
+.account-list article > div:first-child {
+  flex: none;
+  max-width: 100%;
 }
 .account-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
 }
 .accounts-panel button {
   border: 1px solid var(--c-dce6f0-b);
   border-radius: 10px;
-  padding: 10px 16px;
+  padding: 10px 12px;
   background: var(--c-ffffff-s);
   color: var(--c-287bc0-t);
   font: inherit;
