@@ -17,6 +17,8 @@ export type PbxStatus = {
     ringGroupEdit: boolean;
     queues: boolean;
     fax: boolean;
+    hotDesk: boolean;
+    forwarding: boolean;
   } | null;
   lastError: string | null;
 };
@@ -83,6 +85,38 @@ export type Queue = {
   waiting: number | null;
   agents: QueueAgent[];
 };
+/** One of the user's extensions and the desk its calls also ring. */
+export type HotDeskExtension = {
+  extension: string;
+  signedIn: boolean;
+  desks: string[];
+};
+export type ForwardKind = "all" | "busy" | "no_answer" | "unreachable";
+export const FORWARD_KINDS: ForwardKind[] = [
+  "all",
+  "busy",
+  "no_answer",
+  "unreachable",
+];
+export type ForwardRule = { enabled: boolean; destination: string };
+/** One of the user's extensions and where the PBX sends its calls. */
+export type ForwardingExtension = {
+  extension: string;
+  rules: Record<ForwardKind, ForwardRule>;
+  /** How long the extension rings before "no answer" forwards. */
+  ringSeconds: number;
+  doNotDisturb: boolean;
+  followMe: boolean;
+};
+
+/** A forwarding destination: digits and *, with an optional + at the start; 2 to 32 long. */
+export const validDestination = (destination: string) =>
+  /^\+?[0-9*]{2,32}$/.test(destination);
+
+/** A desk is an extension or phone number: digits, and * for feature codes. */
+export const validDesk = (desk: string, own = "") =>
+  /^[*0-9]{2,32}$/.test(desk) && desk !== own;
+
 export type FaxFile = {
   uuid: string;
   direction: "received" | "sent";
@@ -152,6 +186,8 @@ export function parsePbxStatus(v: unknown): PbxStatus | null {
           ringGroupEdit: me.ringGroupEdit === true,
           queues: me.queues === true,
           fax: me.fax === true,
+          hotDesk: me.hotDesk === true,
+          forwarding: me.forwarding === true,
         }
       : null,
     lastError: typeof v.lastError === "string" ? v.lastError : null,
@@ -313,4 +349,42 @@ export function parseFaxes(v: unknown): FaxBox[] {
 /** An agent's status as the label to show; FreeSWITCH also reports states like "Logged Out". */
 export function agentOnline(status: string) {
   return status === "Available" || status === "On Break";
+}
+
+export function parseHotDesk(v: unknown): HotDeskExtension[] {
+  return list(v).map((e) => ({
+    extension: str(e.extension),
+    signedIn: e.signedIn === true,
+    desks: list(e.destinations)
+      .map((d) => str(d.number))
+      .filter(Boolean),
+  }));
+}
+
+export function parseForwarding(v: unknown): ForwardingExtension[] {
+  const rule = (x: unknown): ForwardRule => {
+    const r = typeof x === "object" && x !== null ? (x as Json) : {};
+    const destination = str(r.destination);
+    return { enabled: r.enabled === true && destination !== "", destination };
+  };
+  return list(v)
+    .map((e) => ({
+      extension: str(e.extension),
+      rules: {
+        all: rule(e.all),
+        busy: rule(e.busy),
+        no_answer: rule(e.noAnswer),
+        unreachable: rule(e.unreachable),
+      },
+      ringSeconds:
+        typeof (e.noAnswer as Json | undefined)?.ringSeconds === "number"
+          ? Math.min(
+              120,
+              Math.max(5, (e.noAnswer as Json).ringSeconds as number),
+            )
+          : 30,
+      doNotDisturb: e.doNotDisturb === true,
+      followMe: e.followMe === true,
+    }))
+    .filter((e) => e.extension);
 }

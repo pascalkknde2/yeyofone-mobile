@@ -44,4 +44,13 @@
     <string name="ps_err_switch">Der Switch der PBX antwortet nicht.</string>
     <string name="ps_err_unreachable">Die PBX ist nicht erreichbar.</string>
     <string name="ps_err_failed">Die PBX-Anfrage ist fehlgeschlagen.</string>
+    <string name="ps_tab_hot_desk">Hot Desk</string>
+    <string name="ps_empty_hot_desk">Keine Durchwahlen mit deinem Benutzer verknüpft.</string>
+    <string name="ps_hot_desk_intro">Melde dich an einem Platz an, damit er zusätzlich zu deiner Durchwahl klingelt. Melde dich ab, um das zu beenden.</string>
+    <string name="ps_extension">Durchwahl %1$s</string>
+    <string name="ps_also_ringing">Klingelt auch bei %1$s</string>
+    <string name="ps_not_signed_in">An keinem Platz angemeldet</string>
+    <string name="ps_desk_number">Platznummer</string>
+    <string name="ps_sign_in">Anmelden</string>
+    <string name="ps_sign_out">Abmelden</string>
 </resources>

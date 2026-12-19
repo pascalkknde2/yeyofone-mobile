@@ -60,7 +60,7 @@ export function AiInsights({ onSettings }: { onSettings: () => void }) {
         <div className="ai-callout">
           <span>
             {t(
-              "Set up AI notes first: add your Claude key and download a speech model.",
+              "Set up AI notes first: choose an AI service, add its key if it needs one, and download a speech model.",
             )}
           </span>
           <button className="ai-button" onClick={onSettings}>

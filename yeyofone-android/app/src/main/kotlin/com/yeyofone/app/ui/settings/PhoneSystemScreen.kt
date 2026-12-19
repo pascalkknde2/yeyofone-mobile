@@ -3,11 +3,13 @@ package com.yeyofone.app.ui.settings
 import android.content.Intent
 import android.media.MediaPlayer
 import android.text.format.DateUtils
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,6 +35,7 @@ import com.yeyofone.app.PBX_AGENT_STATUSES
 import com.yeyofone.app.PbxClient
 import com.yeyofone.app.PbxError
 import com.yeyofone.app.PbxFaxBox
+import com.yeyofone.app.PbxHotDesk
 import com.yeyofone.app.PbxMe
 import com.yeyofone.app.PbxQueue
 import com.yeyofone.app.PbxReply
@@ -40,6 +43,8 @@ import com.yeyofone.app.PbxRingGroup
 import com.yeyofone.app.PbxVoicemail
 import com.yeyofone.app.R
 import com.yeyofone.app.parseFaxes
+import com.yeyofone.app.parseHotDesk
+import com.yeyofone.app.validDesk
 import com.yeyofone.app.parsePbxMe
 import com.yeyofone.app.parseQueues
 import com.yeyofone.app.parseRingGroups
@@ -55,6 +60,7 @@ private enum class PsTab(val label: Int) {
     RingGroups(R.string.ps_tab_ring_groups),
     Queues(R.string.ps_tab_queues),
     Fax(R.string.ps_tab_fax),
+    HotDesk(R.string.ps_tab_hot_desk),
 }
 
 @Composable
@@ -87,6 +93,8 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
     var groups by remember { mutableStateOf<List<PbxRingGroup>>(emptyList()) }
     var queues by remember { mutableStateOf<List<PbxQueue>>(emptyList()) }
     var faxes by remember { mutableStateOf<List<PbxFaxBox>>(emptyList()) }
+    var desks by remember { mutableStateOf<List<PbxHotDesk>>(emptyList()) }
+    var deskInput by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var playing by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf<PbxVoicemail?>(null) }
     var reload by remember { mutableStateOf(0) }
@@ -128,6 +136,7 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                 PsTab.RingGroups -> "ring_groups" to me.ringGroups
                 PsTab.Queues -> "queues" to me.queues
                 PsTab.Fax -> "faxes" to me.fax
+                PsTab.HotDesk -> "hot_desk" to me.hotDesk
             }
             if (allowed) when (val reply = call(action)) {
                 is PbxReply.Ok -> {
@@ -137,6 +146,7 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                         PsTab.RingGroups -> groups = parseRingGroups(reply.data)
                         PsTab.Queues -> queues = parseQueues(reply.data)
                         PsTab.Fax -> faxes = parseFaxes(reply.data)
+                        PsTab.HotDesk -> desks = parseHotDesk(reply.data)
                     }
                 }
                 is PbxReply.Err -> error = reply.error
@@ -191,21 +201,21 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                 InfoRow(stringResource(R.string.ps_connected, me.domain.ifEmpty { PbxClient.savedUrl(context) }), PbxClient.savedUrl(context)) {
                     TextButton(onClick = {
                         stopPlayback(); PbxClient.disconnect(context); PbxClient.clearCache(context)
-                        connected = false; me = PbxMe(); voicemails = emptyList(); groups = emptyList(); queues = emptyList(); faxes = emptyList()
+                        connected = false; me = PbxMe(); voicemails = emptyList(); groups = emptyList(); queues = emptyList(); faxes = emptyList(); desks = emptyList()
                     }) { Text(stringResource(R.string.ps_disconnect)) }
                 }
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 PsTab.entries.forEach { t ->
                     TextButton(onClick = { stopPlayback(); tab = t }) {
-                        Text(stringResource(t.label), fontWeight = if (t == tab) FontWeight.Bold else FontWeight.Normal, color = if (t == tab) AccentBlue else TextSecondary, fontSize = 13.sp)
+                        Text(stringResource(t.label), fontWeight = if (t == tab) FontWeight.Bold else FontWeight.Normal, color = if (t == tab) AccentBlue else TextSecondary, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
         }
-        val allowed = when (tab) { PsTab.Voicemail -> me.voicemail; PsTab.RingGroups -> me.ringGroups; PsTab.Queues -> me.queues; PsTab.Fax -> me.fax }
+        val allowed = when (tab) { PsTab.Voicemail -> me.voicemail; PsTab.RingGroups -> me.ringGroups; PsTab.Queues -> me.queues; PsTab.Fax -> me.fax; PsTab.HotDesk -> me.hotDesk }
         if (!allowed) {
             item { PageNote(stringResource(R.string.ps_err_permission)) }
             return@SettingsPage
@@ -305,6 +315,39 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                                         }.onFailure { error = PbxError.Failed }
                                     }
                                 }) { Text(stringResource(R.string.ps_fax_share)) }
+                            }
+                        }
+                    }
+                }
+            }
+            PsTab.HotDesk -> if (desks.isEmpty()) item { PageNote(stringResource(R.string.ps_empty_hot_desk)) } else {
+                item { PageNote(stringResource(R.string.ps_hot_desk_intro)) }
+                item {
+                    MoreSection(stringResource(R.string.ps_tab_hot_desk)) {
+                        desks.forEachIndexed { index, d ->
+                            if (index > 0) MoreDivider(start = 20.dp)
+                            val input = deskInput[d.extension].orEmpty()
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                                Text(stringResource(R.string.ps_extension, d.extension), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text(
+                                    if (d.signedIn) stringResource(R.string.ps_also_ringing, d.desks.joinToString(", ")) else stringResource(R.string.ps_not_signed_in),
+                                    fontSize = 13.sp, color = TextSecondary,
+                                )
+                                if (!d.signedIn) {
+                                    OutlinedTextField(
+                                        input, { deskInput = deskInput + (d.extension to it.filter { c -> c.isDigit() || c == '*' }) },
+                                        Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(stringResource(R.string.ps_desk_number)) },
+                                        singleLine = true, enabled = !busy,
+                                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
+                                    )
+                                }
+                                TextButton(
+                                    enabled = !busy && (d.signedIn || validDesk(input, d.extension)),
+                                    onClick = {
+                                        if (d.signedIn) act("hot_desk_sign_out", mapOf("extension" to d.extension))
+                                        else act("hot_desk_sign_in", mapOf("extension" to d.extension, "desk" to input))
+                                    },
+                                ) { Text(stringResource(if (d.signedIn) R.string.ps_sign_out else R.string.ps_sign_in)) }
                             }
                         }
                     }

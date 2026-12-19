@@ -31,6 +31,8 @@
 #ifndef _WIN32
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <sys/socket.h>
 #endif
 
@@ -83,6 +85,15 @@ bool valid_token(const uint8_t* p,uint32_t len,uint32_t max,bool call_id){
     if(!p||len==0||len>max)return false;
     for(uint32_t i=0;i<len;++i){unsigned char c=p[i];if(c==0||!(token_char(c)||(call_id&&(c=='@'||c==':'||c=='/'))))return false;}
     return true;
+}
+// PJSUA fills in port 3479 for a TURN server without a port; the standard TURN port is 3478.
+// Keeps an explicit port, and brackets a bare IPv6 address before adding one.
+std::string with_default_turn_port(const std::string& server){
+    const auto colons=std::count(server.begin(),server.end(),':');
+    if(colons==0)return server+":3478";
+    if(colons==1)return server;
+    if(server.front()=='['){return server.find("]:")!=std::string::npos?server:server+":3478";}
+    return "["+server+"]:3478";
 }
 std::string lower(std::string v){std::transform(v.begin(),v.end(),v.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});return v;}
 // True for a BYE or CANCEL carrying "Reason: SIP;cause=200", which FreeSWITCH sends with
@@ -254,6 +265,10 @@ class NativeCall final : public pj::Call {
     bool audio, capture_connected=false, playback_connected=false;
     float receive_gain=1.0f;
     pj::ToneGenerator ringtone;
+    // Test only: a steady tone sent into this call instead of the microphone, so automated checks
+    // can tell who hears whom. Never set by the app.
+    std::unique_ptr<pj::ToneGenerator> test_tone;
+    pj::AudioMedia& capture_source(){if(test_tone)return *test_tone;return endpoint.audDevManager().getCaptureDevMedia();}
     bool ringtone_active=false;
     pj::ToneGenerator ringback;
     bool ringback_created=false,ringback_active=false;
@@ -367,7 +382,7 @@ public:
             if(info.state==PJSIP_INV_STATE_DISCONNECTED){unlink_peer();stop_recording();return;}
             if(controls.held){
                 stop_peer_audio();
-                if(media_index>=0){try{auto stream=getAudioMedia(media_index);auto& d=endpoint.audDevManager();if(capture_connected)d.getCaptureDevMedia().stopTransmit(stream);if(playback_connected)stream.stopTransmit(d.getPlaybackDevMedia());}catch(...){}}
+                if(media_index>=0){try{auto stream=getAudioMedia(media_index);auto& d=endpoint.audDevManager();if(capture_connected)capture_source().stopTransmit(stream);if(playback_connected)stream.stopTransmit(d.getPlaybackDevMedia());}catch(...){}}
                 capture_connected=false;playback_connected=false;
                 unlink_track_streams();unlink_track_captures();
                 std::lock_guard<std::mutex> lock(mutex);latest.audio_active=0;latest.media_active=0;return;
@@ -386,8 +401,8 @@ public:
 #endif
                     if(refresh_connections||!playback_connected){stream.startTransmit(devices.getPlaybackDevMedia());playback_connected=true;}
                     const bool send=info.state==PJSIP_INV_STATE_CONFIRMED && !muted && !cancelled;
-                    if(send&&(refresh_connections||!capture_connected)){devices.getCaptureDevMedia().startTransmit(stream);capture_connected=true;}
-                    if(!send&&capture_connected){devices.getCaptureDevMedia().stopTransmit(stream);capture_connected=false;}
+                    if(send&&(refresh_connections||!capture_connected)){capture_source().startTransmit(stream);capture_connected=true;}
+                    if(!send&&capture_connected){capture_source().stopTransmit(stream);capture_connected=false;}
                     if(!tracks.empty()){
                         if(refresh_connections)for(auto& track:tracks)track.stream_connected=false;
                         link_tracks(stream,static_cast<int>(item.index),send);
@@ -501,6 +516,17 @@ public:
         tracks.clear();recording_media_index=-1;
         {std::lock_guard<std::mutex> lock(mutex);latest.recording=0;}
         return result;
+    }
+    void set_test_tone(int hz){
+        if(hz<0||hz>4000)throw pj::Error(PJ_EINVAL,"test tone","","",0);
+        if(media_index>=0&&capture_connected){try{capture_source().stopTransmit(getAudioMedia(media_index));}catch(...){}capture_connected=false;}
+        test_tone.reset();
+        if(hz>0){
+            auto tone=std::make_unique<pj::ToneGenerator>();tone->createToneGenerator(16000,1);
+            pj::ToneDesc d;d.freq1=hz;d.freq2=0;d.on_msec=1000;d.off_msec=0;d.volume=9000;
+            pj::ToneDescVector v;v.push_back(d);tone->play(v,true);test_tone=std::move(tone);
+        }
+        route(true);
     }
     void mute(bool value) { {std::lock_guard<std::mutex> lock(mutex);latest.muted=value?1:0;}route();auto snap=snapshot();if(snap.audio_error)throw pj::Error(snap.audio_error,"audio","","",0); }
     // Media quality of the audio stream from RTCP and the receive counters; -1 means not known yet.
@@ -718,6 +744,44 @@ extern "C" int32_t yv_network_online() noexcept {
     return -1; // No unsupported-platform connectivity claim.
 #endif
 }
+// A fingerprint of the addresses calls can use, so a switch between two live networks (Ethernet
+// to Wi-Fi, a new Wi-Fi, a VPN coming up) is noticed even though "something is online" throughout.
+// Loopback, IPv6 link-local and the system's internal interfaces are left out, as they change
+// without any change in how this Mac reaches the PBX. Zero means none or not supported.
+extern "C" uint64_t yv_network_signature() noexcept {
+#ifndef _WIN32
+    ifaddrs* list=nullptr;
+    if (getifaddrs(&list) != 0) return 0;
+    std::set<std::string> entries;
+    for (auto* i=list;i;i=i->ifa_next) {
+        if (!i->ifa_addr || !(i->ifa_flags & IFF_UP) || !(i->ifa_flags & IFF_RUNNING) || (i->ifa_flags & IFF_LOOPBACK)) continue;
+        const std::string name=i->ifa_name?i->ifa_name:"";
+        static const char* const internal[]={"awdl","llw","anpi","ap","gif","stf","bridge","p2p","vmnet","vboxnet","docker","veth"};
+        bool skip=false;
+        for (const char* prefix:internal) if (name.rfind(prefix,0)==0) {skip=true;break;}
+        if (skip) continue;
+        char text[INET6_ADDRSTRLEN]{};
+        if (i->ifa_addr->sa_family==AF_INET) {
+            if (!inet_ntop(AF_INET,&reinterpret_cast<const sockaddr_in*>(i->ifa_addr)->sin_addr,text,sizeof(text))) continue;
+            if (std::strncmp(text,"169.254.",8)==0) continue; // self-assigned: no network behind it
+        } else if (i->ifa_addr->sa_family==AF_INET6) {
+            const auto& a=reinterpret_cast<const sockaddr_in6*>(i->ifa_addr)->sin6_addr;
+            if (IN6_IS_ADDR_LINKLOCAL(&a)||IN6_IS_ADDR_LOOPBACK(&a)) continue;
+            if (!inet_ntop(AF_INET6,&a,text,sizeof(text))) continue;
+        } else continue;
+        entries.insert(name+"/"+text);
+    }
+    freeifaddrs(list);
+    uint64_t hash=1469598103934665603ULL; // FNV-1a over the sorted entries
+    for (const auto& entry:entries) {
+        for (unsigned char c:entry) {hash^=c;hash*=1099511628211ULL;}
+        hash^=0xFF;hash*=1099511628211ULL;
+    }
+    return entries.empty()?0:hash;
+#else
+    return 0;
+#endif
+}
 extern "C" int32_t yv_account_add(YvHandle* h, const YvAccountConfig* c) noexcept {
     return yv_account_add_with_media_policy(h, c, 0);
 }
@@ -782,7 +846,9 @@ extern "C" int32_t yv_account_add_configured(YvHandle* h, const YvAccountConfig*
             nat.iceEnabled = n.ice;
             if (*n.turn) {
                 nat.turnEnabled = true;
-                nat.turnServer = n.turn;
+                // PJSUA defaults a TURN server without a port to 3479; the standard port is 3478.
+                // The account editor only takes a bare host, so give PJSUA the port explicitly.
+                nat.turnServer = with_default_turn_port(n.turn);
                 nat.turnUserName = n.turn_user;
                 nat.turnPassword = n.turn_password;
             }
@@ -877,7 +943,18 @@ int32_t start_call(YvHandle* h,uint64_t account,uint64_t token,const uint8_t* ur
         auto* pointer=call.get();h->calls.emplace(token,std::move(call));
         try{pj::CallOpParam options(true);options.opt.audioCount=1;options.opt.videoCount=0;options.opt.textCount=0;
             if(!replaces.empty()){pj::SipHeader header;header.hName="Replaces";header.hValue=replaces;options.txOption.headers.push_back(header);}
-            pointer->makeCall(destination,options);pointer->update();}
+            // A sips: target makes PJSIP treat the dialog as secure and hang up as soon as the answer carries a
+            // plain sip: Contact (FreeSWITCH and most PBXs send one). The account is already pinned to TLS, so
+            // hand PJSIP the sip: form with transport=tls: it still goes over TLS (and SRTP's secure-signaling
+            // check still sees TLS) but the dialog survives the answer.
+            std::string dial=destination;
+            if(secure){
+                dial="sip:"+destination.substr(5);
+                std::string lowered(dial);
+                std::transform(lowered.begin(),lowered.end(),lowered.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+                if(lowered.find(";transport=")==std::string::npos)dial+=";transport=tls";
+            }
+            pointer->makeCall(dial,options);pointer->update();}
         catch(...){h->calls.erase(token);if(audio&&h->calls.empty())h->endpoint->audDevManager().setNullDev();throw;}
         return 0;
     }catch(const pj::Error& e){return e.status;}catch(...){return -1;}
@@ -1061,6 +1138,12 @@ extern "C" int32_t yv_call_mute(YvHandle* h,uint64_t token,int32_t muted) noexce
     if(auto code=check(h))return code;if(muted!=0&&muted!=1)return -6;
     auto found=h->calls.find(token);if(found==h->calls.end())return -6;
     try{found->second->mute(muted!=0);return 0;}catch(const pj::Error& e){return e.status;}catch(...){return -1;}
+}
+// Test only: sends a steady tone of `hz` into the call in place of the microphone; 0 restores it.
+extern "C" int32_t yv_call_test_tone(YvHandle* h,uint64_t token,int32_t hz) noexcept {
+    if(auto code=check(h))return code;
+    auto found=h->calls.find(token);if(found==h->calls.end())return -6;
+    try{found->second->set_test_tone(hz);return 0;}catch(const pj::Error& e){return e.status;}catch(...){return -1;}
 }
 // Signal level (0-255) of what a call is receiving, or of the microphone when token is 0; negative on error.
 extern "C" int32_t yv_call_level(YvHandle* h,uint64_t token) noexcept {

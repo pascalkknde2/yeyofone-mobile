@@ -5,6 +5,7 @@ import com.yeyofone.core.account.AccountPreferencesRepository
 import com.yeyofone.core.account.AccountRepository
 import com.yeyofone.core.model.AccountPreferences
 import com.yeyofone.core.model.CallDirection
+import com.yeyofone.core.model.CallEndReason
 import com.yeyofone.core.model.CallHistoryEntry
 import com.yeyofone.core.model.CallHistoryId
 import com.yeyofone.core.model.CallId
@@ -73,6 +74,23 @@ class CallCoordinatorTest {
     }
 
     @Test
+    fun `a structured end reason decides the outcome when the backend has no SIP status`() = runTest {
+        val id = SipAccountId("one")
+        val gateway = FakeGateway()
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id))), gateway, backgroundScope)
+        runCurrent()
+        val busy = coordinator.call(id, "1001")
+        val failed = coordinator.call(id, "1002")
+        runCurrent()
+        gateway.emit(busy.value, id, PJSIP_INV_STATE_DISCONNECTED, 0, endReason = CallEndReason.BUSY)
+        gateway.emit(failed.value, id, PJSIP_INV_STATE_DISCONNECTED, 0, endError = VoipError.Media("Media offer not accepted"))
+        runCurrent()
+        val states = coordinator.sessions.value.associate { it.id to it.state }
+        assertEquals(CallState.Disconnected(CallEndReason.BUSY), states[busy])
+        assertIs<VoipError.Media>((states[failed] as CallState.Failed).error)
+    }
+
+    @Test
     fun `ending one of two calls preserves audio until the last call ends`() = runTest {
         val id = SipAccountId("one")
         val gateway = FakeGateway()
@@ -101,6 +119,43 @@ class CallCoordinatorTest {
         assertFailsWith<IllegalStateException> { coordinator.call(id, "1001") }
         assertEquals(1, routes.releases)
         assertTrue(!routes.prepared)
+    }
+
+    @Test
+    fun `a TLS account dials a transport=tls address but its call record keeps the plain one`() = runTest {
+        val id = SipAccountId("tls")
+        val gateway = FakeGateway()
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id, TransportProtocol.TLS))), gateway, backgroundScope)
+        runCurrent()
+
+        coordinator.call(id, "*9196")
+        // pjsua rejects a required-SRTP call to a target it cannot see is TLS (PJSIP_ESESSIONINSECURE).
+        assertEquals("sip:*9196@pbx.example.com;transport=tls", gateway.lastDestination)
+        assertEquals("sip:*9196@pbx.example.com", coordinator.sessions.value.single().remoteUri)
+    }
+
+    @Test
+    fun `a TLS account leaves a sips address and an explicit transport alone`() = runTest {
+        val id = SipAccountId("tls")
+        val gateway = FakeGateway()
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id, TransportProtocol.TLS))), gateway, backgroundScope)
+        runCurrent()
+
+        coordinator.call(id, "sips:1001@elsewhere.example.com")
+        assertEquals("sips:1001@elsewhere.example.com", gateway.lastDestination)
+        coordinator.call(id, "sip:1002@elsewhere.example.com;transport=tcp")
+        assertEquals("sip:1002@elsewhere.example.com;transport=tcp", gateway.lastDestination)
+    }
+
+    @Test
+    fun `a UDP account dials the plain address`() = runTest {
+        val id = SipAccountId("udp")
+        val gateway = FakeGateway()
+        val coordinator = CallCoordinator(FakeAccounts(mapOf(id to account(id))), gateway, backgroundScope)
+        runCurrent()
+
+        coordinator.call(id, "1001")
+        assertEquals("sip:1001@pbx.example.com", gateway.lastDestination)
     }
 
     @Test
@@ -737,9 +792,9 @@ class CallCoordinatorTest {
         assertTrue(history.entries.single().missed)
     }
 
-    private fun account(id: SipAccountId) = SipAccount(
+    private fun account(id: SipAccountId, transport: TransportProtocol = TransportProtocol.UDP) = SipAccount(
         id, "Account ${id.value}", id.value, id.value,
-        SipServerConfiguration("pbx.example.com", "sip:pbx.example.com", null, 5060, TransportProtocol.UDP, SecurityMode.ALLOW_INSECURE),
+        SipServerConfiguration("pbx.example.com", "sip:pbx.example.com", null, 5060, transport, SecurityMode.ALLOW_INSECURE),
         NatConfiguration(),
     )
 
@@ -829,9 +884,12 @@ class CallCoordinatorTest {
             direction: CallDirection = CallDirection.OUTGOING,
             remoteUri: String = "sip:1001@pbx.example.com",
             relayCallId: String? = null,
+            endReason: CallEndReason? = null,
+            endError: VoipError? = null,
         ) {
             mutableCallEvents.emit(
-                NativeCallEvent(callId, accountId, remoteUri, direction, invState, lastStatusCode, null, relayCallId),
+                NativeCallEvent(callId, accountId, remoteUri, direction, invState, lastStatusCode, null, relayCallId,
+                    endReason = endReason, endError = endError),
             )
         }
     }

@@ -2,6 +2,583 @@ export const translations: Record<
   string,
   Record<"fr" | "es" | "de", string>
 > = {
+  "Transcription runs in the YeyoFone desktop app.": {
+    fr: "La transcription fonctionne dans l’application de bureau YeyoFone.",
+    es: "La transcripción funciona en la aplicación de escritorio de YeyoFone.",
+    de: "Die Transkription läuft in der YeyoFone-Desktop-App.",
+  },
+  "Turn speech into text for dictation, meetings and subtitles. It runs on this computer: the audio is never uploaded.":
+    {
+      fr: "Transformez la parole en texte pour la dictée, les réunions et les sous-titres. Tout se passe sur cet ordinateur : l’audio n’est jamais envoyé.",
+      es: "Convierta la voz en texto para dictado, reuniones y subtítulos. Todo ocurre en este ordenador: el audio nunca se sube.",
+      de: "Wandeln Sie Sprache in Text um – für Diktate, Besprechungen und Untertitel. Alles läuft auf diesem Computer: Das Audio wird nie hochgeladen.",
+    },
+  "Download a speech model first.": {
+    fr: "Téléchargez d’abord un modèle vocal.",
+    es: "Descargue primero un modelo de voz.",
+    de: "Laden Sie zuerst ein Sprachmodell herunter.",
+  },
+  Dictation: {
+    fr: "Dictée",
+    es: "Dictado",
+    de: "Diktat",
+  },
+  "Meetings and files": {
+    fr: "Réunions et fichiers",
+    es: "Reuniones y archivos",
+    de: "Besprechungen und Dateien",
+  },
+  "Start dictating": {
+    fr: "Commencer la dictée",
+    es: "Empezar a dictar",
+    de: "Diktat starten",
+  },
+  "Record a meeting": {
+    fr: "Enregistrer une réunion",
+    es: "Grabar una reunión",
+    de: "Besprechung aufnehmen",
+  },
+  "Meeting recording": {
+    fr: "Enregistrement de réunion",
+    es: "Grabación de reunión",
+    de: "Besprechungsaufnahme",
+  },
+  Stop: {
+    fr: "Arrêter",
+    es: "Detener",
+    de: "Stopp",
+  },
+  "Choose an audio or video file": {
+    fr: "Choisir un fichier audio ou vidéo",
+    es: "Elegir un archivo de audio o vídeo",
+    de: "Audio- oder Videodatei wählen",
+  },
+  "Detect automatically": {
+    fr: "Détecter automatiquement",
+    es: "Detectar automáticamente",
+    de: "Automatisch erkennen",
+  },
+  "Copy the text when it's ready": {
+    fr: "Copier le texte dès qu’il est prêt",
+    es: "Copiar el texto cuando esté listo",
+    de: "Text kopieren, sobald er fertig ist",
+  },
+  "Microphone level": {
+    fr: "Niveau du microphone",
+    es: "Nivel del micrófono",
+    de: "Mikrofonpegel",
+  },
+  "Transcribing on this computer… long recordings can take a few minutes.": {
+    fr: "Transcription sur cet ordinateur… les longs enregistrements peuvent prendre quelques minutes.",
+    es: "Transcribiendo en este ordenador… las grabaciones largas pueden tardar unos minutos.",
+    de: "Transkription auf diesem Computer … lange Aufnahmen können einige Minuten dauern.",
+  },
+  "Dictated text": {
+    fr: "Texte dicté",
+    es: "Texto dictado",
+    de: "Diktierter Text",
+  },
+  "Copied.": {
+    fr: "Copié.",
+    es: "Copiado.",
+    de: "Kopiert.",
+  },
+  "Save as text file": {
+    fr: "Enregistrer en fichier texte",
+    es: "Guardar como archivo de texto",
+    de: "Als Textdatei speichern",
+  },
+  "Subtitles (.srt)": {
+    fr: "Sous-titres (.srt)",
+    es: "Subtítulos (.srt)",
+    de: "Untertitel (.srt)",
+  },
+  "Subtitles (.vtt)": {
+    fr: "Sous-titres (.vtt)",
+    es: "Subtítulos (.vtt)",
+    de: "Untertitel (.vtt)",
+  },
+  "Text (.txt)": {
+    fr: "Texte (.txt)",
+    es: "Texto (.txt)",
+    de: "Text (.txt)",
+  },
+  "Saved to Downloads:": {
+    fr: "Enregistré dans Téléchargements :",
+    es: "Guardado en Descargas:",
+    de: "In Downloads gespeichert:",
+  },
+  "No speech was found.": {
+    fr: "Aucune parole n’a été trouvée.",
+    es: "No se encontró ningún habla.",
+    de: "Es wurde keine Sprache gefunden.",
+  },
+  "That was too short to transcribe.": {
+    fr: "C’était trop court pour être transcrit.",
+    es: "Fue demasiado corto para transcribirlo.",
+    de: "Das war zu kurz zum Transkribieren.",
+  },
+  "Microphone access was refused. Allow it in System Settings › Privacy & Security › Microphone.":
+    {
+      fr: "L’accès au microphone a été refusé. Autorisez-le dans Réglages Système › Confidentialité et sécurité › Microphone.",
+      es: "Se denegó el acceso al micrófono. Permítalo en Ajustes del Sistema › Privacidad y seguridad › Micrófono.",
+      de: "Der Mikrofonzugriff wurde verweigert. Erlauben Sie ihn unter Systemeinstellungen › Datenschutz & Sicherheit › Mikrofon.",
+    },
+  "Transcription failed.": {
+    fr: "La transcription a échoué.",
+    es: "La transcripción falló.",
+    de: "Die Transkription ist fehlgeschlagen.",
+  },
+  "The microphone couldn't start.": {
+    fr: "Le microphone n’a pas pu démarrer.",
+    es: "No se pudo iniciar el micrófono.",
+    de: "Das Mikrofon konnte nicht gestartet werden.",
+  },
+  "That file couldn't be read.": {
+    fr: "Ce fichier n’a pas pu être lu.",
+    es: "No se pudo leer ese archivo.",
+    de: "Diese Datei konnte nicht gelesen werden.",
+  },
+  "The file couldn't be saved.": {
+    fr: "Le fichier n’a pas pu être enregistré.",
+    es: "No se pudo guardar el archivo.",
+    de: "Die Datei konnte nicht gespeichert werden.",
+  },
+  "Copying isn't available here. Select the text and copy it.": {
+    fr: "La copie n’est pas disponible ici. Sélectionnez le texte et copiez-le.",
+    es: "Copiar no está disponible aquí. Seleccione el texto y cópielo.",
+    de: "Kopieren ist hier nicht verfügbar. Markieren Sie den Text und kopieren Sie ihn.",
+  },
+  "Calls are transcribed on this Mac and the notes are written on this computer. Nothing leaves it.":
+    {
+      fr: "Les appels sont transcrits sur ce Mac et les notes sont rédigées sur cet ordinateur. Rien n’en sort.",
+      es: "Las llamadas se transcriben en este Mac y las notas se escriben en este ordenador. Nada sale de él.",
+      de: "Anrufe werden auf diesem Mac transkribiert und die Notizen auf diesem Computer geschrieben. Nichts verlässt ihn.",
+    },
+  "Calls are transcribed on this Mac; audio never leaves it. Only the text transcript is sent to":
+    {
+      fr: "Les appels sont transcrits sur ce Mac ; l’audio ne le quitte jamais. Seule la transcription écrite est envoyée à",
+      es: "Las llamadas se transcriben en este Mac; el audio nunca sale de él. Solo la transcripción de texto se envía a",
+      de: "Anrufe werden auf diesem Mac transkribiert; das Audio verlässt ihn nie. Nur das Textprotokoll wird gesendet an",
+    },
+  "to write notes.": {
+    fr: "pour rédiger les notes.",
+    es: "para escribir las notas.",
+    de: "um Notizen zu schreiben.",
+  },
+  "AI service": {
+    fr: "Service d’IA",
+    es: "Servicio de IA",
+    de: "KI-Dienst",
+  },
+  "On this computer": {
+    fr: "Sur cet ordinateur",
+    es: "En este ordenador",
+    de: "Auf diesem Computer",
+  },
+  "Key saved": {
+    fr: "Clé enregistrée",
+    es: "Clave guardada",
+    de: "Schlüssel gespeichert",
+  },
+  "Key needed": {
+    fr: "Clé requise",
+    es: "Clave necesaria",
+    de: "Schlüssel erforderlich",
+  },
+  "API key": {
+    fr: "clé API",
+    es: "clave API",
+    de: "API-Schlüssel",
+  },
+  "Create one at": {
+    fr: "Créez-en une sur",
+    es: "Cree una en",
+    de: "Erstellen Sie einen auf",
+  },
+  "Another model…": {
+    fr: "Un autre modèle…",
+    es: "Otro modelo…",
+    de: "Anderes Modell…",
+  },
+  "Model name": {
+    fr: "Nom du modèle",
+    es: "Nombre del modelo",
+    de: "Modellname",
+  },
+  "Type the model's name exactly as the service lists it.": {
+    fr: "Saisissez le nom du modèle exactement comme le service l’indique.",
+    es: "Escriba el nombre del modelo exactamente como lo indica el servicio.",
+    de: "Geben Sie den Modellnamen genau so ein, wie der Dienst ihn aufführt.",
+  },
+  "Check the connection": {
+    fr: "Vérifier la connexion",
+    es: "Comprobar la conexión",
+    de: "Verbindung prüfen",
+  },
+  "It works.": {
+    fr: "Ça fonctionne.",
+    es: "Funciona.",
+    de: "Es funktioniert.",
+  },
+  "Sends a short made-up conversation to the service.": {
+    fr: "Envoie une courte conversation fictive au service.",
+    es: "Envía una breve conversación inventada al servicio.",
+    de: "Sendet ein kurzes erfundenes Gespräch an den Dienst.",
+  },
+  Test: {
+    fr: "Tester",
+    es: "Probar",
+    de: "Testen",
+  },
+  "Choose an AI service, add its key if it needs one, and download a speech model to turn on AI notes.":
+    {
+      fr: "Choisissez un service d’IA, ajoutez sa clé si besoin, et téléchargez un modèle vocal pour activer les notes IA.",
+      es: "Elija un servicio de IA, añada su clave si la necesita y descargue un modelo de voz para activar las notas de IA.",
+      de: "Wählen Sie einen KI-Dienst, fügen Sie bei Bedarf seinen Schlüssel hinzu und laden Sie ein Sprachmodell herunter, um KI-Notizen zu aktivieren.",
+    },
+  "Set up AI notes first: choose an AI service, add its key if it needs one, and download a speech model.":
+    {
+      fr: "Configurez d’abord les notes IA : choisissez un service d’IA, ajoutez sa clé si besoin, et téléchargez un modèle vocal.",
+      es: "Configure primero las notas de IA: elija un servicio de IA, añada su clave si la necesita y descargue un modelo de voz.",
+      de: "Richten Sie zuerst KI-Notizen ein: Wählen Sie einen KI-Dienst, fügen Sie bei Bedarf seinen Schlüssel hinzu und laden Sie ein Sprachmodell herunter.",
+    },
+  "The AI is writing the notes…": {
+    fr: "L’IA rédige les notes…",
+    es: "La IA está escribiendo las notas…",
+    de: "Die KI schreibt die Notizen…",
+  },
+  Forwarding: {
+    fr: "Renvoi",
+    es: "Desvío",
+    de: "Weiterleitung",
+  },
+  "Set on your PBX: busy, unanswered and unreachable rules": {
+    fr: "Réglé sur votre PBX : occupé, sans réponse et injoignable",
+    es: "Se configura en su PBX: ocupado, sin respuesta e inaccesible",
+    de: "Auf Ihrer PBX eingestellt: besetzt, keine Antwort und nicht erreichbar",
+  },
+  "When not answered": {
+    fr: "Sans réponse",
+    es: "Sin respuesta",
+    de: "Bei Nichtannahme",
+  },
+  "When unreachable": {
+    fr: "Si injoignable",
+    es: "Si no está accesible",
+    de: "Bei Nichterreichbarkeit",
+  },
+  "Every call to this extension goes to the number below.": {
+    fr: "Chaque appel vers ce poste va au numéro ci-dessous.",
+    es: "Todas las llamadas a esta extensión van al número de abajo.",
+    de: "Jeder Anruf an diese Nebenstelle geht an die Nummer unten.",
+  },
+  "Used when this extension is already on a call.": {
+    fr: "Utilisé quand ce poste est déjà en communication.",
+    es: "Se usa cuando esta extensión ya está en una llamada.",
+    de: "Wird genutzt, wenn diese Nebenstelle bereits telefoniert.",
+  },
+  "Used when nobody picks up in time.": {
+    fr: "Utilisé quand personne ne décroche à temps.",
+    es: "Se usa cuando nadie contesta a tiempo.",
+    de: "Wird genutzt, wenn niemand rechtzeitig abhebt.",
+  },
+  "Used when no phone is registered for this extension.": {
+    fr: "Utilisé quand aucun téléphone n’est enregistré pour ce poste.",
+    es: "Se usa cuando no hay ningún teléfono registrado para esta extensión.",
+    de: "Wird genutzt, wenn für diese Nebenstelle kein Telefon registriert ist.",
+  },
+  "These rules are kept on your PBX, so they keep working when this computer is off. Forwarding all calls turns off do not disturb and hot desk for that extension.":
+    {
+      fr: "Ces règles sont conservées sur votre PBX : elles fonctionnent même ordinateur éteint. Renvoyer tous les appels désactive Ne pas déranger et le poste mobile pour ce poste.",
+      es: "Estas reglas se guardan en su PBX, así que siguen funcionando con este ordenador apagado. Desviar todas las llamadas desactiva No molestar y el puesto móvil de esa extensión.",
+      de: "Diese Regeln liegen auf Ihrer PBX und funktionieren auch bei ausgeschaltetem Computer. Das Weiterleiten aller Anrufe schaltet „Nicht stören“ und Hot-Desk für diese Nebenstelle aus.",
+    },
+  "Do not disturb is on for this extension.": {
+    fr: "Ne pas déranger est activé pour ce poste.",
+    es: "No molestar está activado para esta extensión.",
+    de: "„Nicht stören“ ist für diese Nebenstelle aktiv.",
+  },
+  "This extension is also ringing a desk (hot desk).": {
+    fr: "Ce poste sonne aussi sur un bureau (poste mobile).",
+    es: "Esta extensión también suena en un puesto (puesto móvil).",
+    de: "Diese Nebenstelle klingelt auch an einem Arbeitsplatz (Hot-Desk).",
+  },
+  "Forwarding to": {
+    fr: "Renvoi vers",
+    es: "Desviando a",
+    de: "Weiterleitung an",
+  },
+  Off: {
+    fr: "Désactivé",
+    es: "Desactivado",
+    de: "Aus",
+  },
+  "Ring for": {
+    fr: "Sonner pendant",
+    es: "Sonar durante",
+    de: "Klingeln für",
+  },
+  Update: {
+    fr: "Mettre à jour",
+    es: "Actualizar",
+    de: "Aktualisieren",
+  },
+  "Turn on": {
+    fr: "Activer",
+    es: "Activar",
+    de: "Einschalten",
+  },
+  "Turn off": {
+    fr: "Désactiver",
+    es: "Desactivar",
+    de: "Ausschalten",
+  },
+  "Forwarding saved on your PBX.": {
+    fr: "Renvoi enregistré sur votre PBX.",
+    es: "Desvío guardado en su PBX.",
+    de: "Weiterleitung auf Ihrer PBX gespeichert.",
+  },
+  "Forwarding off.": {
+    fr: "Renvoi désactivé.",
+    es: "Desvío desactivado.",
+    de: "Weiterleitung aus.",
+  },
+  "Enter a number or extension: digits only, with an optional + at the start.":
+    {
+      fr: "Saisissez un numéro ou un poste : chiffres uniquement, avec un + facultatif au début.",
+      es: "Introduzca un número o extensión: solo dígitos, con un + opcional al principio.",
+      de: "Geben Sie eine Nummer oder Nebenstelle ein: nur Ziffern, optional mit + am Anfang.",
+    },
+  "A call can't be forwarded to the extension itself.": {
+    fr: "Un appel ne peut pas être renvoyé vers le poste lui-même.",
+    es: "Una llamada no se puede desviar a la propia extensión.",
+    de: "Ein Anruf kann nicht an die Nebenstelle selbst weitergeleitet werden.",
+  },
+  "Ring time must be 5 to 120 seconds, and applies to no-answer only.": {
+    fr: "La durée de sonnerie doit être de 5 à 120 secondes et ne concerne que « sans réponse ».",
+    es: "El tiempo de timbre debe ser de 5 a 120 segundos y solo se aplica a «sin respuesta».",
+    de: "Die Klingeldauer muss 5 bis 120 Sekunden betragen und gilt nur für „keine Antwort“.",
+  },
+  "Unknown forwarding rule.": {
+    fr: "Règle de renvoi inconnue.",
+    es: "Regla de desvío desconocida.",
+    de: "Unbekannte Weiterleitungsregel.",
+  },
+  "Sample contacts. A real directory needs a phone system connection.": {
+    fr: "Contacts d’exemple. Un vrai annuaire nécessite une connexion au système téléphonique.",
+    es: "Contactos de ejemplo. Un directorio real necesita conexión con el sistema telefónico.",
+    de: "Beispielkontakte. Ein echtes Verzeichnis benötigt eine Verbindung zur Telefonanlage.",
+  },
+  Period: {
+    fr: "Période",
+    es: "Período",
+    de: "Zeitraum",
+  },
+  Today: {
+    fr: "Aujourd’hui",
+    es: "Hoy",
+    de: "Heute",
+  },
+  "This month": {
+    fr: "Ce mois-ci",
+    es: "Este mes",
+    de: "Dieser Monat",
+  },
+  "Calls per hour": {
+    fr: "Appels par heure",
+    es: "Llamadas por hora",
+    de: "Anrufe pro Stunde",
+  },
+  "Calls per day": {
+    fr: "Appels par jour",
+    es: "Llamadas por día",
+    de: "Anrufe pro Tag",
+  },
+  "Not answered": {
+    fr: "Sans réponse",
+    es: "Sin contestar",
+    de: "Nicht angenommen",
+  },
+  "No calls yet": {
+    fr: "Aucun appel pour l’instant",
+    es: "Aún no hay llamadas",
+    de: "Noch keine Anrufe",
+  },
+  "Calls you make and receive will show up here.": {
+    fr: "Les appels que vous passez et recevez apparaîtront ici.",
+    es: "Las llamadas que haga y reciba aparecerán aquí.",
+    de: "Gewählte und empfangene Anrufe erscheinen hier.",
+  },
+  "Add your phone account in Settings, then make your first call.": {
+    fr: "Ajoutez votre compte téléphonique dans les Réglages, puis passez votre premier appel.",
+    es: "Añada su cuenta telefónica en Ajustes y haga su primera llamada.",
+    de: "Fügen Sie Ihr Telefonkonto in den Einstellungen hinzu und führen Sie Ihren ersten Anruf.",
+  },
+  "Open Settings": {
+    fr: "Ouvrir les Réglages",
+    es: "Abrir Ajustes",
+    de: "Einstellungen öffnen",
+  },
+  Missed: {
+    fr: "Manqué",
+    es: "Perdida",
+    de: "Verpasst",
+  },
+  Declined: {
+    fr: "Refusé",
+    es: "Rechazada",
+    de: "Abgelehnt",
+  },
+  "In progress": {
+    fr: "En cours",
+    es: "En curso",
+    de: "Läuft",
+  },
+  "Not connected": {
+    fr: "Non établi",
+    es: "No conectada",
+    de: "Nicht verbunden",
+  },
+  Average: {
+    fr: "Moyenne",
+    es: "Promedio",
+    de: "Durchschnitt",
+  },
+  "Talk time": {
+    fr: "Temps de parole",
+    es: "Tiempo de conversación",
+    de: "Gesprächszeit",
+  },
+  "Recent calls": {
+    fr: "Appels récents",
+    es: "Llamadas recientes",
+    de: "Letzte Anrufe",
+  },
+  "Open call history": {
+    fr: "Ouvrir l’historique des appels",
+    es: "Abrir el historial de llamadas",
+    de: "Anrufliste öffnen",
+  },
+  "Average call": {
+    fr: "Appel moyen",
+    es: "Llamada media",
+    de: "Durchschnittlicher Anruf",
+  },
+  "By account": {
+    fr: "Par compte",
+    es: "Por cuenta",
+    de: "Nach Konto",
+  },
+  "No calls in this period.": {
+    fr: "Aucun appel sur cette période.",
+    es: "No hay llamadas en este período.",
+    de: "Keine Anrufe in diesem Zeitraum.",
+  },
+  "Team totals appear here once a phone system report is connected.": {
+    fr: "Les totaux de l’équipe apparaîtront ici une fois un rapport du système téléphonique connecté.",
+    es: "Los totales del equipo aparecerán aquí cuando se conecte un informe del sistema telefónico.",
+    de: "Die Teamsummen erscheinen hier, sobald ein Bericht der Telefonanlage verbunden ist.",
+  },
+  "Search calls": {
+    fr: "Rechercher des appels",
+    es: "Buscar llamadas",
+    de: "Anrufe suchen",
+  },
+  "No account": {
+    fr: "Aucun compte",
+    es: "Sin cuenta",
+    de: "Kein Konto",
+  },
+  "Add an account in Settings": {
+    fr: "Ajoutez un compte dans les Réglages",
+    es: "Añada una cuenta en Ajustes",
+    de: "Konto in den Einstellungen hinzufügen",
+  },
+  "Sample workspace: on": {
+    fr: "Espace d’exemple : activé",
+    es: "Espacio de ejemplo: activado",
+    de: "Beispiel-Arbeitsbereich: an",
+  },
+  "Sample workspace: off": {
+    fr: "Espace d’exemple : désactivé",
+    es: "Espacio de ejemplo: desactivado",
+    de: "Beispiel-Arbeitsbereich: aus",
+  },
+  "Call waiting": {
+    fr: "Appel en attente",
+    es: "Llamada en espera",
+    de: "Anklopfen",
+  },
+  "A second caller rings while you are on a call, and you can hold the first call to answer. Off, a second caller hears busy.":
+    {
+      fr: "Un deuxième appelant sonne pendant un appel et vous pouvez mettre le premier en attente pour répondre. Désactivé, le deuxième appelant entend occupé.",
+      es: "Un segundo llamante suena durante una llamada y puede poner la primera en espera para contestar. Desactivado, el segundo llamante oye ocupado.",
+      de: "Ein zweiter Anrufer klingelt während eines Gesprächs, und Sie können das erste Gespräch halten, um anzunehmen. Aus: Der zweite Anrufer hört Besetzt.",
+    },
+  "The call engine did not accept the change. Try again.": {
+    fr: "Le moteur d’appel n’a pas accepté la modification. Réessayez.",
+    es: "El motor de llamadas no aceptó el cambio. Inténtelo de nuevo.",
+    de: "Die Anrufengine hat die Änderung nicht übernommen. Versuchen Sie es erneut.",
+  },
+  "is still on the line": {
+    fr: "est toujours en ligne",
+    es: "sigue en la línea",
+    de: "ist noch in der Leitung",
+  },
+  "Hold and answer": {
+    fr: "Mettre en attente et répondre",
+    es: "Poner en espera y contestar",
+    de: "Halten und annehmen",
+  },
+  "End current call and answer": {
+    fr: "Terminer l’appel en cours et répondre",
+    es: "Finalizar la llamada actual y contestar",
+    de: "Aktuelles Gespräch beenden und annehmen",
+  },
+  "Other call": {
+    fr: "Autre appel",
+    es: "Otra llamada",
+    de: "Anderer Anruf",
+  },
+  Swap: { fr: "Basculer", es: "Alternar", de: "Wechseln" },
+  "Require encrypted audio (SRTP)": {
+    fr: "Exiger l’audio chiffré (SRTP)",
+    es: "Exigir audio cifrado (SRTP)",
+    de: "Verschlüsseltes Audio verlangen (SRTP)",
+  },
+  "Calls fail instead of sending unencrypted audio. The PBX must support SRTP.":
+    {
+      fr: "Les appels échouent plutôt que d’envoyer un audio non chiffré. Le PBX doit prendre en charge SRTP.",
+      es: "Las llamadas fallan en lugar de enviar audio sin cifrar. La centralita debe admitir SRTP.",
+      de: "Anrufe schlagen fehl, statt unverschlüsseltes Audio zu senden. Die Telefonanlage muss SRTP unterstützen.",
+    },
+  "Needs the TLS transport, so the audio keys are protected.": {
+    fr: "Nécessite le transport TLS, afin que les clés audio soient protégées.",
+    es: "Requiere el transporte TLS, para que las claves de audio estén protegidas.",
+    de: "Benötigt den TLS-Transport, damit die Audioschlüssel geschützt sind.",
+  },
+  Encrypted: {
+    fr: "Chiffré",
+    es: "Cifrado",
+    de: "Verschlüsselt",
+  },
+  "Call setup encrypted, audio not": {
+    fr: "Établissement chiffré, audio non chiffré",
+    es: "Señalización cifrada, audio no",
+    de: "Verbindungsaufbau verschlüsselt, Audio nicht",
+  },
+  "Not encrypted": {
+    fr: "Non chiffré",
+    es: "Sin cifrar",
+    de: "Nicht verschlüsselt",
+  },
+  "The STUN, ICE or TURN settings can't be used. TURN needs ICE, ICE needs a STUN or TURN server, and every account must share one STUN server.":
+    {
+      fr: "Les paramètres STUN, ICE ou TURN sont inutilisables. TURN nécessite ICE, ICE nécessite un serveur STUN ou TURN, et tous les comptes doivent partager le même serveur STUN.",
+      es: "No se pueden usar los ajustes STUN, ICE o TURN. TURN necesita ICE, ICE necesita un servidor STUN o TURN y todas las cuentas deben compartir un servidor STUN.",
+      de: "Die STUN-, ICE- oder TURN-Einstellungen sind nicht nutzbar. TURN benötigt ICE, ICE benötigt einen STUN- oder TURN-Server, und alle Konten müssen denselben STUN-Server verwenden.",
+    },
   "Phone system (FusionPBX)": {
     fr: "Système téléphonique (FusionPBX)",
     es: "Centralita (FusionPBX)",

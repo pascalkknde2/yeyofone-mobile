@@ -15,7 +15,6 @@ import com.yeyofone.core.model.SipAccountId
 import com.yeyofone.core.registration.AndroidNetworkStatus
 import com.yeyofone.core.registration.RegistrationCoordinator
 import com.yeyofone.core.voip.pjsip.AudioCodecInfo
-import com.yeyofone.core.voip.pjsip.PjsipEngine
 import com.yeyofone.core.voip.pjsip.PjsipEngineConfiguration
 import com.yeyofone.core.voip.EngineState
 import com.yeyofone.core.voip.pjsip.SipTransport
@@ -41,9 +40,15 @@ class YeyoFoneApplication : Application() {
      * PJSIP's log settings only apply when the engine starts.
      */
     val debugLogActive by lazy { BuildConfig.DEBUG || DebugLog.isEnabled(this) }
-    private val engine by lazy {
-        PjsipEngine.create(
-            PjsipEngineConfiguration(
+    /**
+     * The process's one SIP stack. PJSIP unless the build asks for NexaCore and contains it (see [VoipStack.create]);
+     * chosen once here and never changed while the process lives, so a call never moves between stacks.
+     */
+    internal val voip by lazy {
+        VoipStack.create(
+            buildDefault = BuildConfig.VOIP_BACKEND,
+            remoteValue = null,
+            pjsip = PjsipEngineConfiguration(
                 transports = SIP_TRANSPORTS,
                 // Same Contact on every launch, so restarts don't leave stale PBX bindings.
                 localPorts = SipPortPreference.ports(this, SIP_TRANSPORTS),
@@ -52,18 +57,20 @@ class YeyoFoneApplication : Application() {
                 logLevel = if (debugLogActive) 3 else 1,
                 verboseDiagnostics = debugLogActive,
             ),
+            nexaCorePort = NexaCoreBackend.portFactory(this),
         )
     }
+    private val engine get() = voip.engine
     /** Messages between this app and apps on other extensions (conference rosters). */
-    val peerMessages: com.yeyofone.core.voip.SipPeerMessageGateway get() = engine
-    /** Round trip, jitter and loss of a live call, for the call screen. */
-    suspend fun callQuality(callId: String): com.yeyofone.core.voip.CallQuality? = engine.callQuality(callId)
+    val peerMessages: com.yeyofone.core.voip.SipPeerMessageGateway get() = voip.peers
+    /** Round trip, jitter and loss of a live call, for the call screen (null on a stack that does not measure it). */
+    suspend fun callQuality(callId: String): com.yeyofone.core.voip.CallQuality? = voip.calls.callQuality(callId)
     /** Text chat with other extensions, kept on this device. Started with the application so texts arrive while a screen is closed. */
     val chat by lazy {
         com.yeyofone.app.chat.ChatCoordinator(
             applicationScope,
             com.yeyofone.app.chat.ChatStore(java.io.File(filesDir, "chat.json")),
-            engine,
+            voip.texts,
             senderAccount = { accountRepository.observeAccounts().first().firstOrNull { it.enabled }?.id },
             onIncomingText = { peer, body ->
                 // While a screen is showing, the unread count is enough; otherwise notify.
@@ -79,22 +86,21 @@ class YeyoFoneApplication : Application() {
         RegistrationCoordinator(
             accountRepository,
             RoomAccountRepository.secretProvider(this),
-            engine,
+            voip.registration,
             AndroidNetworkStatus(this),
             applicationScope,
         )
     }
     /** The engine's enabled audio codecs in the order they are offered, for Settings › Advanced. */
-    suspend fun audioCodecs(): List<AudioCodecInfo> = engine.audioCodecs()
-    /** True when PJSIP has no native library for this device's ABI, so calling can't work here. */
-    val engineUnsupported: Boolean
-        get() = (engine.state.value as? EngineState.Failed)?.error?.safeMessage == PjsipEngine.NATIVE_LIBRARY_UNAVAILABLE
+    suspend fun audioCodecs(): List<AudioCodecInfo> = voip.audioCodecs()
+    /** True when the chosen SIP stack has no native library for this device's ABI, so calling can't work here. */
+    val engineUnsupported: Boolean get() = voip.nativeLibraryMissing
     val callManager by lazy {
-        CallCoordinator(accountRepository, engine, applicationScope, callHistory, accountPreferences, handoff = engine, audioRoutes = audioRouteManager)
+        CallCoordinator(accountRepository, voip.calls, applicationScope, callHistory, accountPreferences, handoff = voip.handoff, audioRoutes = audioRouteManager)
     }
     /** Continue calls across this account's devices (see HandoffCoordinator). */
     val handoff by lazy {
-        HandoffCoordinator(accountRepository, registration, callManager, engine, applicationScope, android.os.Build.MODEL)
+        HandoffCoordinator(accountRepository, registration, callManager, voip.handoff, applicationScope, android.os.Build.MODEL)
     }
     val audioRouteManager by lazy { AndroidAudioRouteManager(this) }
     internal val pushRegistrar by lazy { PushRegistrar(this, applicationScope) }
@@ -181,7 +187,7 @@ class YeyoFoneApplication : Application() {
 
     override fun onTerminate() {
         applicationScope.cancel()
-        engine.close()
+        voip.close()
         super.onTerminate()
     }
 

@@ -56,6 +56,32 @@ jobs:
         run: bun install --frozen-lockfile
         working-directory: yeyofone-desktop/frontend
 
+      # Nothing is packaged or published unless these pass on this architecture.
+      - name: Check frontend types and run its tests
+        run: |
+          bun run typecheck
+          bun test
+        working-directory: yeyofone-desktop/frontend
+
+      - name: Run Rust tests (same native build as the release)
+        run: cargo test --workspace --locked --features native-voip
+
+      - name: Decide public or internal signing
+        id: signing
+        env:
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          NOTARIZE_ID: ${{ secrets.APPLE_ID }}
+        run: |
+          # Public = a Developer ID identity and notarization credentials. Anything else is
+          # ad-hoc signed: it runs for testers who approve it by hand, but Gatekeeper warns.
+          if [ -n "$IDENTITY" ] && [ -n "$NOTARIZE_ID" ]; then
+            echo "public=true" >> "$GITHUB_OUTPUT"
+            echo "Public build: Developer ID signed and notarized."
+          else
+            echo "public=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Internal build: ad-hoc signed, not notarized. Gatekeeper will warn on other Macs."
+          fi
+
       - name: Build Tauri app and DMG
         env:
           # "-" = ad-hoc signing. Replace with a Developer ID identity (plus the
@@ -73,10 +99,22 @@ jobs:
           done
           bun run tauri build --features native-voip --bundles app,dmg
 
+      - name: Check the signature
+        run: |
+          app=target/release/bundle/macos/YeyoFone.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E "Authority|Signature|TeamIdentifier" || true
+          if [ "${{ steps.signing.outputs.public }}" = "true" ]; then
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose "$app"
+          fi
+
       - name: Rename artifact
         run: |
           mkdir -p dist-release
-          cp target/release/bundle/dmg/*.dmg "dist-release/YeyoFone-macos-${{ matrix.label }}.dmg"
+          suffix=""
+          [ "${{ steps.signing.outputs.public }}" = "true" ] || suffix="-internal"
+          cp target/release/bundle/dmg/*.dmg "dist-release/YeyoFone-macos-${{ matrix.label }}${suffix}.dmg"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -89,3 +127,5 @@ jobs:
         with:
           files: yeyofone-desktop/dist-release/*.dmg
           generate_release_notes: true
+          # An ad-hoc signed build is never presented as a normal release.
+          prerelease: ${{ steps.signing.outputs.public != 'true' }}

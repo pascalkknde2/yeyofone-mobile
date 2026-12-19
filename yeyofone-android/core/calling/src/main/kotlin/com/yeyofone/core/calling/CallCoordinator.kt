@@ -12,6 +12,7 @@ import com.yeyofone.core.model.CallState
 import com.yeyofone.core.model.MediaState
 import com.yeyofone.core.model.SipAccountId
 import com.yeyofone.core.model.TransferState
+import com.yeyofone.core.model.TransportProtocol
 import com.yeyofone.core.model.VoipError
 import com.yeyofone.core.voip.AudioRouteManager
 import com.yeyofone.core.voip.CallDialog
@@ -95,7 +96,7 @@ class CallCoordinator(
         val account = accounts.observeAccount(accountId).first()
             ?: error("Account does not exist")
         val uri = destination.toSipUri(account.server.domain)
-        val nativeId = gateway.makeCall(accountId, uri)
+        val nativeId = gateway.makeCall(accountId, uri.forTransport(account.server.transport))
         val id = CallId(nativeId)
         val session = CallSession(
             id = id,
@@ -124,7 +125,7 @@ class CallCoordinator(
         val uri = offer.remote.toSipUri(account.server.domain)
         val nativeId = gateway.makeReplacingCall(
             offer.accountId,
-            uri,
+            uri.forTransport(account.server.transport),
             CallDialog(offer.callId, offer.localTag, offer.remoteTag, offer.remote),
         )
         val id = CallId(nativeId)
@@ -342,6 +343,10 @@ class CallCoordinator(
             CallState.Disconnected(CallEndReason.LOCAL_HANGUP)
         } else if (event.invState == PJSIP_INV_STATE_DISCONNECTED && event.endedElsewhere) {
             CallState.Disconnected(CallEndReason.ELSEWHERE)
+        } else if (event.invState == PJSIP_INV_STATE_DISCONNECTED && event.endError != null) {
+            CallState.Failed(event.endError!!)
+        } else if (event.invState == PJSIP_INV_STATE_DISCONNECTED && event.endReason != null) {
+            CallState.Disconnected(event.endReason!!)
         } else {
             nativeState
         }
@@ -446,10 +451,24 @@ class CallCoordinator(
 private fun CallState.isTerminal(): Boolean = this is CallState.Disconnected || this is CallState.Failed
 
 private fun String.toSipUri(domain: String): String = when {
-    startsWith("sip:", ignoreCase = true) -> this
+    startsWith("sip:", ignoreCase = true) || startsWith("sips:", ignoreCase = true) -> this
     contains('@') -> "sip:$this"
     else -> "sip:$this@$domain"
 }
+
+/**
+ * The address handed to the SIP engine. A "require SRTP" account only dials a target it can see is
+ * reached over TLS (pjsua refuses with PJSIP_ESESSIONINSECURE otherwise, before any INVITE is sent),
+ * so a TLS account marks the address transport=tls. The call's own record keeps the plain address.
+ */
+internal fun String.forTransport(transport: TransportProtocol): String =
+    if (transport == TransportProtocol.TLS && !startsWith("sips:", ignoreCase = true) &&
+        !contains(";transport=", ignoreCase = true)
+    ) {
+        "$this;transport=tls"
+    } else {
+        this
+    }
 
 private fun CallSession.toHistoryEntry() = CallHistoryEntry(
     id = CallHistoryId(id.value),

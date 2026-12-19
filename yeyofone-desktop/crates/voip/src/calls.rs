@@ -65,6 +65,7 @@ impl Calls {
                     && [
                         "hold",
                         "resume",
+                        "swap",
                         "transfer",
                         "consult_start",
                         "consult_merge",
@@ -84,6 +85,17 @@ impl Calls {
                         native
                             .hold(token, action == "hold")
                             .map_err(EngineError::Native)?;
+                    }
+                    "swap" => {
+                        // Bring this held call forward and hold the call that is talking now.
+                        if !s.machine.status.held {
+                            return Err(EngineError::InvalidTransition);
+                        }
+                        let talking = self.talking_tokens(&id)?;
+                        for other in talking {
+                            native.hold(other, true).map_err(EngineError::Native)?;
+                        }
+                        native.hold(token, false).map_err(EngineError::Native)?;
                     }
                     "transfer" | "consult_start" => {
                         if self.sessions.values().any(|x| {
@@ -275,7 +287,12 @@ impl Calls {
                 {
                     return Err(EngineError::InvalidTransition);
                 }
-                native.answer(s.token).map_err(EngineError::Native)?;
+                let token = s.token;
+                // Answering a waiting call puts the call that is talking now on hold.
+                for other in self.talking_tokens(&id)? {
+                    native.hold(other, true).map_err(EngineError::Native)?;
+                }
+                native.answer(token).map_err(EngineError::Native)?;
             }
             Operation::Reject(id) => {
                 let s = self.sessions.get_mut(&id).ok_or(EngineError::Unavailable)?;
@@ -324,6 +341,12 @@ impl Calls {
                     s.machine.status.muted = value;
                 }
             }
+            Operation::TestTone(id, hz) => {
+                let s = self.sessions.get_mut(&id).ok_or(EngineError::Unavailable)?;
+                if !s.machine.terminal() {
+                    native.test_tone(s.token, hz).map_err(EngineError::Native)?;
+                }
+            }
             _ => return Err(EngineError::InvalidTransition),
         }
         self.poll(native, registrations);
@@ -331,6 +354,26 @@ impl Calls {
     }
     /// The single connected call another device of the account could take over; none while a
     /// consultation or a merged call is in progress.
+    /// Tokens of the connected, un-held calls other than `except`, which a second call puts on
+    /// hold. A three-way (merged) call cannot be held, so it must be ended first.
+    fn talking_tokens(&self, except: &str) -> Result<Vec<u64>, EngineError> {
+        let mut tokens = Vec::new();
+        for x in self.sessions.values() {
+            let status = &x.machine.status;
+            if status.id == except
+                || x.machine.terminal()
+                || status.state != "connected"
+                || status.held
+            {
+                continue;
+            }
+            if status.merged_with.is_some() {
+                return Err(EngineError::Busy);
+            }
+            tokens.push(x.token);
+        }
+        Ok(tokens)
+    }
     pub fn handoff_candidate(&self) -> Option<handoff::Candidate> {
         let mut connected = self
             .sessions
@@ -503,6 +546,11 @@ impl Calls {
                     now,
                 ),
                 Err(_) => s.machine.finish("engine_failure", now),
+            }
+            if !s.machine.terminal()
+                && let Some(encrypted) = native.call_srtp(s.token)
+            {
+                s.machine.status.media_encrypted = Some(encrypted);
             }
             if !s.machine.terminal()
                 && let Ok(c) = native.controls(s.token)

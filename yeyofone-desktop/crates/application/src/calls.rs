@@ -24,6 +24,9 @@ pub struct CallStatus {
     pub consult_parent_id: Option<String>,
     /// The other call this one is merged with into a three-way call.
     pub merged_with: Option<String>,
+    /// Whether the audio is SRTP-encrypted. `None` until the media stream exists. Stays as last
+    /// seen, so the call-ended summary still says how the call was protected.
+    pub media_encrypted: Option<bool>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +95,7 @@ impl CallMachine {
                 transfer_code: 0,
                 consult_parent_id: None,
                 merged_with: None,
+                media_encrypted: None,
             },
             connected: None,
             ended: None,
@@ -207,6 +211,9 @@ impl CallMachine {
         }
         if self.cancelling.is_none() {
             self.status.state = match state {
+                // State 0 is an outgoing call whose INVITE is not sent yet: with ICE, PJSIP first
+                // gathers STUN/TURN candidates. It is not a failure, and the INVITE follows.
+                0 if self.status.direction != "incoming" => "dialing",
                 1 => "dialing",
                 2 => "incoming",
                 3 if self.status.direction == "incoming" => "incoming",
@@ -271,6 +278,42 @@ pub fn call_destination(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn observe_state(c: &mut CallMachine, state: i32, now: u64) {
+        c.observe(
+            CallObservation {
+                state,
+                code: 0,
+                audio: false,
+                error: false,
+                muted: false,
+                connected_ms: 0,
+                media_active: false,
+                recording: false,
+                failure_kind: 0,
+                incoming: false,
+                caller: String::new(),
+            },
+            now,
+        );
+    }
+    #[test]
+    fn an_outgoing_call_waiting_for_ice_candidates_is_dialing_not_failed() {
+        let mut c = CallMachine::new("a".into(), "b".into(), "1000".into(), 0);
+        observe_state(&mut c, 0, 10);
+        assert_eq!(c.status.state, "dialing");
+        assert_eq!(c.status.reason, None);
+        observe_state(&mut c, 1, 20);
+        assert_eq!(c.status.state, "dialing");
+        observe_state(&mut c, 5, 30);
+        assert_eq!(c.status.state, "connected");
+    }
+    #[test]
+    fn a_state_the_engine_should_never_report_still_fails_the_call() {
+        let mut c = CallMachine::new("a".into(), "b".into(), "1000".into(), 0);
+        observe_state(&mut c, 42, 10);
+        assert_eq!(c.status.state, "ended");
+        assert_eq!(c.status.reason.as_deref(), Some("engine_failure"));
+    }
     #[test]
     fn duration_starts_on_connection_and_freezes() {
         let mut c = CallMachine::new("a".into(), "b".into(), "1000".into(), 0);
@@ -431,6 +474,7 @@ mod tests {
             ice: false,
             turn_server: None,
             turn_username: None,
+            require_srtp: false,
         };
         assert_eq!(
             call_destination(&a, "1000").unwrap(),

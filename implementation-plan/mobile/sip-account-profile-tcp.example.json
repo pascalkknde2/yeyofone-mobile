@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "displayName": "Nathan Ndion",
+  "username": "1004",
+  "domain": "pbx.example",
+  "registrar": "sip:pbx.example",
+  "transport": "TCP",
+  "port": 5060,
+  "srtp": "DISABLED"
+}

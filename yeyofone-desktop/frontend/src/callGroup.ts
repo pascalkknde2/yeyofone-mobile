@@ -9,14 +9,51 @@ export type CallGroup =
 
 const live = (c: CallStatus) => c.state !== "ended";
 
-// The main call: an outgoing call that isn't a consultation leg first, then an incoming one.
+const hasLiveChild = (rows: CallStatus[], call: CallStatus) =>
+  rows.some((c) => c.consultParentId === call.id && live(c));
+
+// The main call. With two calls (call waiting) it is the one you are talking on: not a call on
+// hold and not one still ringing. Then an outgoing call that isn't a consultation leg, then an
+// incoming one. A call on hold still counts when its consultation leg is the one talking.
 export function currentCall(rows: CallStatus[]) {
+  const mains = rows.filter((c) => live(c) && c.consultParentId === null);
+  const talking = mains.filter(
+    (c) => (!c.held || hasLiveChild(rows, c)) && c.state !== "incoming",
+  );
+  const first = (list: CallStatus[]) =>
+    list.find((c) => c.direction === "outgoing") ??
+    list.find((c) => c.direction === "incoming");
+  return first(talking) ?? first(mains);
+}
+
+// A second, unrelated call that is connected next to the main one: the one on hold during call
+// waiting. Consultation legs and merged calls belong to their own group and are not returned.
+export function otherCall(rows: CallStatus[], main: CallStatus) {
+  if (main.consultParentId !== null || main.mergedWith !== null) return null;
   return (
     rows.find(
       (c) =>
-        c.direction === "outgoing" && live(c) && c.consultParentId === null,
-    ) ?? rows.find((c) => c.direction === "incoming" && live(c))
+        live(c) &&
+        c.id !== main.id &&
+        c.consultParentId === null &&
+        c.mergedWith === null &&
+        c.state === "connected" &&
+        !hasLiveChild(rows, c),
+    ) ?? null
   );
+}
+
+// The call that is ringing while another call is in progress: the call waiting prompt.
+export function waitingCall(rows: CallStatus[]) {
+  const ringing = rows.find(
+    (c) => c.direction === "incoming" && c.state === "incoming",
+  );
+  if (!ringing) return null;
+  const current =
+    rows.find(
+      (c) => live(c) && c.id !== ringing.id && c.state !== "incoming",
+    ) ?? null;
+  return current ? { ringing, current } : null;
 }
 
 export function callGroup(rows: CallStatus[]): CallGroup | null {

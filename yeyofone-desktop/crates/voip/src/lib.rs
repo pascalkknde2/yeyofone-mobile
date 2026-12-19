@@ -48,6 +48,8 @@ enum Operation {
     Configure {
         account: Account,
         credentials: SipCredentials,
+        /// Only for accounts with a TURN server.
+        turn: Option<SipCredentials>,
     },
     Registrations,
     Register(String),
@@ -58,6 +60,8 @@ enum Operation {
     Dial(String, String, String),
     Hangup(String),
     Mute(String, bool),
+    /// Test only: send a steady tone (Hz, 0 = off) into a call instead of the microphone.
+    TestTone(String, i32),
     Answer(String),
     Reject(String),
     RecordStart(String, String),
@@ -73,6 +77,10 @@ enum Operation {
     Levels(Vec<String>),
     /// Take over offer (first) as a new local call (second).
     TakeOver(String, String),
+    /// Allow a second incoming call to ring during a call.
+    CallWaiting(bool),
+    /// The device's network changed: re-register and move live calls to the new address.
+    NetworkChanged,
 }
 enum Reply {
     Engine(Snapshot),
@@ -198,6 +206,22 @@ impl PjsipEngine {
             consultation.into(),
         ))
     }
+    /// Turns call waiting on or off. Off, a second caller during a call gets Busy.
+    pub fn set_call_waiting(&self, enabled: bool) -> Result<(), EngineError> {
+        match self.request(Operation::CallWaiting(enabled))? {
+            Reply::Peers(_) => Ok(()),
+            _ => Err(EngineError::Unavailable),
+        }
+    }
+    /// Tells the engine the device moved to another network (or woke up on one): it re-registers
+    /// and moves live calls over instead of dropping them. The engine also notices a changed set
+    /// of network addresses by itself; this is for callers that know sooner.
+    pub fn network_changed(&self) -> Result<(), EngineError> {
+        match self.request(Operation::NetworkChanged)? {
+            Reply::Peers(_) => Ok(()),
+            _ => Err(EngineError::Unavailable),
+        }
+    }
     pub fn calls(&self) -> Result<Vec<yeyofone_application::calls::CallStatus>, EngineError> {
         self.call_request(Operation::Calls)
     }
@@ -220,8 +244,12 @@ impl PjsipEngine {
     }
     /// Sends a conference message to another extension.
     pub fn peer_send(&self, account: &str, user: &str, body: &str) -> Result<(), EngineError> {
-        self.request(Operation::PeerSend(account.into(), user.into(), body.into()))
-            .map(|_| ())
+        self.request(Operation::PeerSend(
+            account.into(),
+            user.into(),
+            body.into(),
+        ))
+        .map(|_| ())
     }
     /// Conference messages received since the last call.
     pub fn peer_inbox(&self) -> Result<Vec<PeerMessage>, EngineError> {
@@ -274,6 +302,18 @@ impl PjsipEngine {
     ) -> Result<Vec<yeyofone_application::calls::CallStatus>, EngineError> {
         self.call_request(Operation::Mute(id.into(), muted))
     }
+    /// For automated checks only: sends a steady tone of `hz` (1 to 4000) into the call in place
+    /// of the microphone, so a test can tell who hears whom; 0 puts the microphone back.
+    pub fn send_test_tone(
+        &self,
+        id: &str,
+        hz: u32,
+    ) -> Result<Vec<yeyofone_application::calls::CallStatus>, EngineError> {
+        if hz > 4000 {
+            return Err(EngineError::InvalidTransition);
+        }
+        self.call_request(Operation::TestTone(id.into(), hz as i32))
+    }
     pub fn start_recording(
         &self,
         id: &str,
@@ -308,10 +348,20 @@ impl PjsipEngine {
         account: Account,
         credentials: SipCredentials,
     ) -> Result<Vec<RegistrationStatus>, EngineError> {
+        self.configure_account_with_turn(account, credentials, None)
+    }
+    /// Configure an account that may relay media through TURN. `turn` is its TURN password.
+    pub fn configure_account_with_turn(
+        &self,
+        account: Account,
+        credentials: SipCredentials,
+        turn: Option<SipCredentials>,
+    ) -> Result<Vec<RegistrationStatus>, EngineError> {
         account.validate().map_err(|_| EngineError::Native(-6))?;
         self.registration_request(Operation::Configure {
             account,
             credentials,
+            turn,
         })
     }
     pub fn registrations(&self) -> Result<Vec<RegistrationStatus>, EngineError> {
@@ -372,6 +422,8 @@ struct Owner {
     calls: calls::Calls,
     handoffs: handoff::Handoffs,
     peers: std::collections::VecDeque<PeerMessage>,
+    /// Whether a second incoming call may ring during a call; applied after every engine start.
+    call_waiting: bool,
 }
 impl Owner {
     fn transition(&mut self, next: EngineState) -> Result<(), EngineError> {
@@ -415,6 +467,7 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
         calls: calls::Calls::new(),
         handoffs: handoff::Handoffs::new(),
         peers: std::collections::VecDeque::new(),
+        call_waiting: true,
     };
     loop {
         match receiver.recv_timeout(Duration::from_millis(20)) {
@@ -431,6 +484,9 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                                 match native.start(port) {
                                     Ok(()) => {
                                         owner.registrations = Registrations::new();
+                                        native
+                                            .set_call_waiting(owner.call_waiting)
+                                            .map_err(EngineError::Native)?;
                                         owner.transition(EngineState::Running)?;
                                         Ok(Reply::Engine(owner.snapshot()))
                                     }
@@ -459,6 +515,28 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                                     .map_err(EngineError::Native)
                             }
                             _ => Err(EngineError::Unavailable),
+                        }
+                    }
+                    Operation::NetworkChanged => {
+                        if owner.application.engine() == EngineState::Running {
+                            native
+                                .handle_ip_change()
+                                .map(|()| Reply::Peers(Vec::new()))
+                                .map_err(EngineError::Native)
+                        } else {
+                            Ok(Reply::Peers(Vec::new()))
+                        }
+                    }
+                    Operation::CallWaiting(enabled) => {
+                        // Remembered even while stopped; the next start applies it.
+                        owner.call_waiting = enabled;
+                        if owner.application.engine() == EngineState::Running {
+                            native
+                                .set_call_waiting(enabled)
+                                .map(|()| Reply::Peers(Vec::new()))
+                                .map_err(EngineError::Native)
+                        } else {
+                            Ok(Reply::Peers(Vec::new()))
                         }
                     }
                     Operation::Levels(ids) => {
@@ -492,6 +570,7 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                     | Operation::Dial(..)
                     | Operation::Hangup(..)
                     | Operation::Mute(..)
+                    | Operation::TestTone(..)
                     | Operation::Answer(..)
                     | Operation::Reject(..)
                     | Operation::RecordStart(..)
@@ -556,7 +635,11 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                             if owner.peers.len() >= 64 {
                                 owner.peers.pop_front();
                             }
-                            owner.peers.push_back(PeerMessage { account_id, from, body });
+                            owner.peers.push_back(PeerMessage {
+                                account_id,
+                                from,
+                                body,
+                            });
                         }
                     }
                     _ => break,
@@ -597,7 +680,78 @@ struct ManagedRegistration {
     last_sequence: u64,
     machine: RegistrationMachine,
 }
+/// Notices a switch between two live networks. A new set of addresses must hold still for
+/// `SETTLE_MS` (DHCP and Wi-Fi joins flap for a moment) before it counts as the new network.
+struct NetworkWatch {
+    /// The addresses the engine was last told about.
+    applied: Option<u64>,
+    /// A different set seen at `since`, not yet settled.
+    pending: Option<(u64, u64)>,
+}
+const SETTLE_MS: u64 = 2000;
+/// A poll later than this after the previous one means the computer was asleep (the poll runs
+/// every second), so connections made before it may be dead.
+const SLEEP_GAP_MS: u64 = 15_000;
+
+/// Notices that the computer slept. The monotonic clock stops during sleep on macOS, so this
+/// compares wall-clock times.
+struct WakeWatch {
+    last_ms: Option<u64>,
+}
+impl WakeWatch {
+    fn observe(&mut self, wall_ms: u64) -> bool {
+        let woke = self
+            .last_ms
+            .is_some_and(|last| wall_ms.saturating_sub(last) >= SLEEP_GAP_MS);
+        self.last_ms = Some(wall_ms);
+        woke
+    }
+}
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis().min(u128::from(u64::MAX)) as u64)
+}
+impl NetworkWatch {
+    fn new(first: Option<u64>) -> Self {
+        Self {
+            applied: first,
+            pending: None,
+        }
+    }
+    /// Feeds the current addresses (`None` when offline or unknown). True when the engine should
+    /// be told the network changed.
+    fn observe(&mut self, current: Option<u64>, now: u64) -> bool {
+        let Some(current) = current else {
+            // Offline: keep what was applied, so coming back on the same network is no change.
+            self.pending = None;
+            return false;
+        };
+        let Some(applied) = self.applied else {
+            self.applied = Some(current);
+            self.pending = None;
+            return false;
+        };
+        if current == applied {
+            self.pending = None;
+            return false;
+        }
+        match self.pending {
+            Some((seen, since)) if seen == current => {
+                if now.saturating_sub(since) >= SETTLE_MS {
+                    self.applied = Some(current);
+                    self.pending = None;
+                    return true;
+                }
+            }
+            _ => self.pending = Some((current, now)),
+        }
+        false
+    }
+}
 struct Registrations {
+    network: NetworkWatch,
+    wake: WakeWatch,
     accounts: BTreeMap<String, ManagedRegistration>,
     origin: Instant,
     next_token: u64,
@@ -610,6 +764,8 @@ impl Registrations {
             accounts: BTreeMap::new(),
             origin: Instant::now(),
             next_token: 1,
+            network: NetworkWatch::new(ffi::Native::network_signature()),
+            wake: WakeWatch { last_ms: None },
             network_check: 0,
             online: ffi::Native::network_online().unwrap_or(true),
         }
@@ -640,6 +796,7 @@ impl Registrations {
             Operation::Configure {
                 account,
                 credentials,
+                turn,
             } => {
                 if self.accounts.len() >= 32 && !self.accounts.contains_key(&account.id) {
                     return Err(EngineError::Native(-9));
@@ -662,12 +819,16 @@ impl Registrations {
                         .subsec_nanos() as u64;
                 let mut machine = RegistrationMachine::new(seed);
                 machine.network(self.online, now);
-                let create = native.add_account(token, &account, &credentials);
+                let create = native.add_account(token, &account, &credentials, turn.as_ref());
                 if let Err(status) = create {
                     machine.register(now);
                     machine.failed(
                         if status == -9 {
                             RegistrationFailure::Capacity
+                        } else if account.uses_nat_settings() && [-6, -12].contains(&status) {
+                            // The bridge refuses an unsupported STUN/ICE/TURN combination, or a second
+                            // STUN server while another account holds the engine's only one.
+                            RegistrationFailure::NetworkSettings
                         } else {
                             RegistrationFailure::EngineUnavailable
                         },
@@ -781,6 +942,16 @@ impl Registrations {
         let now = self.now();
         if now >= self.network_check {
             self.network_check = now.saturating_add(1000);
+            let signature = if matches!(ffi::Native::network_online(), Some(true)) {
+                ffi::Native::network_signature()
+            } else {
+                None
+            };
+            let woke = self.wake.observe(wall_ms());
+            if self.network.observe(signature, now) || woke {
+                // Another live network (say Ethernet to Wi-Fi): move registrations and calls over.
+                let _ = native.handle_ip_change();
+            }
             if let Some(online) = ffi::Native::network_online() {
                 self.online = online;
                 for a in self.accounts.values_mut() {
@@ -874,6 +1045,85 @@ fn map_transport(event: ffi::NativeEvent) -> Result<TransportEvent, EngineError>
         error_code: event.error_code,
         dropped: event.dropped,
     })
+}
+
+#[cfg(test)]
+mod network_watch_tests {
+    use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn the_address_fingerprint_is_stable_between_readings() {
+        // Real interfaces: two readings a moment apart agree, because it ignores the system's
+        // own interfaces that come and go.
+        assert_eq!(
+            ffi::Native::network_signature(),
+            ffi::Native::network_signature()
+        );
+    }
+
+    #[test]
+    fn a_new_network_counts_only_after_it_holds_still() {
+        let mut watch = NetworkWatch::new(Some(1));
+        assert!(!watch.observe(Some(1), 0), "same network");
+        assert!(!watch.observe(Some(2), 1_000), "just changed");
+        assert!(!watch.observe(Some(2), 2_900), "not settled yet");
+        assert!(watch.observe(Some(2), 3_000), "settled for 2 s");
+        assert!(!watch.observe(Some(2), 4_000), "told only once");
+        assert!(!watch.observe(Some(2), 60_000));
+    }
+
+    #[test]
+    fn a_flapping_network_waits_for_the_last_one() {
+        let mut watch = NetworkWatch::new(Some(1));
+        assert!(!watch.observe(Some(2), 0));
+        assert!(
+            !watch.observe(Some(3), 1_500),
+            "changed again: the wait restarts"
+        );
+        assert!(!watch.observe(Some(3), 3_000));
+        assert!(watch.observe(Some(3), 3_500));
+    }
+
+    #[test]
+    fn going_back_before_settling_is_no_change() {
+        let mut watch = NetworkWatch::new(Some(1));
+        assert!(!watch.observe(Some(2), 0));
+        assert!(!watch.observe(Some(1), 1_000));
+        assert!(!watch.observe(Some(1), 10_000));
+    }
+
+    #[test]
+    fn offline_is_not_a_change_but_a_different_network_afterwards_is() {
+        let mut watch = NetworkWatch::new(Some(1));
+        assert!(!watch.observe(None, 0));
+        assert!(!watch.observe(Some(1), 5_000), "back on the same network");
+        assert!(!watch.observe(None, 6_000));
+        assert!(!watch.observe(Some(2), 7_000), "back on another one");
+        assert!(watch.observe(Some(2), 9_000));
+    }
+
+    #[test]
+    fn a_long_gap_between_polls_means_the_computer_slept() {
+        let mut wake = WakeWatch { last_ms: None };
+        assert!(!wake.observe(1_000_000), "first reading");
+        assert!(!wake.observe(1_001_000), "normal one second tick");
+        assert!(!wake.observe(1_012_000), "a busy moment is not sleep");
+        assert!(wake.observe(1_090_000), "78 s with no poll");
+        assert!(!wake.observe(1_091_000), "back to normal");
+        assert!(!wake.observe(1_000_000), "a clock set back is not a wake");
+    }
+
+    #[test]
+    fn the_first_reading_is_the_baseline() {
+        let mut watch = NetworkWatch::new(None);
+        assert!(!watch.observe(None, 0));
+        assert!(
+            !watch.observe(Some(7), 1_000),
+            "first sight is not a change"
+        );
+        assert!(!watch.observe(Some(7), 9_000));
+    }
 }
 
 #[cfg(test)]
@@ -980,6 +1230,7 @@ mod tests {
             ice: false,
             turn_server: None,
             turn_username: None,
+            require_srtp: false,
         }
     }
     fn wait_state(engine: &PjsipEngine, id: &str, state: &str) -> RegistrationStatus {
@@ -1126,6 +1377,51 @@ mod tests {
         engine.shutdown().unwrap();
         stop.store(true, Ordering::Relaxed);
         worker.join().unwrap();
+    }
+    #[test]
+    fn turn_without_ice_is_refused_with_a_specific_reason() {
+        let _serial = SERIAL.lock().unwrap();
+        let engine = PjsipEngine::new().unwrap();
+        engine.start_engine().unwrap();
+        let mut account = test_account("relay", 9);
+        account.turn_server = Some("turn.example".into());
+        account.turn_username = Some("user".into());
+        engine
+            .configure_account_with_turn(
+                account,
+                SipCredentials::new(b"test-only".to_vec()).unwrap(),
+                Some(SipCredentials::new(b"turn-test-only".to_vec()).unwrap()),
+            )
+            .unwrap();
+        let result = wait_state(&engine, "relay", "failed");
+        assert_eq!(result.failure, Some(RegistrationFailure::NetworkSettings));
+        assert_eq!(result.retry_in_seconds, None);
+        engine.shutdown().unwrap();
+    }
+    #[test]
+    fn a_second_account_cannot_use_a_different_stun_server() {
+        let _serial = SERIAL.lock().unwrap();
+        let engine = PjsipEngine::new().unwrap();
+        engine.start_engine().unwrap();
+        for (id, stun) in [("first", "127.0.0.1"), ("second", "127.0.0.2")] {
+            let mut account = test_account(id, 9);
+            account.ice = true;
+            account.stun_server = Some(stun.into());
+            engine
+                .configure_account(account, SipCredentials::new(b"test-only".to_vec()).unwrap())
+                .unwrap();
+        }
+        let result = wait_state(&engine, "second", "failed");
+        assert_eq!(result.failure, Some(RegistrationFailure::NetworkSettings));
+        // The first account was accepted, whatever its registration then does.
+        let first = engine
+            .registrations()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.account_id == "first")
+            .unwrap();
+        assert_ne!(first.failure, Some(RegistrationFailure::NetworkSettings));
+        engine.shutdown().unwrap();
     }
     #[test]
     fn native_account_capacity_is_explicit_and_failure_disposes_cleanly() {
@@ -1337,6 +1633,7 @@ mod tests {
                 Operation::Configure {
                     account: test_account("one", port),
                     credentials: SipCredentials::new(b"synthetic-call-password".to_vec()).unwrap(),
+                    turn: None,
                 },
             )
             .unwrap();
@@ -1492,6 +1789,7 @@ mod tests {
                 Operation::Configure {
                     account: test_account("one", port),
                     credentials: SipCredentials::new(b"synthetic-call-password".to_vec()).unwrap(),
+                    turn: None,
                 },
             )
             .unwrap();
@@ -1677,6 +1975,7 @@ mod tests {
                 Operation::Configure {
                     account: test_account("one", port),
                     credentials: SipCredentials::new(b"synthetic-call-password".to_vec()).unwrap(),
+                    turn: None,
                 },
             )
             .unwrap();

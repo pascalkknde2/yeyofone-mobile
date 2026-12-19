@@ -153,6 +153,8 @@ fn main() {
             recording_file_command,
             recording_cloud_command,
             ai::ai_command,
+            ai::ai_transcribe,
+            ai::ai_export,
             pbx_command
         ])
         .build(tauri::generate_context!())
@@ -295,9 +297,12 @@ fn synchronize_account(service: &Accounts, id: &str, engine: &yeyofone_voip::Pjs
         let _ = engine.remove_account(id);
         return;
     }
-    match service.registration_account(id) {
-        Ok((account, credentials)) => {
-            if engine.configure_account(account, credentials).is_err() {
+    match service.registration_account_with_turn(id) {
+        Ok((account, credentials, turn)) => {
+            if engine
+                .configure_account_with_turn(account, credentials, turn)
+                .is_err()
+            {
                 let _ = engine.account_failure(id, RegistrationFailure::EngineUnavailable);
             }
         }
@@ -404,8 +409,12 @@ async fn calls_command(
                 None
             };
             let result = match req.action {
+                CallAction::SetCallWaiting => engine
+                    .set_call_waiting(req.enabled.unwrap_or(true))
+                    .and_then(|()| engine.calls()),
                 CallAction::Hold
                 | CallAction::Resume
+                | CallAction::Swap
                 | CallAction::Transfer
                 | CallAction::ConsultStart
                 | CallAction::ConsultComplete
@@ -415,6 +424,7 @@ async fn calls_command(
                     match req.action {
                         CallAction::Hold => "hold",
                         CallAction::Resume => "resume",
+                        CallAction::Swap => "swap",
                         CallAction::Transfer => "transfer",
                         CallAction::ConsultStart => "consult_start",
                         CallAction::ConsultComplete => "consult_complete",
@@ -840,6 +850,11 @@ struct PbxRequest {
     id: Option<String>,
     uuid: Option<String>,
     value: Option<String>,
+    extension: Option<String>,
+    desk: Option<String>,
+    kind: Option<String>,
+    destination: Option<String>,
+    ring_seconds: Option<u32>,
 }
 
 /// The PBX add-on: connection settings, the eavesdrop PIN, live calls and voicemail. `sendPin`
@@ -904,7 +919,8 @@ async fn pbx_command(
                 "liveCalls" => lock()?.live_calls(),
                 "voicemails" => Ok(serde_json::json!(lock()?.voicemails()?)),
                 "ringGroups" | "ringGroupToggle" | "queues" | "agentStatus" | "faxes"
-                | "faxFile" | "voicemailMark" | "voicemailDelete" => {
+                | "faxFile" | "voicemailMark" | "voicemailDelete" | "hotDesk" | "hotDeskSignIn"
+                | "hotDeskSignOut" | "forwarding" => {
                     let action = match req.action.as_str() {
                         "ringGroups" => "ring_groups",
                         "ringGroupToggle" => "ring_group_toggle",
@@ -913,10 +929,26 @@ async fn pbx_command(
                         "faxes" => "faxes",
                         "faxFile" => "fax_file",
                         "voicemailMark" => "voicemail_mark",
+                        "hotDesk" => "hot_desk",
+                        "hotDeskSignIn" => "hot_desk_sign_in",
+                        "hotDeskSignOut" => "hot_desk_sign_out",
+                        "forwarding" => "forwarding",
                         _ => "voicemail_delete",
                     };
-                    lock()?.feature(action, req.uuid.as_deref(), req.value.as_deref())
+                    lock()?.feature(
+                        action,
+                        req.uuid.as_deref(),
+                        req.value.as_deref(),
+                        req.extension.as_deref(),
+                        req.desk.as_deref(),
+                    )
                 }
+                "forwardingSet" => lock()?.forwarding_set(
+                    req.extension.as_deref().unwrap_or_default(),
+                    req.kind.as_deref().unwrap_or_default(),
+                    req.destination.as_deref().unwrap_or_default(),
+                    req.ring_seconds,
+                ),
                 "sendPin" => {
                     let id = req.id.unwrap_or_default();
                     if id.is_empty()

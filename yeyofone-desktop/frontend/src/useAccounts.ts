@@ -8,6 +8,8 @@ export type Account = {
   label: string;
   username: string;
   enabled: boolean;
+  // Present on the wire; the call screen uses it to say how a call is protected.
+  transport?: string;
 };
 
 const POLL_MS = 2000;

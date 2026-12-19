@@ -43,6 +43,12 @@ data class NativeRegistrationEvent(
 /** Platform-neutral gateway; implementations keep all PJSUA2 objects internal. */
 interface SipRegistrationGateway {
     val events: Flow<NativeRegistrationEvent>
+    /**
+     * True when the backend renews and retries registrations itself (NexaCore). The registration
+     * coordinator then only observes [events] and runs no refresh or retry schedule of its own, so
+     * there is exactly one renewal owner. PJSIP keeps the coordinator's schedule (false).
+     */
+    val ownsRegistrationRenewal: Boolean get() = false
     suspend fun createOrUpdate(account: SipAccount, password: CharArray)
     suspend fun setRegistration(accountId: SipAccountId, renew: Boolean)
     suspend fun remove(accountId: SipAccountId)
@@ -70,6 +76,15 @@ data class NativeCallEvent(
      * device of the account took it over or answered it.
      */
     val endedElsewhere: Boolean = false,
+    /**
+     * How a backend that reports a structured outcome (NexaCore) classifies the end of the call
+     * when [invState] is DISCONNECTED. Null for backends that only report [lastStatusCode] (PJSIP);
+     * the coordinator then derives the reason from the status code as before. Never derived from
+     * an invented SIP code.
+     */
+    val endReason: CallEndReason? = null,
+    /** A structured failure for a call that ended abnormally; takes precedence over [endReason]. */
+    val endError: VoipError? = null,
 )
 
 /** A call's SIP dialog as the PBX sees it, which another device needs to take the call over. */

@@ -6,26 +6,45 @@ import {
   AGENT_STATUSES,
   agentOnline,
   parseFaxes,
+  parseForwarding,
+  parseHotDesk,
+  validDesk,
   parseQueues,
   parseRingGroups,
   pbxCommand,
   type FaxBox,
+  type ForwardKind,
+  type ForwardingExtension,
+  type HotDeskExtension,
   type Queue,
   type RingGroup,
 } from "./pbx";
+import { Forwarding } from "./Forwarding";
 import { usePbxStatus } from "./PbxSettings";
 import "./ai.css";
 
-type Tab = "ring-groups" | "queues" | "fax";
+export type PhoneTab =
+  "forwarding" | "ring-groups" | "queues" | "fax" | "hot-desk";
+type Tab = PhoneTab;
 
 /** Ring groups, call queues and fax from the PBX add-on, for the signed-in FusionPBX user. */
-export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
+export function PhoneSystem({
+  onSettings,
+  initialTab = "ring-groups",
+}: {
+  onSettings: () => void;
+  initialTab?: PhoneTab;
+}) {
   const { t, language } = useLanguage();
   const { status } = usePbxStatus();
-  const [tab, setTab] = useState<Tab>("ring-groups");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [groups, setGroups] = useState<RingGroup[]>([]);
   const [queues, setQueues] = useState<Queue[]>([]);
   const [faxes, setFaxes] = useState<FaxBox[]>([]);
+  const [desks, setDesks] = useState<HotDeskExtension[]>([]);
+  const [forwarding, setForwarding] = useState<ForwardingExtension[]>([]);
+  const [note, setNote] = useState("");
+  const [deskInput, setDeskInput] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -35,6 +54,8 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
     "ring-groups": !!me?.ringGroups,
     queues: !!me?.queues,
     fax: !!me?.fax,
+    "hot-desk": !!me?.hotDesk,
+    forwarding: !!me?.forwarding,
   };
 
   const load = useCallback(async () => {
@@ -46,12 +67,24 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
         setQueues(parseQueues(await pbxCommand("queues")));
       if (tab === "fax" && allowed[tab])
         setFaxes(parseFaxes(await pbxCommand("faxes")));
+      if (tab === "hot-desk" && allowed[tab])
+        setDesks(parseHotDesk(await pbxCommand("hotDesk")));
+      if (tab === "forwarding" && allowed[tab])
+        setForwarding(parseForwarding(await pbxCommand("forwarding")));
       setError("");
     } catch (e) {
       setError(aiError(e, "The phone system is unavailable."));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tab, me?.ringGroups, me?.queues, me?.fax]);
+  }, [
+    ready,
+    tab,
+    me?.ringGroups,
+    me?.queues,
+    me?.fax,
+    me?.hotDesk,
+    me?.forwarding,
+  ]);
 
   useEffect(() => {
     void load();
@@ -79,6 +112,35 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
     }
   }
 
+  async function setRule(
+    extension: string,
+    kind: ForwardKind,
+    destination: string,
+    ringSeconds?: number,
+  ) {
+    const id = `${extension}:${kind}`;
+    setBusy(id);
+    setNote("");
+    try {
+      await pbxCommand("forwardingSet", {
+        extension,
+        kind,
+        destination,
+        ...(ringSeconds === undefined ? {} : { ringSeconds }),
+      });
+      // Read it back from the PBX, so what's shown is what is really set.
+      setForwarding(parseForwarding(await pbxCommand("forwarding")));
+      setError("");
+      setNote(
+        destination ? "Forwarding saved on your PBX." : "Forwarding off.",
+      );
+    } catch (e) {
+      setError(aiError(e, "The PBX request failed."));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function openFax(uuid: string, type: string) {
     setBusy(uuid);
     try {
@@ -99,9 +161,11 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
   }
 
   const tabs: [Tab, string][] = [
+    ["forwarding", "Forwarding"],
     ["ring-groups", "Ring groups"],
     ["queues", "Queues"],
     ["fax", "Fax"],
+    ["hot-desk", "Hot desk"],
   ];
 
   return (
@@ -144,6 +208,15 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
         <p className="ai-empty">
           {t("Your FusionPBX user doesn't have permission for this.")}
         </p>
+      )}
+
+      {note && !error && (
+        <p className="transcribe__note" role="status">
+          {t(note)}
+        </p>
+      )}
+      {ready && allowed[tab] && tab === "forwarding" && (
+        <Forwarding items={forwarding} busy={busy} onSet={setRule} />
       )}
 
       {ready &&
@@ -301,6 +374,78 @@ export function PhoneSystem({ onSettings }: { onSettings: () => void }) {
               )}
             </div>
           ))
+        ))}
+
+      {ready &&
+        allowed[tab] &&
+        tab === "hot-desk" &&
+        (desks.length === 0 ? (
+          <p className="ai-empty">
+            {t("No extensions are linked to your user.")}
+          </p>
+        ) : (
+          <>
+            <p className="ai-settings__note">
+              {t(
+                "Sign in at a desk to ring it as well as your extension. Sign out to stop.",
+              )}
+            </p>
+            <ul className="live-list">
+              {desks.map((d) => {
+                const input = deskInput[d.extension] ?? "";
+                return (
+                  <li key={d.extension} className="live-row">
+                    <span
+                      className={`live-dot ${d.signedIn ? "live-dot--talking" : ""}`}
+                    />
+                    <div>
+                      <strong>
+                        {t("Extension")} {d.extension}
+                      </strong>
+                      <small>
+                        {d.signedIn
+                          ? `${t("Also ringing")} ${d.desks.join(", ")}`
+                          : t("Not signed in at a desk")}
+                      </small>
+                    </div>
+                    {!d.signedIn && (
+                      <input
+                        aria-label={t("Desk number")}
+                        placeholder={t("Desk number")}
+                        inputMode="numeric"
+                        value={input}
+                        onChange={(e) =>
+                          setDeskInput((old) => ({
+                            ...old,
+                            [d.extension]: e.target.value,
+                          }))
+                        }
+                      />
+                    )}
+                    <button
+                      className="ai-row-button"
+                      disabled={
+                        busy === d.extension ||
+                        (!d.signedIn && !validDesk(input, d.extension))
+                      }
+                      onClick={() =>
+                        void act(
+                          d.extension,
+                          d.signedIn ? "hotDeskSignOut" : "hotDeskSignIn",
+                          {
+                            extension: d.extension,
+                            desk: d.signedIn ? undefined : input,
+                          },
+                        )
+                      }
+                    >
+                      {t(d.signedIn ? "Sign out" : "Sign in")}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         ))}
     </section>
   );

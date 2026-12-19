@@ -25,6 +25,27 @@ struct NativeAccountConfig {
     port: u32,
     transport: i32,
 }
+/// Mirrors `YvAccountNetwork` in bridge.h: borrowed NUL-terminated strings, empty meaning unset.
+#[repr(C)]
+struct NativeAccountNetwork {
+    registrar: *const std::ffi::c_char,
+    proxy: *const std::ffi::c_char,
+    stun: *const std::ffi::c_char,
+    turn: *const std::ffi::c_char,
+    turn_user: *const std::ffi::c_char,
+    turn_password: *const std::ffi::c_char,
+    expiry: u32,
+    ice: i32,
+}
+#[repr(C)]
+struct NativeCallQuality {
+    rtt_ms: i32,
+    jitter_ms: i32,
+    loss_tenths: i32,
+    /// 1 when the audio is SRTP, 0 when it is plain RTP, -1 while the stream is not known yet.
+    srtp_active: i32,
+    codec: [u8; 32],
+}
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub(crate) struct NativeRegistration {
@@ -149,6 +170,7 @@ unsafe extern "C" {
     fn yv_call_hangup(handle: *mut Opaque, token: u64) -> i32;
     fn yv_call_controls(handle: *mut Opaque, token: u64, out: *mut NativeCallControls) -> i32;
     fn yv_call_hold(handle: *mut Opaque, token: u64, held: i32) -> i32;
+    fn yv_set_call_waiting(handle: *mut Opaque, enabled: i32) -> i32;
     fn yv_call_merge(handle: *mut Opaque, first: u64, second: u64) -> i32;
     fn yv_call_transfer(
         handle: *mut Opaque,
@@ -158,6 +180,7 @@ unsafe extern "C" {
         consultation: u64,
     ) -> i32;
     fn yv_call_mute(handle: *mut Opaque, token: u64, muted: i32) -> i32;
+    fn yv_call_test_tone(handle: *mut Opaque, token: u64, hz: i32) -> i32;
     fn yv_call_record_start(handle: *mut Opaque, token: u64, path: *const u8, len: u32) -> i32;
     fn yv_call_record_stop(handle: *mut Opaque, token: u64) -> i32;
     fn yv_call_dtmf(handle: *mut Opaque, token: u64, digits: *const u8, len: u32) -> i32;
@@ -190,13 +213,26 @@ unsafe extern "C" {
     fn yv_peer_next(handle: *mut Opaque, out: *mut NativePeerMessage) -> i32;
     fn yv_call_level(handle: *mut Opaque, token: u64) -> i32;
 
-    fn yv_account_add(handle: *mut Opaque, config: *const NativeAccountConfig) -> i32;
+    fn yv_account_add_with_media_policy(
+        handle: *mut Opaque,
+        config: *const NativeAccountConfig,
+        require_srtp: i32,
+    ) -> i32;
+    fn yv_account_add_configured(
+        handle: *mut Opaque,
+        config: *const NativeAccountConfig,
+        require_srtp: i32,
+        network: *const NativeAccountNetwork,
+    ) -> i32;
+    fn yv_call_quality(handle: *mut Opaque, token: u64, out: *mut NativeCallQuality) -> i32;
     fn yv_set_account_port(handle: *mut Opaque, token: u64, port: u32) -> i32;
     fn yv_account_remove(handle: *mut Opaque, token: u64) -> i32;
     fn yv_account_register(handle: *mut Opaque, token: u64, renew: i32) -> i32;
     fn yv_registration(handle: *mut Opaque, token: u64, output: *mut NativeRegistration) -> i32;
     fn yv_failure_kind(status: i32, code: i32) -> i32;
     fn yv_network_online() -> i32;
+    fn yv_network_signature() -> u64;
+    fn yv_handle_ip_change(handle: *mut Opaque) -> i32;
     fn yv_create(output: *mut *mut Opaque) -> i32;
     fn yv_start(handle: *mut Opaque, port: u32) -> i32;
     fn yv_stop(handle: *mut Opaque) -> i32;
@@ -392,6 +428,11 @@ impl Native {
         // SAFETY: same-thread live handle, scalar token and validated boolean.
         checked(unsafe { yv_call_mute(self.handle.as_ptr(), token, i32::from(muted)) })
     }
+    /// Test only: sends a steady tone into the call instead of the microphone (0 restores it).
+    pub fn test_tone(&mut self, token: u64, hz: i32) -> Result<(), i32> {
+        // SAFETY: same-thread live handle and scalar arguments.
+        checked(unsafe { yv_call_test_tone(self.handle.as_ptr(), token, hz) })
+    }
     pub fn start_recording(&mut self, token: u64, path: &str) -> Result<(), i32> {
         if path.is_empty() || path.len() > 4096 || path.as_bytes().contains(&0) {
             return Err(-6);
@@ -424,6 +465,11 @@ impl Native {
         let mut out = NativeCallControls::default();
         checked(unsafe { yv_call_controls(self.handle.as_ptr(), token, &mut out) })?;
         Ok(out)
+    }
+    /// Lets one more incoming call ring while a call is active (otherwise it gets Busy).
+    pub fn set_call_waiting(&mut self, enabled: bool) -> Result<(), i32> {
+        // SAFETY: live owner-thread handle; bridge checks thread affinity.
+        checked(unsafe { yv_set_call_waiting(self.handle.as_ptr(), i32::from(enabled)) })
     }
     pub fn hold(&mut self, token: u64, held: bool) -> Result<(), i32> {
         // SAFETY: live owner-thread handle; bridge checks thread affinity.
@@ -460,6 +506,7 @@ impl Native {
         token: u64,
         account: &yeyofone_application::accounts::Account,
         password: &yeyofone_domain::SipCredentials,
+        turn_password: Option<&yeyofone_domain::SipCredentials>,
     ) -> Result<(), i32> {
         account.validate().map_err(|_| -6)?;
         if account.host.contains(':') {
@@ -487,10 +534,95 @@ impl Native {
             // The same local SIP port on every launch keeps the account's Contact stable, so the PBX
             // replaces the previous launch's binding instead of ringing it until it expires.
             // SAFETY: live same-thread handle; numeric arguments only.
-            checked(unsafe { yv_set_account_port(self.handle.as_ptr(), token, u32::from(stable_sip_port(&account.id))) })?;
+            checked(unsafe {
+                yv_set_account_port(
+                    self.handle.as_ptr(),
+                    token,
+                    u32::from(stable_sip_port(&account.id)),
+                )
+            })?;
+            if account.uses_nat_settings() {
+                return self.add_account_with_network(&config, account, turn_password);
+            }
             // SAFETY: all pointers refer to validated, bounded buffers alive through this synchronous call. Native copies them and never retains Rust pointers.
-            checked(unsafe { yv_account_add(self.handle.as_ptr(), &config) })
+            checked(unsafe {
+                yv_account_add_with_media_policy(
+                    self.handle.as_ptr(),
+                    &config,
+                    i32::from(account.require_srtp),
+                )
+            })
         })
+    }
+    /// Adds an account that uses STUN, ICE or TURN. Native rejects unsupported combinations (TURN
+    /// without ICE, ICE without a server) with -6, and a second STUN server with -12.
+    fn add_account_with_network(
+        &mut self,
+        config: &NativeAccountConfig,
+        account: &yeyofone_application::accounts::Account,
+        turn_password: Option<&yeyofone_domain::SipCredentials>,
+    ) -> Result<(), i32> {
+        use std::ffi::CString;
+        let text = |value: &str| CString::new(value.as_bytes()).map_err(|_| -6);
+        let host = |value: &Option<String>| value.clone().unwrap_or_default().to_lowercase();
+        let stun = text(&host(&account.stun_server))?;
+        let turn = text(&host(&account.turn_server))?;
+        let turn_user = text(account.turn_username.as_deref().unwrap_or_default())?;
+        let empty = text("")?;
+        let mut turn_secret: Vec<u8> = Vec::new();
+        if account.turn_server.is_some() {
+            let secret = turn_password.ok_or(-6)?;
+            secret.expose(|bytes| turn_secret.extend_from_slice(bytes));
+            if turn_secret.contains(&0) {
+                turn_secret.fill(0);
+                return Err(-6);
+            }
+        }
+        turn_secret.push(0);
+        let network = NativeAccountNetwork {
+            registrar: empty.as_ptr(),
+            proxy: empty.as_ptr(),
+            stun: stun.as_ptr(),
+            turn: turn.as_ptr(),
+            turn_user: turn_user.as_ptr(),
+            turn_password: turn_secret.as_ptr().cast(),
+            // The same registration interval the bridge uses when no network settings are given.
+            expiry: 300,
+            ice: i32::from(account.ice),
+        };
+        // SAFETY: every pointer refers to a NUL-terminated buffer alive through this synchronous call.
+        // Native copies the strings and never retains Rust pointers.
+        let result = checked(unsafe {
+            yv_account_add_configured(
+                self.handle.as_ptr(),
+                config,
+                i32::from(account.require_srtp),
+                &network,
+            )
+        });
+        // Wipe the temporary copy of the TURN password with volatile writes the optimiser keeps.
+        for byte in turn_secret.iter_mut() {
+            // SAFETY: `byte` is a valid, exclusive reference into the Vec.
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+        result
+    }
+    /// Whether the call's audio is SRTP: `None` until the media stream exists.
+    pub fn call_srtp(&mut self, token: u64) -> Option<bool> {
+        let mut out = NativeCallQuality {
+            rtt_ms: -1,
+            jitter_ms: -1,
+            loss_tenths: -1,
+            srtp_active: -1,
+            codec: [0; 32],
+        };
+        // SAFETY: repr(C) layout matches bridge.h; synchronous same-thread valid output.
+        checked(unsafe { yv_call_quality(self.handle.as_ptr(), token, &mut out) }).ok()?;
+        match out.srtp_active {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
     pub fn remove_account(&mut self, token: u64) -> Result<(), i32> {
         // SAFETY: live same-thread handle, numeric generation token only.
@@ -517,6 +649,21 @@ impl Native {
             1 => Some(true),
             _ => None,
         }
+    }
+    /// A fingerprint of the usable network addresses; `None` when there are none or the platform
+    /// can't tell.
+    pub fn network_signature() -> Option<u64> {
+        // SAFETY: bounded OS interface enumeration; no native engine state/pointers.
+        match unsafe { yv_network_signature() } {
+            0 => None,
+            signature => Some(signature),
+        }
+    }
+    /// Tells the engine its network changed: it re-registers and moves live calls to the new
+    /// address instead of dropping them.
+    pub fn handle_ip_change(&mut self) -> Result<(), i32> {
+        // SAFETY: the handle is live and used only from its owner thread (`Rc` marker).
+        checked(unsafe { yv_handle_ip_change(self.handle.as_ptr()) })
     }
     pub fn create() -> Result<Self, i32> {
         let mut output = std::ptr::null_mut();
@@ -576,16 +723,24 @@ mod stable_port_tests {
     #[test]
     fn port_is_stable_and_in_range() {
         let port = stable_sip_port("4c8ec151-71c2-491d-91a5-f8f834c934c5");
-        assert_eq!(port, stable_sip_port("4c8ec151-71c2-491d-91a5-f8f834c934c5"));
+        assert_eq!(
+            port,
+            stable_sip_port("4c8ec151-71c2-491d-91a5-f8f834c934c5")
+        );
         assert!((20_000..60_000).contains(&port));
         assert!((20_000..60_000).contains(&stable_sip_port("")));
     }
 
     #[test]
     fn different_accounts_usually_get_different_ports() {
-        let ports: std::collections::HashSet<u16> =
-            (0..50).map(|i| stable_sip_port(&format!("account-{i}"))).collect();
-        assert!(ports.len() >= 48, "{} distinct ports for 50 accounts", ports.len());
+        let ports: std::collections::HashSet<u16> = (0..50)
+            .map(|i| stable_sip_port(&format!("account-{i}")))
+            .collect();
+        assert!(
+            ports.len() >= 48,
+            "{} distinct ports for 50 accounts",
+            ports.len()
+        );
     }
 
     #[test]

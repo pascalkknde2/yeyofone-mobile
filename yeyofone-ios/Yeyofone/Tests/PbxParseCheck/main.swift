@@ -20,4 +20,7 @@ let g = PbxParse.ringGroups(try! JSONSerialization.jsonObject(with: Data(#"[{"uu
 check(g.count == 1 && !g[0].enabled && g[0].destinations[0].enabled, "groups")
 let f = PbxParse.faxes(try! JSONSerialization.jsonObject(with: Data(#"[{"uuid":"f","files":[{"uuid":"x","direction":"sent"},{"uuid":"y"}]}]"#.utf8)))
 check(f[0].files.map(\.sent) == [true, false], "faxes")
+let hd = PbxParse.hotDesk(try! JSONSerialization.jsonObject(with: Data(#"[{"extension":"1005","signedIn":true,"destinations":[{"number":"1001"},{}]},{"extension":"1006"},"junk"]"#.utf8)))
+check(hd.count == 2 && hd[0].signedIn && hd[0].desks == ["1001"] && !hd[1].signedIn && hd[1].desks.isEmpty, "hot desk")
+check(PbxParse.validDesk("1001", own: "1005") && PbxParse.validDesk("*97") && !PbxParse.validDesk("1005", own: "1005") && !PbxParse.validDesk("10a1") && !PbxParse.validDesk("1"), "desk numbers")
 print("ok")

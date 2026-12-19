@@ -1,20 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "./i18n";
 import "./calling-features.css";
-export type CallingFeature = "forwarding" | "ring-groups" | "audio-conference";
+export type CallingFeature = "ring-groups" | "audio-conference";
 export type RoutingPreview = {
-  enabled: boolean;
-  destination: string;
-  condition: string;
   groupName: string;
   groupExtension: string;
   strategy: string;
   members: string[];
 };
 export const initialRoutingPreview: RoutingPreview = {
-  enabled: false,
-  destination: "",
-  condition: "All calls",
   groupName: "Customer support",
   groupExtension: "2000",
   strategy: "Ring everyone",
@@ -100,12 +94,7 @@ export function CallingFeatures({
   const [mutedMembers, setMutedMembers] = useState<string[]>([]);
   const [seconds, setSeconds] = useState(0);
   const [roomName, setRoomName] = useState("Team catch-up");
-  const title =
-    kind === "forwarding"
-      ? "Call forwarding"
-      : kind === "ring-groups"
-        ? "Ring groups"
-        : "Audio conference";
+  const title = kind === "ring-groups" ? "Ring groups" : "Audio conference";
   useEffect(() => {
     const element = dialog.current;
     const previous =
@@ -124,15 +113,6 @@ export function CallingFeatures({
     return () => window.clearInterval(timer);
   }, [inRoom]);
   function save() {
-    if (
-      kind === "forwarding" &&
-      draft.enabled &&
-      (!/^\+?[0-9]{1,32}$/.test(draft.destination) ||
-        draft.destination === "1005")
-    ) {
-      setError("Enter a valid destination different from your extension.");
-      return;
-    }
     if (
       kind === "ring-groups" &&
       (!draft.groupName.trim() ||
@@ -164,15 +144,7 @@ export function CallingFeatures({
       <header className="calling-feature-header">
         <div>
           <span className="calling-feature-symbol">
-            <FeatureIcon
-              name={
-                kind === "forwarding"
-                  ? "forward"
-                  : kind === "ring-groups"
-                    ? "group"
-                    : "audio"
-              }
-            />
+            <FeatureIcon name={kind === "ring-groups" ? "group" : "audio"} />
           </span>
           <div>
             <h2 id="calling-feature-title">{t(title)}</h2>
@@ -193,88 +165,7 @@ export function CallingFeatures({
         {t("Interactive preview · No server routing or live audio")}
       </div>
       <div className="calling-feature-content">
-        {kind === "forwarding" ? (
-          <>
-            <div className="forward-source">
-              <span className="feature-avatar">SN</span>
-              <div>
-                <strong>Sarah Ndio</strong>
-                <span>{t("Extension 1005")}</span>
-              </div>
-              <span className="forward-source-arrow">→</span>
-              <div>
-                <strong>
-                  {draft.enabled && draft.destination
-                    ? draft.destination
-                    : t("Your phone")}
-                </strong>
-                <span>
-                  {t(
-                    draft.enabled ? "Forwarding destination" : "Forwarding off",
-                  )}
-                </span>
-              </div>
-            </div>
-            <div className="feature-setting-row">
-              <div>
-                <strong>{t("Enable call forwarding")}</strong>
-                <p>{t("Send incoming calls to another number.")}</p>
-              </div>
-              <button
-                className={`feature-switch ${draft.enabled ? "enabled" : ""}`}
-                role="switch"
-                aria-checked={draft.enabled}
-                aria-label={t("Enable call forwarding")}
-                onClick={() => {
-                  setDraft((old) => ({ ...old, enabled: !old.enabled }));
-                  setStatus("");
-                }}
-              >
-                <span />
-              </button>
-            </div>
-            <label className="feature-field">
-              {t("Forward to")}
-              <input
-                inputMode="tel"
-                disabled={!draft.enabled}
-                value={draft.destination}
-                maxLength={32}
-                placeholder={t("Number or extension")}
-                onChange={(e) => {
-                  setDraft((old) => ({
-                    ...old,
-                    destination: e.target.value.replace(/[^+0-9]/g, ""),
-                  }));
-                  setError("");
-                  setStatus("");
-                }}
-              />
-            </label>
-            <label className="feature-field">
-              {t("When to forward")}
-              <select
-                disabled={!draft.enabled}
-                value={draft.condition}
-                onChange={(e) => {
-                  setDraft((old) => ({ ...old, condition: e.target.value }));
-                  setStatus("");
-                }}
-              >
-                {["All calls", "When busy", "When unanswered"].map((value) => (
-                  <option key={value} value={value}>
-                    {t(value)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="feature-info">
-              {t(
-                "This preview does not read or change your PBX forwarding rules.",
-              )}
-            </div>
-          </>
-        ) : kind === "ring-groups" ? (
+        {kind === "ring-groups" ? (
           <>
             <div className="feature-field-grid">
               <label className="feature-field">

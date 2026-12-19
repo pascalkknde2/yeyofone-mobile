@@ -39,15 +39,37 @@ export type NotesRecord = {
   notes: CallNotes | null;
   model: string | null;
 };
-export type AiStatus = {
+/** An AI service that can write the notes. */
+export type AiProvider = {
+  id: string;
+  /** "ChatGPT (OpenAI)" */
+  label: string;
+  /** "ChatGPT" */
+  name: string;
+  /** Runs on this computer: nothing is sent anywhere and no key is needed. */
+  local: boolean;
+  needsKey: boolean;
+  /** Where to create a key, such as "platform.openai.com". */
+  keySite: string;
+  /** What its keys start with, if they all do. */
+  keyPrefix: string | null;
   hasKey: boolean;
+  /** The model chosen for this service. */
+  model: string;
+  models: { id: string; label: string }[];
+};
+export type AiStatus = {
+  /** Whether the selected service is ready to use (has a key, or needs none). */
+  hasKey: boolean;
+  provider: string;
+  providers: AiProvider[];
   settings: {
+    provider: string;
     model: string;
     whisperModel: string;
     autoRecord: boolean;
     autoNotes: boolean;
   };
-  claudeModels: string[];
   transcriptionAvailable: boolean;
   models: { id: string; label: string; bytes: number; installed: boolean }[];
   download: {
@@ -113,21 +135,62 @@ export function aiError(error: unknown, fallback = "The AI request failed.") {
   return typeof error === "string" && error.length < 300 ? error : fallback;
 }
 
+export function parseProviders(v: unknown): AiProvider[] {
+  return list(v)
+    .filter(isObject)
+    .map((p) => ({
+      id: str(p.id),
+      label: str(p.label),
+      name: str(p.name),
+      local: p.local === true,
+      needsKey: p.needsKey === true,
+      keySite: str(p.keySite),
+      keyPrefix: typeof p.keyPrefix === "string" ? p.keyPrefix : null,
+      hasKey: p.hasKey === true,
+      model: str(p.model),
+      models: list(p.models)
+        .filter(isObject)
+        .map((m) => ({ id: str(m.id), label: str(m.label) }))
+        .filter((m) => m.id),
+    }))
+    .filter((p) => p.id && p.label && p.models.length > 0);
+}
+
+/** The selected service; the first one if the saved choice is unknown. */
+export function selectedProvider(status: AiStatus): AiProvider {
+  return (
+    status.providers.find((p) => p.id === status.provider) ??
+    status.providers[0]!
+  );
+}
+
+/** Whether the model is one of the service's suggestions (otherwise it was typed in). */
+export function isSuggested(provider: AiProvider, model: string) {
+  return provider.models.some((m) => m.id === model);
+}
+
+/** A model name that can be sent: letters, digits and . _ : / @ + - only. */
+export function validModelName(name: string) {
+  return /^[A-Za-z0-9._:/@+-]{1,100}$/.test(name);
+}
+
 export function parseStatus(v: unknown): AiStatus | null {
   if (!isObject(v) || !isObject(v.settings)) return null;
   const s = v.settings;
   const d = isObject(v.download) ? v.download : null;
+  const providers = parseProviders(v.providers);
+  if (providers.length === 0) return null;
   return {
     hasKey: v.hasKey === true,
+    provider: str(v.provider),
+    providers,
     settings: {
+      provider: str(s.provider),
       model: str(s.model),
       whisperModel: str(s.whisperModel),
       autoRecord: s.autoRecord === true,
       autoNotes: s.autoNotes === true,
     },
-    claudeModels: list(v.claudeModels).filter(
-      (m): m is string => typeof m === "string",
-    ),
     transcriptionAvailable: v.transcriptionAvailable === true,
     models: list(v.models)
       .filter(isObject)

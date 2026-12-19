@@ -33,19 +33,19 @@ Initial triage from the 1 December 2026 audits. Each ID links to one assignment.
 
 | Task | Priority | Status | Scope | Owner | Evidence or blocker |
 |---|---|---|---|---|---|
-| [D01 Overview, Statistics and search](desktop/prompts/D01-workspace.md) | P0 | Ready | Desktop UI | — | — |
+| [D01 Overview, Statistics and search](desktop/prompts/D01-workspace.md) | P0 | In progress | Desktop UI | Claude | 2026-12-17 · Overview, Statistics, profile and search now use real call history, checked against the history database; sample workspace is development-only. [Team metrics need a PBX report decision; Contacts stay sample (D02)](desktop/prompts/D01-workspace.md#verification) |
 | [D02 Contacts, operators and presence](desktop/prompts/D02-directory.md) | P1 | Decision | Desktop + PBX | — | — |
-| [D03 NAT traversal](desktop/prompts/D03-nat.md) | P0 | Ready | Desktop + shared bridge | — | — |
-| [D04 Media encryption](desktop/prompts/D04-srtp.md) | P0 | Ready | Desktop + shared bridge | — | — |
-| [D05 Call waiting](desktop/prompts/D05-call-waiting.md) | P1 | Ready | Desktop calling | — | — |
-| [D06 Forwarding, ring groups and hosted audio rooms](desktop/prompts/D06-pbx-routing.md) | P1 | Ready | Desktop + PBX | — | — |
+| [D03 NAT traversal](desktop/prompts/D03-nat.md) | P0 | Done | Desktop + shared bridge | Claude | 2026-12-17 · [evidence](desktop/prompts/D03-nat.md#verification) |
+| [D04 Media encryption](desktop/prompts/D04-srtp.md) | P0 | Done | Desktop + shared bridge | Claude | 2026-12-17 · [Real PBX over TLS: protected call, clear-audio rejection and the call-screen indicator](desktop/prompts/D04-srtp.md#verification) |
+| [D05 Call waiting](desktop/prompts/D05-call-waiting.md) | P1 | Done | Desktop calling | Claude | 2026-12-17 · [evidence](desktop/prompts/D05-call-waiting.md#verification) |
+| [D06 Forwarding, ring groups and hosted audio rooms](desktop/prompts/D06-pbx-routing.md) | P1 | In progress | Desktop + PBX | Claude | 2026-12-18 · Forwarding done and proven on the real PBX ([evidence](desktop/prompts/D06-pbx-routing.md#verification)). Still open: ring-group administration and hosted audio rooms (separate PBX contracts), busy and no-answer rules not exercised live. |
 | [D07 Team Room, video and file sharing](desktop/prompts/D07-team-room.md) | P2 | Decision | Desktop + meeting service | — | — |
 | [D08 Desktop lifecycle and alerts](desktop/prompts/D08-lifecycle.md) | P1 | Decision | Desktop OS integration | — | — |
-| [D09 Audio devices, codecs and network transitions](desktop/prompts/D09-audio-network.md) | P1 | Verify | Desktop native audio | — | — |
-| [D10 Voicemail and AI notes](desktop/prompts/D10-voicemail-ai.md) | P1 | Verify | Desktop + PBX | — | — |
-| [D11 Manager monitoring and provider interoperability](desktop/prompts/D11-provider-calls.md) | P1 | Verify | Desktop + PBX | — | — |
+| [D09 Audio devices, codecs and network transitions](desktop/prompts/D09-audio-network.md) | P1 | In progress | Desktop native audio | Claude | 2026-12-17 · Network changes between two live networks and wake from sleep now trigger re-registration and call recovery; verified live on the PBX with a forced change mid-call (registration back in 0.7 s, call and tone kept) ([evidence](desktop/prompts/D09-audio-network.md#verification)). Open: real headset unplug, real network handover and real sleep. |
+| [D10 Voicemail and AI notes](desktop/prompts/D10-voicemail-ai.md) | P1 | In progress | Desktop + PBX | Claude | 2026-12-17 · Real WAV voicemail, a real two-track recording and a two-voice dialogue transcribed, searched and labelled correctly; late-speaker timing bug fixed; MP3 voicemails now decoded on macOS ([evidence](desktop/prompts/D10-voicemail-ai.md#verification)). Open: notes from a live AI service, and an end-to-end run through the app against the PBX add-on. |
+| [D11 Manager monitoring and provider interoperability](desktop/prompts/D11-provider-calls.md) | P1 | In progress | Desktop + PBX | Claude | 2026-12-18 · Listen, Whisper and Barge, blind and attended transfers, a declined consult and a three-way merge all behave as promised on the real PBX (FreeSWITCH 1.11.3), measured with test tones ([evidence](desktop/prompts/D11-provider-calls.md#verification)). Open: the same checks from the app's own screens, and other PBX software. |
 | [D12 Cloud recording recovery](desktop/prompts/D12-cloud-recovery.md) | P2 | Decision | Desktop + recording service | — | — |
-| [D13 macOS release](desktop/prompts/D13-macos-release.md) | P1 | Verify | macOS + CI | — | — |
-| [D14 Linux release](desktop/prompts/D14-linux-release.md) | P2 | Verify | Linux | — | — |
+| [D13 macOS release](desktop/prompts/D13-macos-release.md) | P1 | In progress | macOS + CI | Claude | 2026-12-17 · Tests now gate packaging and internal builds are marked and published as pre-releases; commands pass locally, workflow not yet run on GitHub ([evidence](desktop/prompts/D13-macos-release.md#verification)). Open: signing and licensing decision, clean Intel and Apple Silicon Mac checks. |
+| [D14 Linux release](desktop/prompts/D14-linux-release.md) | P2 | In progress | Linux | Claude | 2026-12-18 · Debian package builds on Ubuntu 22.04 (native tests pass), installs cleanly and the app starts under a virtual display ([evidence](../yeyofone-desktop/docs/linux-desktop.md#verification-log-2026-12-18-ubuntu-2204-x86-64-in-a-container)). Open: Secret Service through the app, real audio, calls, upgrade/uninstall, other distributions. |
 | [D15 Windows release](desktop/prompts/D15-windows-release.md) | P2 | Decision | Windows | — | — |
 | [D16 Product roadmap decisions](desktop/prompts/D16-product-discovery.md) | P2 | Decision | Desktop product | — | — |
