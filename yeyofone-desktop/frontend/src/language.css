@@ -79,7 +79,7 @@
   right: 0;
   top: calc(100% + 12px);
   width: 235px;
-  padding: 9px 0;
+  padding: 6px;
   border: 1px solid var(--c-e7edf6-b);
   border-radius: 13px;
   background: linear-gradient(135deg, var(--c-f9fbfe-s), var(--c-edf3fa-s));
@@ -93,8 +93,9 @@
   display: flex;
   align-items: center;
   gap: 19px;
-  padding: 14px 23px;
-  min-height: 57px;
+  padding: 10px 14px;
+  min-height: 52px;
+  border-radius: 9px;
   background: transparent;
   text-align: left;
   font-size: 16px;
