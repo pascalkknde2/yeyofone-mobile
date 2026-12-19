@@ -20,6 +20,8 @@
     "allow-ai-export",
     "allow-pbx-command",
     "allow-quit-app",
+    "allow-launch-at-login-status",
+    "allow-launch-at-login-set",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

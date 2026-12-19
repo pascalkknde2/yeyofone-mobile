@@ -16,6 +16,8 @@ fn main() {
             "ai_export",
             "pbx_command",
             "quit_app",
+            "launch_at_login_status",
+            "launch_at_login_set",
         ]),
     ))
     .expect("Tauri build configuration failed");

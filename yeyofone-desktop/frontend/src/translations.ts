@@ -3365,4 +3365,20 @@ export const translations: Record<
     es: "Salir y finalizar la llamada",
     de: "Beenden und Gespräch trennen",
   },
+  "Open YeyoFone when I sign in": {
+    fr: "Ouvrir YeyoFone à l’ouverture de ma session",
+    es: "Abrir YeyoFone al iniciar sesión",
+    de: "YeyoFone beim Anmelden öffnen",
+  },
+  "YeyoFone starts in the tray without a window, so your phone is ready to ring. Off by default.":
+    {
+      fr: "YeyoFone démarre dans la barre d’état sans fenêtre, pour que votre téléphone puisse sonner. Désactivé par défaut.",
+      es: "YeyoFone se inicia en la bandeja sin ventana, para que tu teléfono esté listo para sonar. Desactivado por defecto.",
+      de: "YeyoFone startet ohne Fenster in der Taskleiste, damit Ihr Telefon klingeln kann. Standardmäßig aus.",
+    },
+  "The computer did not accept the change. Try again.": {
+    fr: "L’ordinateur n’a pas accepté le changement. Réessayez.",
+    es: "El equipo no aceptó el cambio. Inténtalo de nuevo.",
+    de: "Der Computer hat die Änderung nicht übernommen. Versuchen Sie es erneut.",
+  },
 };
