@@ -1,3 +1,4 @@
+import { accountName } from "./accountName";
 import { useEffect, useMemo, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useLanguage } from "./i18n";
@@ -176,7 +177,7 @@ export function Voicemail() {
                 <option value="">{t("Select account")}</option>
                 {accounts.map((account) => (
                   <option key={account.id} value={account.id}>
-                    {account.label} · {account.username}
+                    {accountName(account)}
                   </option>
                 ))}
               </select>

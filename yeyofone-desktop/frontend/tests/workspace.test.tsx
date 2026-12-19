@@ -155,6 +155,6 @@ test("statistics split the calls by direction and account", () => {
   expect(html).toMatch(/Incoming 2/);
   expect(html).toMatch(/Outgoing 1/);
   expect(html).toContain("50.0%");
-  expect(html).toContain("Desk (1006)");
+  expect(html).toContain("Desk · 1006");
   expect(html).toContain("Team totals appear here");
 });

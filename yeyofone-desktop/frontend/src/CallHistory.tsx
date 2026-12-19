@@ -6,6 +6,9 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useLanguage } from "./i18n";
 import "./call-history.css";
+import { callLabel, reasonLabel } from "./calls";
+import { useAccounts } from "./useAccounts";
+import { accountName } from "./accountName";
 import { parseHistory, type HistoryEntry } from "./recentCalls";
 import { CallNotes } from "./CallNotes";
 import {
@@ -117,11 +120,21 @@ export function CallHistory({ search = "" }: { search?: string }) {
     };
   }, [search]);
   const hitIds = new Set(hits.map((hit) => hit.id));
+  const { accounts } = useAccounts();
+  // Empty for an account that has since been removed.
+  const nameOf = (id: string) => {
+    const account = accounts.find((a) => a.id === id);
+    return account ? accountName(account) : "";
+  };
+  const outcome = (row: HistoryEntry) =>
+    row.state === "ended"
+      ? reasonLabel(row.reason) || callLabel("ended")
+      : callLabel(row.state);
   const visible = rows.filter(
     (row) =>
       (direction === "all" || row.direction === direction) &&
       (hitIds.has(row.id) ||
-        `${row.remoteParty} ${row.accountId} ${row.reason ?? ""}`
+        `${row.remoteParty} ${nameOf(row.accountId)} ${t(outcome(row))}`
           .toLowerCase()
           .includes(search.toLowerCase())),
   );
@@ -350,8 +363,6 @@ export function CallHistory({ search = "" }: { search?: string }) {
                   dateStyle: "medium",
                   timeStyle: "short",
                 });
-            const state =
-              row.state === "ended" ? (row.reason ?? "Call ended") : row.state;
             return (
               <article className="call-history-row" key={row.id}>
                 <span
@@ -365,12 +376,12 @@ export function CallHistory({ search = "" }: { search?: string }) {
                 <div className="call-history-person">
                   <strong>{row.remoteParty || t("Unknown caller")}</strong>
                   <small>
-                    {t(row.direction === "incoming" ? "Incoming" : "Outgoing")}{" "}
-                    · {t("Account")} {row.accountId}
+                    {t(row.direction === "incoming" ? "Incoming" : "Outgoing")}
+                    {nameOf(row.accountId) && ` · ${nameOf(row.accountId)}`}
                   </small>
                 </div>
                 <time dateTime={start.toISOString()}>{date}</time>
-                <span className="call-history-outcome">{t(state)}</span>
+                <span className="call-history-outcome">{t(outcome(row))}</span>
                 <span className="call-history-duration">
                   {row.durationSeconds
                     ? `${Math.floor(row.durationSeconds / 60)
