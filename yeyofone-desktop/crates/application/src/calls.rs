@@ -176,7 +176,10 @@ impl CallMachine {
                 && self.status.reason.as_deref() == Some("timeout")
             {
                 "timeout"
-            } else if self.status.direction == "incoming" && !self.cancelling.is_some() {
+            } else if self.status.direction == "incoming"
+                && self.connected.is_none()
+                && self.cancelling.is_none()
+            {
                 "missed_call"
             } else if self.cancelling.is_some() {
                 if self.connected.is_some() {
@@ -313,6 +316,19 @@ mod tests {
         observe_state(&mut c, 42, 10);
         assert_eq!(c.status.state, "ended");
         assert_eq!(c.status.reason.as_deref(), Some("engine_failure"));
+    }
+    #[test]
+    fn an_incoming_call_is_missed_only_if_it_never_connected() {
+        let ring_then = |states: &[i32]| {
+            let mut c = CallMachine::incoming("a".into(), "b".into(), "1000".into(), 0);
+            for (i, state) in states.iter().enumerate() {
+                observe_state(&mut c, *state, (i as u64 + 1) * 1000);
+            }
+            c.status.reason
+        };
+        assert_eq!(ring_then(&[2, 6]).as_deref(), Some("missed_call"));
+        // Answered, then the other side hung up.
+        assert_eq!(ring_then(&[2, 5, 6]).as_deref(), Some("remote_hangup"));
     }
     #[test]
     fn duration_starts_on_connection_and_freezes() {
