@@ -31,9 +31,9 @@ import Foundation
             try SipDestination.resolve(target, host: "pbx.example", port: 5061, transport: .tls)
         }
         let protectedURI = try tls("400")
-        precondition(protectedURI == "sips:400@pbx.example:5061;transport=tls")
+        precondition(protectedURI == "sip:400@pbx.example:5061;transport=tls")
         let secureAddress = try tls("sips:400@pbx.example")
-        precondition(secureAddress == "sips:400@pbx.example")
+        precondition(secureAddress == "sip:400@pbx.example;transport=tls")
         precondition((try? tls("sip:400@pbx.example:5061")) == nil)
         precondition((try? tls("sips:400@pbx.example;transport=udp")) == nil)
         print("SIP destination regression checks passed")

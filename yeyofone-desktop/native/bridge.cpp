@@ -934,7 +934,9 @@ int32_t start_call(YvHandle* h,uint64_t account,uint64_t token,const uint8_t* ur
         if(!parsed || (!PJSIP_URI_SCHEME_IS_SIP(parsed)&&!PJSIP_URI_SCHEME_IS_SIPS(parsed)))return -6;
         auto* target=static_cast<pjsip_sip_uri*>(pjsip_uri_get_uri(parsed));
         std::string host(target->host.ptr,target->host.slen);
-        const bool secure=PJSIP_URI_SCHEME_IS_SIPS(parsed);
+        // "sips:" or "sip:...;transport=tls" both mean TLS. FreeSWITCH answers with plain sip: Contact and
+        // Record-Route, which PJSIP rejects for a sips: request URI, so iOS dials sip:...;transport=tls.
+        const bool secure=PJSIP_URI_SCHEME_IS_SIPS(parsed)||pj_stricmp2(&target->transport_param,"tls")==0;
         const int port=target->port?target->port:(secure?5061:5060);
         auto& acc=*found->second;
         if(EngineEndpoint::key(host,port,acc.target_transport)!=EngineEndpoint::key(acc.target_host,acc.target_port,acc.target_transport)||secure!=(acc.target_transport==PJSIP_TRANSPORT_TLS)||target->passwd.slen || !pj_list_empty(&target->header_param))return -6;
@@ -949,7 +951,8 @@ int32_t start_call(YvHandle* h,uint64_t account,uint64_t token,const uint8_t* ur
             // check still sees TLS) but the dialog survives the answer.
             std::string dial=destination;
             if(secure){
-                dial="sip:"+destination.substr(5);
+                // Only a sips: target needs its scheme swapped; a sip:...;transport=tls one is already in that form.
+                if(PJSIP_URI_SCHEME_IS_SIPS(parsed))dial="sip:"+destination.substr(5);
                 std::string lowered(dial);
                 std::transform(lowered.begin(),lowered.end(),lowered.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
                 if(lowered.find(";transport=")==std::string::npos)dial+=";transport=tls";
