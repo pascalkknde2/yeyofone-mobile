@@ -60,3 +60,25 @@ Not verified:
 Checks run: one unit test for when a notification is sent (hidden, behind another app and minimized send one, in front sends none); desktop crate 35 tests pass; clippy clean.
 
 Not verified: that a notification actually appears. That needs a real incoming call to a packaged app, and on macOS the system must allow notifications for it; an unpackaged debug build is shown under another identity or not at all. Whether clicking it brings the app forward on each system is also unchecked. Launch at login (Stage 3) is not built.
+
+## Stage 3: launch at login
+
+18 December 2026. Opt-in, off by default. Settings > Calls has a checkbox "Open YeyoFone when I sign in". When it is on, the operating system starts the app at login with a `--background` marker and the app starts in the tray with no window, so the phone is ready to ring. Opening the app by hand still shows the window.
+
+- The operating system holds the real answer: the checkbox reads it each time, so a login item removed in System Settings shows as off. Turning it on or off only changes it when the user asks.
+- If the tray icon cannot be created, a login launch still shows the window, so a hidden app can never be stranded.
+- macOS uses a launch agent; Linux an autostart entry; Windows the registry (not tested). Uses `tauri-plugin-autostart`, pinned at 2.7.0.
+- The text is translated into French, Spanish and German.
+
+Checks run:
+
+| Check | Result |
+|---|---|
+| Start-hidden rule | 1 unit test: a login launch with a tray starts hidden; with no tray, or started by hand, it does not. Desktop crate 36 tests pass, clippy clean. |
+| Setting view | 3 frontend tests: shows what the computer reports, shows a refused change, translated. Typecheck clean; 84 frontend tests pass. |
+| Live on macOS (debug build, isolated home folder) | Started with the login marker: running with 0 windows. A normal launch while it ran exited and the window came back. No login item exists by default (no launch agent file was created). |
+
+Not verified:
+- Turning the checkbox on and off in the running window, and the launch agent file appearing and disappearing. The window could not be clicked or screenshotted from this session.
+- A real sign-out and sign-in, on any system. Linux and Windows are untested.
+- A moved or updated app: the login item points at where the app was when it was turned on.

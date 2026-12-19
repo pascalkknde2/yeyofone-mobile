@@ -67,6 +67,10 @@ fn main() {
             lifecycle::show_main(app);
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![lifecycle::BACKGROUND_FLAG]),
+        ))
         .manage(runtime)
         .manage(lifecycle::Lifecycle::default())
         .on_window_event(|window, event| {
@@ -89,6 +93,12 @@ fn main() {
             app.state::<lifecycle::Lifecycle>()
                 .tray
                 .store(tray, std::sync::atomic::Ordering::Relaxed);
+            let args: Vec<String> = std::env::args().collect();
+            if lifecycle::start_hidden(&args, tray)
+                && let Some(window) = app.get_webview_window("main")
+            {
+                let _ = window.hide();
+            }
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             std::fs::create_dir_all(dir.join("call-recordings"))?;
@@ -193,7 +203,9 @@ fn main() {
             ai::ai_transcribe,
             ai::ai_export,
             pbx_command,
-            quit_app
+            quit_app,
+            launch_at_login_status,
+            launch_at_login_set
         ])
         .build(tauri::generate_context!())
         .expect("Desktop runtime failed");
@@ -252,6 +264,31 @@ fn calls_in_progress(_handle: &tauri::AppHandle) -> bool {
         }
     }
     false
+}
+
+/// Whether the operating system will open YeyoFone when the user signs in. The system is the
+/// source of truth, so a login item removed in System Settings is reported as off.
+#[tauri::command]
+fn launch_at_login_status(app: tauri::AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+/// Turn the login item on or off. Off by default; only changes when the user asks.
+#[tauri::command]
+fn launch_at_login_set(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let manager = app.autolaunch();
+    let current = manager.is_enabled().map_err(|e| e.to_string())?;
+    if current == enabled {
+        return Ok(());
+    }
+    if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    }
+    .map_err(|e| e.to_string())
 }
 
 /// Quit after the user confirmed it in the window, ending any call.

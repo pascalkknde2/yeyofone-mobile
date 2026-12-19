@@ -12,6 +12,7 @@ import { Dialer } from "./Dialer";
 import { CallBar, type CallTool } from "./CallBar";
 import { IncomingCall } from "./IncomingCall";
 import { QuitGuard } from "./QuitGuard";
+import { LaunchAtLogin } from "./LaunchAtLogin";
 import { ConferenceHost } from "./ConferenceHost";
 import { HandoffBanner } from "./HandoffBanner";
 import { CallHistory } from "./CallHistory";
@@ -1026,6 +1027,7 @@ function App() {
             <PbxSettings />
             <h2>{t("Calls")}</h2>
             <CallWaitingSettings />
+            <LaunchAtLogin />
             <h2>{t("Call recording storage")}</h2>
             {/* Call history reloads its list whenever it opens, so there's nothing to refresh here. */}
             <RecordingCloudSettings onChange={() => {}} />

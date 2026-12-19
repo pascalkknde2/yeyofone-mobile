@@ -74,6 +74,14 @@ pub fn notify_incoming(app: &AppHandle, caller: &str) {
     }
 }
 
+/// Marker the login item passes so the app starts in the tray instead of opening a window.
+pub const BACKGROUND_FLAG: &str = "--background";
+
+/// Start without showing the window only when launched at login and the tray can bring it back.
+pub fn start_hidden(args: &[String], tray_available: bool) -> bool {
+    tray_available && args.iter().any(|a| a == BACKGROUND_FLAG)
+}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -150,6 +158,15 @@ mod tests {
         assert!(should_notify_incoming(true, false)); // behind another app
         assert!(should_notify_incoming(false, true)); // minimized
         assert!(!should_notify_incoming(true, true));
+    }
+
+    #[test]
+    fn only_a_login_launch_with_a_tray_starts_hidden() {
+        let login = vec!["app".to_string(), BACKGROUND_FLAG.to_string()];
+        let manual = vec!["app".to_string()];
+        assert!(start_hidden(&login, true));
+        assert!(!start_hidden(&login, false)); // no tray: a hidden window could not be reopened
+        assert!(!start_hidden(&manual, true));
     }
 
     #[test]
