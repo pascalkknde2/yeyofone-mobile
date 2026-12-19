@@ -28,7 +28,8 @@
   background: var(--dialer-bg);
   box-shadow: var(--dialer-shadow);
   font:
-    15px/1.5 system-ui,
+    15px/1.5 "Inter Variable",
+    system-ui,
     -apple-system,
     "Segoe UI",
     Roboto,

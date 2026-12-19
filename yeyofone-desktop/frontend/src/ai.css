@@ -651,13 +651,14 @@
   gap: 4px;
   padding: 4px;
   border-radius: 10px;
-  background: #2a2d34;
+  width: fit-content;
+  background: var(--c-f1f5f9-s);
 }
 .live-modes button {
   padding: 6px 12px;
   border: 0;
   border-radius: 8px;
-  color: #cbd5e1;
+  color: var(--c-64748b-t);
   background: transparent;
   font-weight: 600;
   cursor: pointer;

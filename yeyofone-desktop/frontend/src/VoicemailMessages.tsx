@@ -93,7 +93,7 @@ export function VoicemailMessages() {
 
   return (
     <div className="voicemail-messages">
-      <h2>✦ {t("Messages")}</h2>
+      <h2>{t("Messages")}</h2>
       {error && (
         <p className="ai-error" role="alert">
           {t(error)}
@@ -147,7 +147,6 @@ export function VoicemailMessages() {
                   className={`ai-row-button ${state === "failed" ? "is-failed" : ""}`}
                   onClick={() => setOpen(message)}
                 >
-                  ✦{" "}
                   {t(
                     !state
                       ? "Transcribe"

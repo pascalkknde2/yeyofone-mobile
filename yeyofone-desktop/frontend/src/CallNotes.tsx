@@ -125,7 +125,7 @@ export function CallNotes({
     >
       <header className="ai-notes__header">
         <div>
-          <span className="ai-notes__eyebrow">✦ {t("AI notes")}</span>
+          <span className="ai-notes__eyebrow">{t("AI notes")}</span>
           <h2 id="ai-notes-title">{title}</h2>
         </div>
         <button
