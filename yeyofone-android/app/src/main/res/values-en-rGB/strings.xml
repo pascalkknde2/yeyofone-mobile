@@ -634,6 +634,6 @@
     <string name="coming_soon_message">%1$s isn\'t available yet. We\'ll let you know in the app when it is.</string>
     <string name="ok">OK</string>
     <string name="scan_account_qr">Scan SIP account QR code</string>
-    <string name="invalid_account_qr">Unrecognized SIP account QR code. Try another code or tap + to enter the details.</string>
+    <string name="invalid_account_qr">Unrecognised SIP account QR code. Try another code or tap + to enter the details.</string>
     <string name="audio_route_failed">The audio device could not be selected. Check that it is connected.</string>
 </resources>
