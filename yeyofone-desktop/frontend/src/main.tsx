@@ -11,6 +11,7 @@ import "./sidebar.css";
 import { Dialer } from "./Dialer";
 import { CallBar, type CallTool } from "./CallBar";
 import { IncomingCall } from "./IncomingCall";
+import { QuitGuard } from "./QuitGuard";
 import { ConferenceHost } from "./ConferenceHost";
 import { HandoffBanner } from "./HandoffBanner";
 import { CallHistory } from "./CallHistory";
@@ -1151,6 +1152,7 @@ function App() {
       <HandoffBanner onTakenOver={() => setDialer("")} />
       <AutoRecorder />
       <ConferenceHost />
+      <QuitGuard />
       <IncomingCall
         key={callTool ?? "screen"}
         hiddenId={hiddenIncoming}

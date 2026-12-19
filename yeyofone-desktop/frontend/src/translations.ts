@@ -3345,4 +3345,24 @@ export const translations: Record<
     es: "Grabación de llamada",
     de: "Anrufaufzeichnung",
   },
+  "Quit while on a call?": {
+    fr: "Quitter pendant un appel ?",
+    es: "¿Salir durante una llamada?",
+    de: "Während eines Gesprächs beenden?",
+  },
+  "Quitting ends your call. Stay to keep talking.": {
+    fr: "Quitter met fin à votre appel. Restez pour continuer à parler.",
+    es: "Salir finaliza tu llamada. Quédate para seguir hablando.",
+    de: "Beenden trennt Ihr Gespräch. Bleiben Sie, um weiterzusprechen.",
+  },
+  "Keep the call": {
+    fr: "Garder l’appel",
+    es: "Mantener la llamada",
+    de: "Gespräch fortsetzen",
+  },
+  "Quit and end the call": {
+    fr: "Quitter et terminer l’appel",
+    es: "Salir y finalizar la llamada",
+    de: "Beenden und Gespräch trennen",
+  },
 };
