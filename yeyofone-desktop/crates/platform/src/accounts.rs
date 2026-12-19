@@ -418,9 +418,9 @@ mod tests {
         ));
         std::fs::remove_file(path).unwrap();
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
-    #[ignore = "Requires access to the actual macOS Keychain"]
+    #[ignore = "Requires the actual macOS Keychain or a running Linux Secret Service"]
     fn actual_keychain_round_trip() {
         let reference = CredentialRef::new(&format!(
             "test-{}-{}",
