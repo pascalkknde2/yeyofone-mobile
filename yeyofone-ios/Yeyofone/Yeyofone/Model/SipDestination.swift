@@ -29,7 +29,9 @@ enum SipDestination {
         let bracketed = accountHost.contains(":") ? "[\(accountHost)]" : accountHost
         guard parts.count == 2 else {
             guard !hasScheme else { throw Failure.invalid }
-            let scheme = secure ? "sips:" : "sip:"
+            // Never "sips:": PJSIP then insists on sips in the PBX's Contact/Record-Route, which
+            // FreeSWITCH doesn't send, and ends the call. TLS is pinned by transport=tls instead.
+            let scheme = "sip:"
             let suffix = transport == .udp ? "" : ";transport=" + transport.rawValue.lowercased()
             let uri = scheme + "\(address)@\(bracketed):\(port)" + suffix
             guard uri.utf8.count <= 512 else { throw Failure.invalid }
@@ -54,7 +56,7 @@ enum SipDestination {
         guard transport != .tls || secure else { throw Failure.differentServer }
         guard forTransfer || (secure == (transport == .tls) && targetHost.caseInsensitiveCompare(accountHost) == .orderedSame
                               && (parsed.port ?? (secure ? 5061 : 5060)) == port) else { throw Failure.differentServer }
-        let uri = (secure ? "sips:" : "sip:") + address
+        let uri = "sip:" + address + (secure && suffix.count == 1 ? ";transport=tls" : "")
         guard uri.utf8.count <= 512 else { throw Failure.invalid }
         return uri
     }
