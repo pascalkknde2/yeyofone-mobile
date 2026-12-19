@@ -72,6 +72,9 @@ export function parseHistory(
       typeof row.recordingPendingDelete !== "boolean"
     )
       throw Error("Invalid call history row");
+    // Older builds saved answered calls as missed when the other side hung up.
+    if (row.reason === "missed_call" && row.durationSeconds > 0)
+      return { ...row, reason: "remote_hangup" };
     return row;
   });
 }
