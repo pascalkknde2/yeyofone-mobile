@@ -141,3 +141,10 @@ input[type="search"]::-webkit-search-cancel-button {
   color: inherit;
   background-color: transparent;
 }
+
+/* The logo lines up with the sidebar's icons instead of starting past the sidebar. */
+@media (min-width: 601px) {
+  .topbar {
+    padding-left: 22px;
+  }
+}
