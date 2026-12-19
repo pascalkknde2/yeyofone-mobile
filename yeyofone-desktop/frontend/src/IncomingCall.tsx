@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useCalls } from "./useCalls";
+import { useAccounts } from "./useAccounts";
 import { callLabel } from "./calls";
 import { callName, initials, waitingCall } from "./callGroup";
 import { BigButton } from "./CallingScreen";
@@ -21,6 +22,7 @@ export function IncomingCall({
   initialTool?: CallTool;
 }) {
   const { rows, available, busy, error, request } = useCalls();
+  const { accounts } = useAccounts();
   const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null),
     answer = useRef<HTMLButtonElement>(null);
@@ -59,6 +61,7 @@ export function IncomingCall({
     dialog.current?.close();
   }
   if (!call || hiddenId === call.id) return null;
+  const account = accounts.find((a) => a.id === call.accountId);
   const ringing = call.state === "incoming";
   return (
     <dialog
@@ -101,7 +104,7 @@ export function IncomingCall({
               {call.caller ?? t("Unknown caller")}
             </h2>
             <p className="call-screen__account">
-              {t("Incoming on")} {call.accountId}
+              {t("Incoming on")} {account?.label ?? call.accountId}
             </p>
             <p className="call-screen__status" role="status">
               {t(available ? callLabel(call.state) : "Call status unavailable")}
@@ -153,7 +156,7 @@ export function IncomingCall({
         <CallPanel
           session={call}
           sessions={rows}
-          account={undefined}
+          account={account}
           callsAvailable={available}
           callsBusy={busy}
           onRequest={request}
