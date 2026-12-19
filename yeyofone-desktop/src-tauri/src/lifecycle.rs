@@ -50,6 +50,30 @@ pub fn on_exit_request(confirmed: bool, call_active: bool) -> ExitChoice {
     }
 }
 
+/// A call that rings while the window is hidden, minimized or behind another app would
+/// otherwise go unnoticed, so it gets a system notification. A window in front needs none.
+pub fn should_notify_incoming(window_visible: bool, window_focused: bool) -> bool {
+    !(window_visible && window_focused)
+}
+
+pub fn notify_incoming(app: &AppHandle, caller: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let body = if caller.is_empty() {
+        "Incoming call".to_string()
+    } else {
+        format!("Incoming call from {caller}")
+    };
+    if let Err(error) = app
+        .notification()
+        .builder()
+        .title("YeyoFone")
+        .body(body)
+        .show()
+    {
+        eprintln!("Call notification failed: {error}");
+    }
+}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -118,6 +142,14 @@ mod tests {
     fn only_ended_calls_or_none_means_nothing_in_progress() {
         assert!(!call_in_progress(&[]));
         assert!(!call_in_progress(&["ended", "ended"]));
+    }
+
+    #[test]
+    fn a_call_notification_is_sent_unless_the_window_is_visible_and_in_front() {
+        assert!(should_notify_incoming(false, false)); // hidden in the tray
+        assert!(should_notify_incoming(true, false)); // behind another app
+        assert!(should_notify_incoming(false, true)); // minimized
+        assert!(!should_notify_incoming(true, true));
     }
 
     #[test]

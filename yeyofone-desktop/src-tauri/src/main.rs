@@ -66,6 +66,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             lifecycle::show_main(app);
         }))
+        .plugin(tauri_plugin_notification::init())
         .manage(runtime)
         .manage(lifecycle::Lifecycle::default())
         .on_window_event(|window, event| {
@@ -140,6 +141,16 @@ fn main() {
                                     if call.state == "incoming"
                                         && let Some(window) = app_handle.get_webview_window("main")
                                     {
+                                        if lifecycle::should_notify_incoming(
+                                            window.is_visible().unwrap_or(false)
+                                                && !window.is_minimized().unwrap_or(false),
+                                            window.is_focused().unwrap_or(false),
+                                        ) {
+                                            lifecycle::notify_incoming(
+                                                &app_handle,
+                                                call.caller.as_deref().unwrap_or(""),
+                                            );
+                                        }
                                         let _ = window.unminimize();
                                         let _ = window.show();
                                         let _ = window.set_focus();
