@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useLanguage } from "./i18n";
 import { useCallHistory } from "./useCallHistory";
 import { useAccounts, type Account } from "./useAccounts";
+import { accountName as displayName } from "./accountName";
 import {
   computeStats,
   isAnswered,
@@ -296,7 +297,7 @@ export function PersonalOverview({
 
 function accountName(accounts: Account[], id: string) {
   const account = accounts.find((a) => a.id === id);
-  return account ? `${account.label} (${account.username})` : id;
+  return account ? displayName(account) : id;
 }
 
 export function PersonalStatistics({

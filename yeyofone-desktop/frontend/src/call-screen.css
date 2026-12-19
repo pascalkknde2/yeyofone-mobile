@@ -583,3 +583,19 @@ dialog.incoming-call-dialog .incoming-dismiss {
 .call-screen__end-and-answer:hover:not(:disabled) {
   background: #cf3a3f;
 }
+
+/* The round icon is the button: no native box around it and its label. */
+.call-screen__big,
+.call-screen__control {
+  padding: 0;
+  border: 0;
+}
+.call-screen button.call-screen__big:focus-visible,
+.call-screen button.call-screen__control:focus-visible {
+  outline: none;
+}
+.call-screen__big:focus-visible .call-screen__big-icon,
+.call-screen__control:focus-visible .call-screen__control-icon {
+  outline: 2px solid #60a5fa;
+  outline-offset: 3px;
+}

@@ -1,3 +1,4 @@
+import { accountName } from "./accountName";
 import { useLanguage } from "./i18n";
 import type { Account } from "./useAccounts";
 import type { RegistrationStatus } from "./registration";
@@ -72,7 +73,7 @@ export function AccountPicker({
           </option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.label} · {a.username}
+              {accountName(a)}
               {a.enabled ? "" : ` · ${t("Disabled")}`}
             </option>
           ))}
