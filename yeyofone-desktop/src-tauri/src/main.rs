@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use tauri::{Emitter, Manager};
 mod ai;
+mod lifecycle;
 mod pbx;
 mod recording_cloud;
 use recording_cloud::recording_cloud_command;
@@ -60,8 +61,33 @@ async fn runtime_status(
 fn main() {
     let runtime = Runtime::new().expect("Native runtime initialization failed");
     let app = tauri::Builder::default()
+        // Must come first: a second launch brings the running app forward instead of starting
+        // another copy that would fight over the microphone and the registration.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            lifecycle::show_main(app);
+        }))
         .manage(runtime)
+        .manage(lifecycle::Lifecycle::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+            {
+                let tray = window
+                    .app_handle()
+                    .state::<lifecycle::Lifecycle>()
+                    .tray
+                    .load(std::sync::atomic::Ordering::Relaxed);
+                if lifecycle::on_window_close(tray) == lifecycle::WindowClose::Hide {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
+            let tray = lifecycle::install_tray(app.handle());
+            app.state::<lifecycle::Lifecycle>()
+                .tray
+                .store(tray, std::sync::atomic::Ordering::Relaxed);
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             std::fs::create_dir_all(dir.join("call-recordings"))?;
@@ -155,11 +181,29 @@ fn main() {
             ai::ai_command,
             ai::ai_transcribe,
             ai::ai_export,
-            pbx_command
+            pbx_command,
+            quit_app
         ])
         .build(tauri::generate_context!())
         .expect("Desktop runtime failed");
     app.run(|_handle, event| {
+        match &event {
+            tauri::RunEvent::ExitRequested { api, .. } => {
+                let state = _handle.state::<lifecycle::Lifecycle>();
+                let confirmed = state
+                    .quit_confirmed
+                    .load(std::sync::atomic::Ordering::Relaxed);
+                if lifecycle::on_exit_request(confirmed, calls_in_progress(_handle))
+                    == lifecycle::ExitChoice::AskFirst
+                {
+                    api.prevent_exit();
+                    lifecycle::request_quit(_handle);
+                }
+            }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => lifecycle::show_main(_handle),
+            _ => {}
+        }
         #[cfg(feature = "native-voip")]
         if matches!(event, tauri::RunEvent::Exit) {
             let runtime = _handle.state::<Runtime>();
@@ -185,6 +229,27 @@ fn main() {
         #[cfg(not(feature = "native-voip"))]
         let _ = event;
     });
+}
+
+/// True while any call is ringing or on, because quitting would drop it.
+fn calls_in_progress(_handle: &tauri::AppHandle) -> bool {
+    #[cfg(feature = "native-voip")]
+    {
+        if let Ok(rows) = _handle.state::<Runtime>().engine.calls() {
+            let states: Vec<&str> = rows.iter().map(|c| c.state.as_str()).collect();
+            return lifecycle::call_in_progress(&states);
+        }
+    }
+    false
+}
+
+/// Quit after the user confirmed it in the window, ending any call.
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.state::<lifecycle::Lifecycle>()
+        .quit_confirmed
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    app.exit(0);
 }
 
 fn epoch_millis() -> i64 {

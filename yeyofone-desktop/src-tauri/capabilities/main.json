@@ -19,6 +19,7 @@
     "allow-ai-transcribe",
     "allow-ai-export",
     "allow-pbx-command",
+    "allow-quit-app",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

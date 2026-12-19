@@ -21,7 +21,7 @@ yeyofone-platform = { path = "../crates/platform" }
 serde = { version = "=1.0.229", features = ["derive"] }
 zeroize = "=1.8.2"
 uuid = { version = "1", features = ["v4"] }
-tauri = { version = "=2.12.1", features = ["protocol-asset"] }
+tauri = { version = "=2.12.1", features = ["protocol-asset", "tray-icon"] }
 yeyofone-ipc = { path = "../crates/ipc" }
 yeyofone-ai = { path = "../crates/ai" }
 sha2 = "=0.10.9"
@@ -29,6 +29,7 @@ serde_json = "=1.0.145"
 yeyofone-voip = { path = "../crates/voip", optional = true }
 
 reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "json", "rustls", "form"] }
+tauri-plugin-single-instance = "=2.5.5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "=3.6.3", features = ["apple-native"] }

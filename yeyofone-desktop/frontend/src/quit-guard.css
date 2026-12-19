@@ -1,0 +1,36 @@
+.quit-guard {
+  max-width: 24rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--line, #d9dde3);
+  border-radius: 0.75rem;
+  background: var(--panel, #fff);
+  color: inherit;
+}
+.quit-guard::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.quit-guard h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+.quit-guard p {
+  margin: 0 0 1rem;
+}
+.quit-guard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.quit-guard-actions button {
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line, #d9dde3);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.quit-guard-actions .danger {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
+}
