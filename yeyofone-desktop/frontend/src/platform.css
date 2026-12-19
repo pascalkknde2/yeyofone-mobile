@@ -131,3 +131,13 @@ input[type="search"]::-webkit-search-cancel-button {
   align-items: center;
   gap: 8px;
 }
+
+/* Without the native look a dropdown needs a box of its own. :where() has no
+   specificity, so any screen's own select style wins over this one. */
+:where(select:not([multiple])) {
+  padding: 6px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  color: inherit;
+  background-color: transparent;
+}
