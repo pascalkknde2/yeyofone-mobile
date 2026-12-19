@@ -1,0 +1,10 @@
+<resources>
+    <string name="scanner_title">Scanner le QR code du compte</string>
+    <string name="scanner_aim">Centrez dans le cadre le QR code fourni par votre fournisseur SIP.</string>
+    <string name="scanner_manual">Saisir les détails manuellement</string>
+    <string name="scanner_invalid">Ce QR code ne contient pas de compte SIP pris en charge.</string>
+    <string name="scanner_retry">Scanner à nouveau</string>
+    <string name="scanner_permission">Autorisez l’accès à la caméra pour scanner le QR code.</string>
+    <string name="scanner_settings">Ouvrir les réglages</string>
+    <string name="scanner_unavailable">La caméra est indisponible.</string>
+</resources>
