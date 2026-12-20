@@ -3492,6 +3492,36 @@ export const translations: Record<
     es: "Invitado",
     de: "Gast",
   },
+  "Coming soon": {
+    fr: "Bientôt disponible",
+    es: "Próximamente",
+    de: "Bald verfügbar",
+  },
+  "Call duration": {
+    fr: "Durée de l’appel",
+    es: "Duración de la llamada",
+    de: "Gesprächsdauer",
+  },
+  "Connection: excellent": {
+    fr: "Connexion : excellente",
+    es: "Conexión: excelente",
+    de: "Verbindung: ausgezeichnet",
+  },
+  "Connection: good": {
+    fr: "Connexion : bonne",
+    es: "Conexión: buena",
+    de: "Verbindung: gut",
+  },
+  "Connection: poor": {
+    fr: "Connexion : faible",
+    es: "Conexión: débil",
+    de: "Verbindung: schwach",
+  },
+  "Connection: lost": {
+    fr: "Connexion : perdue",
+    es: "Conexión: perdida",
+    de: "Verbindung: unterbrochen",
+  },
   "You left the meeting.": {
     fr: "Vous avez quitté la réunion.",
     es: "Ha salido de la reunión.",

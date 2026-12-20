@@ -61,7 +61,7 @@ function LiveVideo({
 }
 
 // Icon paths from Lucide (https://lucide.dev, ISC License); see LICENSES-THIRD-PARTY.md.
-function RoomGlyph({ name, size = 22 }: { name: RoomIcon; size?: number }) {
+export function RoomGlyph({ name, size = 22 }: { name: RoomIcon; size?: number }) {
   return (
     <svg
       viewBox="0 0 24 24"
