@@ -33,3 +33,34 @@ export async function requestPass(room: string): Promise<MeetingPass> {
     }),
   );
 }
+
+/** The name without its extension: "Sam · 1005" is shown as "Sam". */
+export const baseName = (name: string) => name.split(" · ")[0].trim();
+
+/** Up to two capital letters for an avatar: "Sarah Ndion" is SN, "meet1005" is ME. */
+export function initialsOf(name: string) {
+  const words = baseName(name).split(/\s+/).filter(Boolean);
+  const letters =
+    words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "").slice(0, 2);
+  return letters.toUpperCase() || "?";
+}
+
+const COLORS = ["#567a9d", "#6b709d", "#946e78", "#5a847e", "#8d8064", "#697d9a"];
+
+/** The same person always gets the same avatar colour. */
+export function colorOf(identity: string) {
+  let hash = 0;
+  for (const char of identity) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return COLORS[hash % COLORS.length];
+}
+
+/** 4:25 for 265 seconds, 1:02:03 after an hour. */
+export function clock(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(s / 60) % 60;
+  const hours = Math.floor(s / 3600);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return hours > 0
+    ? `${hours}:${two(minutes)}:${two(s % 60)}`
+    : `${two(minutes)}:${two(s % 60)}`;
+}

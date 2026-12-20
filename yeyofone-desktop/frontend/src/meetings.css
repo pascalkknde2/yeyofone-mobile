@@ -1,120 +1,109 @@
-.meeting {
-  width: min(960px, 94vw);
-  height: min(680px, 90vh);
-  padding: 0;
+/* The meeting room itself uses the Team room look from conference-room.css. This file adds the
+   join form, the connection signal and the controls that are not available yet. */
+.meeting-join {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+.meeting-join__close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   border: 0;
-  border-radius: 16px;
-  background: #15171c;
-  color: #fff;
-}
-.meeting[open] {
-  display: flex;
-  flex-direction: column;
-}
-.meeting::backdrop {
-  background: rgba(0, 0, 0, 0.6);
-}
-.meeting header,
-.meeting footer {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px;
-}
-.meeting footer {
-  justify-content: center;
-}
-.meeting h2 {
-  margin: 0;
-  font-size: 18px;
-}
-.meeting button {
-  padding: 9px 18px;
-  border: 0;
-  border-radius: 999px;
-  background: #2b2f38;
-  color: #fff;
+  border-radius: 10px;
+  color: #e2e8f0;
+  background: #ffffff14;
   cursor: pointer;
 }
-.meeting button[aria-pressed="true"] {
-  background: #fff;
-  color: #15171c;
+.meeting-join__close:hover {
+  background: #ffffff26;
 }
-.meeting button.leave {
-  background: #d93844;
-}
-.meeting button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.meeting form {
+.meeting-join form {
   display: grid;
   gap: 14px;
-  width: min(360px, 80%);
-  margin: auto;
+  width: min(380px, 86%);
 }
-.meeting label {
+.meeting-join h2 {
+  margin: 0;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 600;
+}
+.meeting-join label {
   display: grid;
   gap: 6px;
+  font-size: 14px;
 }
-.meeting input {
-  padding: 10px 12px;
+.meeting-join input {
+  padding: 11px 13px;
   border: 1px solid #3a3f4b;
   border-radius: 10px;
   background: #1f232b;
   color: #fff;
+  font-size: 15px;
 }
-.meeting form p {
+.meeting-join input:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+.meeting-join form p {
   margin: 0;
   color: #aab0bd;
   font-size: 13px;
 }
-.meeting-error {
-  margin: 0 18px;
+.meeting-join form p.meeting-error {
   color: #ff9aa2;
 }
-.meeting-grid {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  grid-auto-rows: minmax(180px, 1fr);
-  gap: 10px;
-  margin: 0;
-  padding: 0 18px;
-  overflow: auto;
-  list-style: none;
+.meeting-join form button[type="submit"] {
+  padding: 11px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
 }
-.meeting-tile {
-  position: relative;
+.meeting-join form button[type="submit"]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Controls and tabs that arrive in later versions. */
+.room-control-buttons button:disabled,
+.room-tabs button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.room-control-buttons button:disabled:hover {
+  background: transparent;
+}
+
+/* Connection quality, as bars. */
+.room-signal {
   display: grid;
   place-items: center;
-  overflow: hidden;
-  border: 2px solid transparent;
-  border-radius: 12px;
-  background: #222630;
+  width: 42px;
+  height: 40px;
+  color: #4ade80;
 }
-.meeting-tile.speaking {
-  border-color: #38c172;
+.room-signal.poor {
+  color: #fbbf24;
 }
-.meeting-tile video {
-  position: absolute;
-  width: 100%;
-  height: 100%;
+.room-signal.lost {
+  color: #f87171;
+}
+
+/* A phone held upright sends a tall picture: show all of it on the stage, and fill the small
+   tiles instead of leaving black bars. (The original rules were made for shared screens.) */
+.room-speaker .room-video:not(.is-mirrored) {
+  object-fit: contain;
+}
+.room-tile .room-video:not(.is-mirrored) {
   object-fit: cover;
-}
-.meeting-tile video.mirrored {
-  transform: scaleX(-1);
-}
-.meeting-initial {
-  font-size: 48px;
-}
-.meeting-name {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  padding: 3px 9px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.55);
-  font-size: 12px;
 }

@@ -1,5 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
+import {
+  ConnectionQuality,
   Room,
   RoomEvent,
   Track,
@@ -7,55 +14,79 @@ import {
 } from "livekit-client";
 import { useLanguage } from "./i18n";
 import { useCalls } from "./useCalls";
-import { requestPass, validRoom } from "./meeting";
+import { RoomGlyph } from "./ConferenceRoom";
+import {
+  baseName,
+  clock,
+  colorOf,
+  initialsOf,
+  requestPass,
+  validRoom,
+} from "./meeting";
 import "./meetings.css";
 
-/** One person's tile: their camera if it's on, and (for others) their sound. */
-function Tile({ who, self }: { who: Participant; self: boolean }) {
-  const { t } = useLanguage();
-  const video = useRef<HTMLVideoElement>(null);
-  const audio = useRef<HTMLAudioElement>(null);
-  const camera = who.getTrackPublication(Track.Source.Camera);
-  const microphone = who.getTrackPublication(Track.Source.Microphone);
-  const picture = camera && !camera.isMuted ? camera.videoTrack : undefined;
-  const sound = self ? undefined : microphone?.audioTrack;
+const cameraTrack = (who: Participant) => {
+  const publication = who.getTrackPublication(Track.Source.Camera);
+  return publication && !publication.isMuted ? publication.videoTrack : undefined;
+};
+
+const isMuted = (who: Participant) => {
+  const publication = who.getTrackPublication(Track.Source.Microphone);
+  return !publication || publication.isMuted;
+};
+
+/** A person's camera, filling the stage or a tile. */
+function CameraView({ who, mirror }: { who: Participant; mirror: boolean }) {
+  const element = useRef<HTMLVideoElement>(null);
+  const track = cameraTrack(who);
   useEffect(() => {
-    const element = video.current;
-    if (!picture || !element) return;
-    picture.attach(element);
-    return () => void picture.detach(element);
-  }, [picture]);
-  useEffect(() => {
-    const element = audio.current;
-    if (!sound || !element) return;
-    sound.attach(element);
-    return () => void sound.detach(element);
-  }, [sound]);
-  const name = who.name || t("Guest");
+    const video = element.current;
+    if (!track || !video) return;
+    track.attach(video);
+    return () => void track.detach(video);
+  }, [track]);
+  if (!track) return null;
   return (
-    <li className={who.isSpeaking ? "meeting-tile speaking" : "meeting-tile"}>
-      {picture ? (
-        <video
-          ref={video}
-          className={self ? "mirrored" : ""}
-          autoPlay
-          playsInline
-          muted
-        />
-      ) : (
-        <span className="meeting-initial" aria-hidden="true">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
-      )}
-      {!self && <audio ref={audio} autoPlay />}
-      <span className="meeting-name">
-        {name}
-        {self && ` (${t("You")})`}
-        {(!microphone || microphone.isMuted) && ` · ${t("Muted")}`}
-      </span>
-    </li>
+    <video
+      ref={element}
+      className={`room-video${mirror ? " is-mirrored" : ""}`}
+      autoPlay
+      playsInline
+      muted
+    />
   );
 }
+
+/** The sound of one other person; it plays whether or not they are on the stage. */
+function Sound({ who }: { who: Participant }) {
+  const element = useRef<HTMLAudioElement>(null);
+  const track = who.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+  useEffect(() => {
+    const audio = element.current;
+    if (!track || !audio) return;
+    track.attach(audio);
+    return () => void track.detach(audio);
+  }, [track]);
+  return <audio ref={element} autoPlay />;
+}
+
+function Avatar({ who, className }: { who: Participant; className: string }) {
+  return (
+    <span
+      className={className}
+      style={{ "--participant-color": colorOf(who.identity) } as CSSProperties}
+    >
+      {initialsOf(who.name || "")}
+    </span>
+  );
+}
+
+const QUALITY: Record<string, { text: string; tone: string }> = {
+  [ConnectionQuality.Excellent]: { text: "Connection: excellent", tone: "good" },
+  [ConnectionQuality.Good]: { text: "Connection: good", tone: "good" },
+  [ConnectionQuality.Poor]: { text: "Connection: poor", tone: "poor" },
+  [ConnectionQuality.Lost]: { text: "Connection: lost", tone: "lost" },
+};
 
 export function Meetings({ onClose }: { onClose: () => void }) {
   const { t } = useLanguage();
@@ -65,8 +96,13 @@ export function Meetings({ onClose }: { onClose: () => void }) {
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState("");
   const [, setVersion] = useState(0);
+  const [pinned, setPinned] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [seconds, setSeconds] = useState(0);
   const current = useRef<Room | null>(null);
   const closed = useRef(false);
+  const lastSpeaker = useRef<string | null>(null);
   useEffect(() => {
     closed.current = false;
     dialog.current?.showModal?.();
@@ -80,8 +116,44 @@ export function Meetings({ onClose }: { onClose: () => void }) {
   const { rows: calls } = useCalls();
   const onCall = calls.some((call) => call.state !== "ended");
   useEffect(() => {
-    if (onCall) onClose();
+    if (onCall) leave();
   }, [onCall]);
+  // How long you have been in the meeting.
+  useEffect(() => {
+    if (!room) return;
+    const started = Date.now();
+    setSeconds(0);
+    const timer = setInterval(
+      () => setSeconds((Date.now() - started) / 1000),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [room]);
+  useEffect(() => {
+    const changed = () =>
+      setFullscreen(document.fullscreenElement === dialog.current);
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
+
+  function leave() {
+    if (document.fullscreenElement === dialog.current)
+      void document.exitFullscreen().catch(() => {});
+    onClose();
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement === dialog.current)
+        await document.exitFullscreen();
+      else if (fullscreen) setFullscreen(false);
+      else if (dialog.current?.requestFullscreen)
+        await dialog.current.requestFullscreen();
+      else setFullscreen(true);
+    } catch {
+      setFullscreen((value) => !value);
+    }
+  }
 
   async function join(event: FormEvent) {
     event.preventDefault();
@@ -100,10 +172,16 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       RoomEvent.TrackUnmuted,
       RoomEvent.LocalTrackPublished,
       RoomEvent.LocalTrackUnpublished,
-      RoomEvent.ActiveSpeakersChanged,
+      RoomEvent.ConnectionQualityChanged,
       RoomEvent.ConnectionStateChanged,
     ] as const)
       next.on(kind, changed);
+    next.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+      // The stage follows the last other person who spoke.
+      const other = speakers.find((who) => who !== next.localParticipant);
+      if (other) lastSpeaker.current = other.identity;
+      changed();
+    });
     next.on(RoomEvent.Disconnected, () => {
       if (current.current !== next) return;
       current.current = null;
@@ -154,77 +232,290 @@ export function Meetings({ onClose }: { onClose: () => void }) {
     setVersion((v) => v + 1);
   }
 
-  const people: Participant[] = room
-    ? [room.localParticipant, ...room.remoteParticipants.values()]
-    : [];
+  const me = room?.localParticipant;
+  const others: Participant[] = room ? [...room.remoteParticipants.values()] : [];
+  const people: Participant[] = me ? [me, ...others] : [];
+  // On the stage: the person you picked, else whoever spoke last, else the first other person.
+  const onStage =
+    people.find((who) => who.identity === pinned) ??
+    others.find((who) => who.identity === lastSpeaker.current) ??
+    others[0] ??
+    me;
+  const quality = me ? QUALITY[me.connectionQuality] : undefined;
+
   return (
     <dialog
       ref={dialog}
-      className="meeting"
+      className={`conference-dialog${fullscreen ? " is-fullscreen" : ""}`}
       aria-label={t("Video meeting")}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        leave();
       }}
     >
-      <header>
-        <h2>{room ? name.trim() : t("Video meeting")}</h2>
-        <button type="button" onClick={onClose}>
-          {t("Close")}
-        </button>
-      </header>
-      {error && (
-        <p className="meeting-error" role="alert">
-          {t(error)}
-        </p>
-      )}
-      {room ? (
-        <>
-          <ul className="meeting-grid">
-            {people.map((who, index) => (
-              <Tile key={who.identity || index} who={who} self={index === 0} />
-            ))}
-          </ul>
-          <footer>
-            <button
-              type="button"
-              aria-pressed={!room.localParticipant.isMicrophoneEnabled}
-              onClick={() => void toggle("microphone")}
-            >
-              {t(room.localParticipant.isMicrophoneEnabled ? "Mute" : "Unmute")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={!room.localParticipant.isCameraEnabled}
-              onClick={() => void toggle("camera")}
-            >
-              {t(
-                room.localParticipant.isCameraEnabled
-                  ? "Camera off"
-                  : "Camera on",
+      {room && me && onStage ? (
+        <div className={`room ${panelOpen ? "" : "room--panel-hidden"}`}>
+          <section className="room-meeting">
+            <header className="room-header">
+              <div className="room-title">
+                <h2>{name.trim()}</h2>
+                <span className="room-title__count">
+                  <RoomGlyph name="people" size={16} />
+                  {people.length} {t("Participants")}
+                </span>
+              </div>
+              <div className="room-header-tools">
+                <div className="room-tabs" role="group" aria-label={t("View")}>
+                  <button disabled title={t("Coming soon")}>
+                    {t("Notes")}
+                  </button>
+                  <button className="selected" aria-pressed="true">
+                    {t("Meeting")}
+                  </button>
+                </div>
+                <div className="room-header-actions">
+                  <button
+                    aria-label={t(fullscreen ? "Exit fullscreen" : "Fullscreen")}
+                    title={t(fullscreen ? "Exit fullscreen" : "Fullscreen")}
+                    aria-pressed={fullscreen}
+                    onClick={() => void toggleFullscreen()}
+                  >
+                    <RoomGlyph name={fullscreen ? "shrink" : "expand"} size={20} />
+                  </button>
+                  <button
+                    aria-label={t("Leave")}
+                    title={t("Leave")}
+                    onClick={leave}
+                  >
+                    <RoomGlyph name="close" size={20} />
+                  </button>
+                </div>
+              </div>
+            </header>
+
+            <div className="room-stage">
+              {error && (
+                <p className="room-media-error" role="alert">
+                  {t(error)}
+                  <button
+                    aria-label={t("Dismiss notification")}
+                    onClick={() => setError("")}
+                  >
+                    <RoomGlyph name="close" size={16} />
+                  </button>
+                </p>
               )}
-            </button>
-            <button type="button" className="leave" onClick={onClose}>
-              {t("Leave")}
-            </button>
-          </footer>
-        </>
+              <div
+                className="room-speaker"
+                style={
+                  {
+                    "--participant-color": colorOf(onStage.identity),
+                  } as CSSProperties
+                }
+              >
+                {cameraTrack(onStage) ? (
+                  <CameraView who={onStage} mirror={onStage === me} />
+                ) : (
+                  <Avatar who={onStage} className="room-speaker__avatar" />
+                )}
+                <span className="room-speaker__name">
+                  {baseName(onStage.name || "") || t("Guest")}
+                  {onStage === me && ` (${t("You")})`}
+                </span>
+              </div>
+            </div>
+
+            <div className="room-strip" aria-label={t("Participants")}>
+              {people.map((who) => (
+                <button
+                  key={who.identity}
+                  className="room-tile"
+                  style={
+                    { "--participant-color": colorOf(who.identity) } as CSSProperties
+                  }
+                  aria-label={`${t("Show on stage")}: ${baseName(who.name || "") || t("Guest")}`}
+                  aria-pressed={who === onStage}
+                  onClick={() =>
+                    setPinned(pinned === who.identity ? null : who.identity)
+                  }
+                >
+                  {cameraTrack(who) ? (
+                    <CameraView who={who} mirror={who === me} />
+                  ) : (
+                    <Avatar who={who} className="room-tile__avatar" />
+                  )}
+                  <span className="room-tile__name">
+                    {who === me ? t("You") : baseName(who.name || "") || t("Guest")}
+                  </span>
+                  <span className="room-tile__badges">
+                    {isMuted(who) ? (
+                      <i className="room-badge room-badge--muted">
+                        <RoomGlyph name="mic-off" size={14} />
+                      </i>
+                    ) : (
+                      who.isSpeaking && (
+                        <i className="room-badge">
+                          <RoomGlyph name="speaking" size={14} />
+                        </i>
+                      )
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div hidden>
+              {others.map((who) => (
+                <Sound key={who.identity} who={who} />
+              ))}
+            </div>
+
+            <div className="room-controls">
+              <div className="room-control-buttons">
+                <button
+                  aria-pressed={!me.isMicrophoneEnabled}
+                  className={me.isMicrophoneEnabled ? "" : "is-off"}
+                  aria-label={t(me.isMicrophoneEnabled ? "Mute" : "Unmute")}
+                  title={t(me.isMicrophoneEnabled ? "Mute" : "Unmute")}
+                  onClick={() => void toggle("microphone")}
+                >
+                  <RoomGlyph name={me.isMicrophoneEnabled ? "mic" : "mic-off"} />
+                </button>
+                <button
+                  aria-pressed={!me.isCameraEnabled}
+                  className={me.isCameraEnabled ? "" : "is-off"}
+                  aria-label={t(me.isCameraEnabled ? "Camera off" : "Camera on")}
+                  title={t(me.isCameraEnabled ? "Camera off" : "Camera on")}
+                  onClick={() => void toggle("camera")}
+                >
+                  <RoomGlyph name={me.isCameraEnabled ? "video" : "video-off"} />
+                </button>
+                <span className="room-control-sep" aria-hidden="true" />
+                <button
+                  aria-pressed={panelOpen}
+                  className={`has-count${panelOpen ? " is-on" : ""}`}
+                  aria-label={t("Participants")}
+                  title={t("Participants")}
+                  aria-expanded={panelOpen}
+                  onClick={() => setPanelOpen(!panelOpen)}
+                >
+                  <RoomGlyph name="people" />
+                  <b>{people.length}</b>
+                </button>
+                <button disabled aria-label={t("Chat")} title={t("Coming soon")}>
+                  <RoomGlyph name="chat" />
+                </button>
+                <button disabled aria-label={t("Share")} title={t("Coming soon")}>
+                  <RoomGlyph name="share" />
+                </button>
+                <button
+                  disabled
+                  aria-label={t("Raise hand")}
+                  title={t("Coming soon")}
+                >
+                  <RoomGlyph name="hand" />
+                </button>
+                {quality && (
+                  <span
+                    className={`room-signal ${quality.tone}`}
+                    role="img"
+                    aria-label={t(quality.text)}
+                    title={t(quality.text)}
+                  >
+                    <RoomGlyph name="signal" />
+                  </span>
+                )}
+                <span className="room-control-sep" aria-hidden="true" />
+                <span
+                  className="room-timer"
+                  role="timer"
+                  aria-label={t("Call duration")}
+                >
+                  {clock(seconds)}
+                </span>
+                <button
+                  className="room-leave"
+                  aria-label={t("Leave")}
+                  title={t("Leave")}
+                  onClick={leave}
+                >
+                  <RoomGlyph name="leave" />
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {panelOpen && (
+            <aside className="room-panel">
+              <div className="room-panel__tabs">
+                <button className="selected" aria-pressed="true">
+                  {t("Participants")}
+                  <span>{people.length}</span>
+                </button>
+              </div>
+              <div className="room-panel__body">
+                <ul className="room-roster">
+                  {people.map((who) => (
+                    <li key={who.identity}>
+                      <Avatar who={who} className="room-roster__avatar" />
+                      <div>
+                        <strong>
+                          {baseName(who.name || "") || t("Guest")}
+                          {who === me && ` (${t("You")})`}
+                        </strong>
+                        <small>{isMuted(who) ? t("Muted") : ""}</small>
+                      </div>
+                      {who.isSpeaking && (
+                        <span
+                          className="room-roster__action is-speaking"
+                          title={t("Speaking")}
+                        >
+                          <RoomGlyph name="speaking" size={16} />
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </aside>
+          )}
+        </div>
       ) : (
-        <form onSubmit={(event) => void join(event)}>
-          <label>
-            {t("Room name")}
-            <input
-              autoFocus
-              value={name}
-              maxLength={40}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <p>{t("Everyone on your phone system who types the same name joins the same room.")}</p>
-          <button type="submit" disabled={!validRoom(name) || joining}>
-            {t(joining ? "Joining…" : "Join")}
+        <div className="meeting-join">
+          <button
+            type="button"
+            className="meeting-join__close"
+            aria-label={t("Close")}
+            title={t("Close")}
+            onClick={leave}
+          >
+            <RoomGlyph name="close" size={20} />
           </button>
-        </form>
+          <form onSubmit={(event) => void join(event)}>
+            <h2>{t("Video meeting")}</h2>
+            <label>
+              {t("Room name")}
+              <input
+                autoFocus
+                value={name}
+                maxLength={40}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <p>
+              {t(
+                "Everyone on your phone system who types the same name joins the same room.",
+              )}
+            </p>
+            {error && (
+              <p className="meeting-error" role="alert">
+                {t(error)}
+              </p>
+            )}
+            <button type="submit" disabled={!validRoom(name) || joining}>
+              {t(joining ? "Joining…" : "Join")}
+            </button>
+          </form>
+        </div>
       )}
     </dialog>
   );
