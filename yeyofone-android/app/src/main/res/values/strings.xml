@@ -637,4 +637,20 @@
     <string name="messages_channel_name">Messages</string>
     <string name="messages_channel_description">New text messages from other extensions</string>
     <string name="messages_notification_private">New message</string>
+    <string name="meeting_title">Video meeting</string>
+    <string name="meeting_room_name">Room name</string>
+    <string name="meeting_room_hint">Everyone on your phone system who types the same name joins the same room.</string>
+    <string name="meeting_join">Join</string>
+    <string name="meeting_leave">Leave</string>
+    <string name="meeting_mute">Mute</string>
+    <string name="meeting_unmute">Unmute</string>
+    <string name="meeting_camera_off">Camera off</string>
+    <string name="meeting_camera_on">Camera on</string>
+    <string name="meeting_not_set_up">Video meetings aren\'t set up on your PBX yet.</string>
+    <string name="meeting_connect_pbx">Connect your phone system in Settings first.</string>
+    <string name="meeting_allow">Allow camera and microphone access to be seen and heard.</string>
+    <string name="meeting_failed">Couldn\'t join the meeting.</string>
+    <string name="meeting_you">You</string>
+    <string name="meeting_guest">Guest</string>
+    <string name="meeting_switch_camera">Switch camera</string>
 </resources>

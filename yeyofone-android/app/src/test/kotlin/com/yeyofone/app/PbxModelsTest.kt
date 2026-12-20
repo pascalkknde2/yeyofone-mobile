@@ -70,4 +70,14 @@ class PbxModelsTest {
         assertFalse(validDesk("1005", "1005"))
         listOf("1", "10a1", "", "1".repeat(33)).forEach { assertFalse(validDesk(it), it) }
     }
+
+    @Test
+    fun `a meeting pass must use TLS and a room name follows the PBX rule`() {
+        fun pass(url: String, token: String = "a.b.c") = parsePbxMeetingPass(org.json.JSONObject().put("url", url).put("token", token))
+        org.junit.Assert.assertNotNull(pass("wss://meet.example.com"))
+        org.junit.Assert.assertNull(pass("ws://meet.example.com"))
+        org.junit.Assert.assertNull(pass("wss://meet.example.com", "nope"))
+        org.junit.Assert.assertTrue(validRoomName(" Équipe 2 "))
+        listOf("", "-x", "a/b", "a".repeat(41)).forEach { org.junit.Assert.assertFalse(it, validRoomName(it)) }
+    }
 }

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A7C0F1000000000000000002 /* Frameworks/YeyofoneVoIP.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7C0F1000000000000000001 /* Frameworks/YeyofoneVoIP.xcframework */; };
+		C9E0F1000000000000000003 /* LiveKit in Frameworks */ = {isa = PBXBuildFile; productRef = C9E0F1000000000000000002 /* LiveKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,6 +47,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A7C0F1000000000000000002 /* Frameworks/YeyofoneVoIP.xcframework in Frameworks */,
+				C9E0F1000000000000000003 /* LiveKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -99,6 +101,7 @@
 			);
 			name = Yeyofone;
 			packageProductDependencies = (
+				C9E0F1000000000000000002 /* LiveKit */,
 			);
 			productName = Yeyofone;
 			productReference = 983FE0823073DB4A00BA1ABE /* Yeyofone.app */;
@@ -156,6 +159,9 @@
 				es,
 				fr,
 				de,
+			);
+			packageReferences = (
+				C9E0F1000000000000000001 /* XCRemoteSwiftPackageReference "client-sdk-swift" */,
 			);
 			mainGroup = 983FE0793073DB4A00BA1ABE;
 			minimizedProjectReferenceProxies = 1;
@@ -342,7 +348,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "YeyoFone uses the camera to scan SIP account QR codes and for the Team room.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "YeyoFone uses the camera to scan SIP account QR codes and for video meetings.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "YeyoFone uses the microphone for your calls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "YeyoFone turns your calls into notes on this iPhone when you use the AI assistant. Nothing leaves your phone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -393,7 +399,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "YeyoFone uses the camera to scan SIP account QR codes and for the Team room.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "YeyoFone uses the camera to scan SIP account QR codes and for video meetings.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "YeyoFone uses the microphone for your calls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "YeyoFone turns your calls into notes on this iPhone when you use the AI assistant. Nothing leaves your phone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -499,6 +505,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C9E0F1000000000000000001 /* XCRemoteSwiftPackageReference "client-sdk-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/livekit/client-sdk-swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.21.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C9E0F1000000000000000002 /* LiveKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C9E0F1000000000000000001 /* XCRemoteSwiftPackageReference "client-sdk-swift" */;
+			productName = LiveKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 983FE07A3073DB4A00BA1ABE /* Project object */;
 }

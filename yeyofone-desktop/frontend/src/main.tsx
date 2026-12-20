@@ -19,7 +19,7 @@ import { ConferenceHost } from "./ConferenceHost";
 import { HandoffBanner } from "./HandoffBanner";
 import { CallHistory } from "./CallHistory";
 import { Voicemail } from "./Voicemail";
-import { ConferenceRoom } from "./ConferenceRoom";
+import { Meetings } from "./Meetings";
 import { AiInsights } from "./AiInsights";
 import { AiSettings } from "./AiSettings";
 import { Transcribe } from "./Transcribe";
@@ -1145,7 +1145,7 @@ function App() {
         />
       )}
       {conferenceOpen && (
-        <ConferenceRoom onClose={() => setConferenceOpen(false)} />
+        <Meetings onClose={() => setConferenceOpen(false)} />
       )}
       <CallBar
         hidden={(calls) =>

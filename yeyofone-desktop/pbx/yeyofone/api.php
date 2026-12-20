@@ -21,6 +21,8 @@
 	  hot_desk_sign_out follow_me (stop ringing the desk)
 	  forwarding       call_forward (the user's extensions: forward all, busy, no answer, unreachable, do not disturb)
 	  forwarding_set   call_forward (change one of those for one of the user's own extensions)
+	  meeting_token    an extension assigned to the user (a short-lived pass into a video meeting room
+	                   of the user's own domain; needs /etc/yeyofone/livekit.conf)
 	Only POST is accepted so the key never appears in web server logs.
 */
 
@@ -92,6 +94,32 @@
 			return $default;
 		}
 		return $value === true || in_array(strtolower((string)$value), ['t', 'true', '1'], true);
+	}
+
+//the video meeting server (LiveKit) set up for this PBX, or null when there is none
+	function yeyofone_livekit(): ?array {
+		$file = '/etc/yeyofone/livekit.conf';
+		$config = is_readable($file) ? parse_ini_file($file, false, INI_SCANNER_RAW) : false;
+		if (!is_array($config) || !preg_match('#^(wss://|ws://(127\.0\.0\.1|localhost)[:/])[^\s]*$#', (string)($config['url'] ?? ''))
+			|| ($config['api_key'] ?? '') === '' || strlen((string)($config['api_secret'] ?? '')) < 32) {
+			return null;
+		}
+		return $config;
+	}
+
+//a LiveKit access token: an HS256 JWT that admits one identity to one room
+	function yeyofone_meeting_jwt(array $config, string $room, string $identity, string $name, int $now): string {
+		$encode = fn(string $bytes) => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+		$claims = [
+			'iss' => $config['api_key'],
+			'sub' => $identity,
+			'name' => $name,
+			'nbf' => $now - 30,
+			'exp' => $now + 600,
+			'video' => ['roomJoin' => true, 'room' => $room, 'canPublish' => true, 'canSubscribe' => true, 'canPublishData' => true],
+		];
+		$body = $encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT'])) . '.' . $encode(json_encode($claims, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+		return $body . '.' . $encode(hash_hmac('sha256', $body, $config['api_secret'], true));
 	}
 
 //a uuid, or a 400
@@ -252,6 +280,7 @@
 				'fax' => permission_exists('fax_extension_view'),
 				'hotDesk' => permission_exists('follow_me'),
 				'forwarding' => permission_exists('call_forward'),
+				'meetings' => yeyofone_livekit() !== null && !empty(yeyofone_extensions($domain_uuid, $user_uuid)),
 			]);
 
 		case 'live_calls':
@@ -674,6 +703,29 @@
 				$cache->delete("directory:" . $row['number_alias'] . "@" . $domain_name);
 			}
 			yeyofone_reply(200, ['extension' => $extension, 'kind' => $kind, 'destination' => $destination]);
+
+		case 'meeting_token':
+			$config = yeyofone_livekit();
+			if ($config === null) {
+				yeyofone_reply(404, ['error' => 'meetings_not_set_up']);
+			}
+			$extensions = yeyofone_extensions($domain_uuid, $user_uuid);
+			if (empty($extensions)) {
+				yeyofone_reply(403, ['error' => 'permission']);
+			}
+			$room = strtolower(trim((string)($_POST['room'] ?? '')));
+			if (!preg_match('/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$/u', $room)) {
+				yeyofone_reply(400, ['error' => 'invalid_room']);
+			}
+			//one identity per device, so a second device does not push the first one out
+			$device = (string)($_POST['device'] ?? '');
+			if (!preg_match('/^[0-9A-Za-z-]{8,64}$/', $device)) {
+				yeyofone_reply(400, ['error' => 'invalid_device']);
+			}
+			$name = (string)($_SESSION['username'] ?? $extensions[0]) . ' · ' . $extensions[0];
+			//rooms are private to the domain
+			$token = yeyofone_meeting_jwt($config, $domain_uuid . '/' . $room, $user_uuid . '/' . $device, $name, time());
+			yeyofone_reply(200, ['url' => $config['url'], 'token' => $token, 'room' => $room, 'name' => $name]);
 
 		default:
 			yeyofone_reply(400, ['error' => 'unknown_action']);

@@ -49,7 +49,7 @@ struct PbxFaxBox: Identifiable, Equatable { let id: String; let name: String; le
 let pbxAgentStatuses = ["Available", "On Break", "Logged Out"]
 
 enum PbxError: Error, Equatable {
-    case notConfigured, keyRejected, notInstalled, permission, notFound, switchDown, unreachable, failed
+    case notConfigured, keyRejected, notInstalled, permission, notFound, switchDown, unreachable, meetingsOff, failed
 
     var message: LocalizedStringResource {
         switch self {
@@ -60,6 +60,7 @@ enum PbxError: Error, Equatable {
         case .notFound: "That item is no longer on the PBX."
         case .switchDown: "The PBX's switch isn't responding."
         case .unreachable: "Couldn't reach the PBX."
+        case .meetingsOff: "Video meetings aren't set up on your PBX yet."
         case .failed: "The PBX request failed."
         }
     }
@@ -106,6 +107,7 @@ enum PbxParse {
         case (_, "permission"?): return .failure(.permission)
         case (_, "not_found"?), (_, "audio_missing"?): return .failure(.notFound)
         case (_, "switch_unavailable"?): return .failure(.switchDown)
+        case (_, "meetings_not_set_up"?): return .failure(.meetingsOff)
         default: return .failure(.failed)
         }
     }
@@ -156,6 +158,20 @@ enum PbxParse {
     }
 
     /// A desk is an extension or phone number: digits, and * for feature codes.
+    /// The same rule the PBX applies: starts with a letter or number, up to 40 characters.
+    static func validRoom(_ room: String) -> Bool {
+        room.trimmingCharacters(in: .whitespaces)
+            .range(of: "^[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,39}$", options: .regularExpression) != nil
+    }
+
+    /// The add-on's meeting pass; the meeting server must be reached over TLS.
+    static func meetingPass(_ v: Any?) -> (url: String, token: String)? {
+        guard let o = v as? [String: Any], let url = o["url"] as? String, let token = o["token"] as? String,
+              let parsed = URL(string: url), parsed.scheme == "wss", parsed.host != nil,
+              token.count <= 4096, token.filter({ $0 == "." }).count == 2 else { return nil }
+        return (url, token)
+    }
+
     static func validDesk(_ desk: String, own: String = "") -> Bool {
         desk != own && desk.range(of: "^[*0-9]{2,32}$", options: .regularExpression) != nil
     }

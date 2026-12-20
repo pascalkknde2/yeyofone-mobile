@@ -638,4 +638,20 @@
     <string name="scan_account_qr">Escanear código QR de cuenta SIP</string>
     <string name="invalid_account_qr">Código QR de cuenta SIP no reconocido. Prueba con otro código o toca + para introducir los datos.</string>
     <string name="audio_route_failed">No se pudo seleccionar el dispositivo de audio. Comprueba que esté conectado.</string>
+    <string name="meeting_title">Videorreunión</string>
+    <string name="meeting_room_name">Nombre de la sala</string>
+    <string name="meeting_room_hint">Quien de su centralita escriba el mismo nombre entra en la misma sala.</string>
+    <string name="meeting_join">Unirse</string>
+    <string name="meeting_leave">Salir</string>
+    <string name="meeting_mute">Silenciar</string>
+    <string name="meeting_unmute">Activar sonido</string>
+    <string name="meeting_camera_off">Apagar cámara</string>
+    <string name="meeting_camera_on">Encender cámara</string>
+    <string name="meeting_not_set_up">Las videorreuniones aún no están configuradas en su PBX.</string>
+    <string name="meeting_connect_pbx">Conecte primero su centralita en Ajustes.</string>
+    <string name="meeting_allow">Permita el acceso a la cámara y al micrófono para que le vean y oigan.</string>
+    <string name="meeting_failed">No se pudo entrar en la reunión.</string>
+    <string name="meeting_you">Usted</string>
+    <string name="meeting_guest">Invitado</string>
+    <string name="meeting_switch_camera">Cambiar de cámara</string>
 </resources>

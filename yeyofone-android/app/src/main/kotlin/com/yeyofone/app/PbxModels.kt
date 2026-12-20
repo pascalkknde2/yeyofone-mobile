@@ -29,7 +29,7 @@ data class PbxFaxBox(val uuid: String, val name: String, val extension: String, 
 val PBX_AGENT_STATUSES = listOf("Available", "On Break", "Logged Out")
 
 /** Why a PBX request didn't produce data. */
-enum class PbxError { NotConfigured, KeyRejected, NotInstalled, Permission, NotFound, SwitchDown, Unreachable, Failed }
+enum class PbxError { NotConfigured, KeyRejected, NotInstalled, Permission, NotFound, SwitchDown, Unreachable, MeetingsOff, Failed }
 
 sealed interface PbxReply {
     data class Ok(val data: Any?) : PbxReply
@@ -69,8 +69,24 @@ internal fun parsePbxReply(status: Int, body: String?): PbxReply {
         error == "permission" -> PbxReply.Err(PbxError.Permission)
         error == "not_found" || error == "audio_missing" -> PbxReply.Err(PbxError.NotFound)
         error == "switch_unavailable" -> PbxReply.Err(PbxError.SwitchDown)
+        error == "meetings_not_set_up" -> PbxReply.Err(PbxError.MeetingsOff)
         else -> PbxReply.Err(PbxError.Failed)
     }
+}
+
+/** A pass into a video meeting room. */
+data class PbxMeetingPass(val url: String, val token: String)
+
+/** The same rule the PBX applies: starts with a letter or number, up to 40 characters. */
+internal fun validRoomName(room: String) = Regex("^[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,39}$").matches(room.trim())
+
+/** The add-on's meeting pass; the meeting server must be reached over TLS. */
+internal fun parsePbxMeetingPass(data: Any?): PbxMeetingPass? {
+    val json = data as? JSONObject ?: return null
+    val url = json.optString("url")
+    val token = json.optString("token")
+    val secure = runCatching { java.net.URI(url) }.getOrNull()?.let { it.scheme == "wss" && !it.host.isNullOrBlank() } == true
+    return if (secure && token.length <= 4096 && token.count { it == '.' } == 2) PbxMeetingPass(url, token) else null
 }
 
 private fun JSONObject.text(name: String, max: Int = 200) = optString(name, "").filter { !it.isISOControl() }.take(max)

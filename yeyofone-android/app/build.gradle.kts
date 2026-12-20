@@ -84,6 +84,7 @@ android.sourceSets.getByName("main").java.srcDir(if (withNexaCore) "src/backendN
 dependencies {
     if (withNexaCore) implementation(project(":core:voip-nexacore-android"))
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("io.livekit:livekit-android:2.32.0")
     implementation(project(":core:account-data"))
     implementation(project(":core:model"))
     implementation(project(":core:registration"))

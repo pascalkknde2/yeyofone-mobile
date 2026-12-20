@@ -31,6 +31,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Only LiveKit's audio switch library is published here.
+        maven("https://jitpack.io") { content { includeGroup("com.github.davidliu") } }
         if (nexacoreAar != null) flatDir { dirs(nexacoreAar.parentFile) }
     }
 }
