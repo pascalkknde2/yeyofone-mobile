@@ -164,6 +164,25 @@ enum PbxParse {
             .range(of: "^[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,39}$", options: .regularExpression) != nil
     }
 
+    /// The name without its extension: "Sam · 1005" is shown as "Sam".
+    static func meetingBaseName(_ name: String) -> String {
+        (name.components(separatedBy: " · ").first ?? name).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Up to two capital letters for an avatar: "Sarah Ndion" is SN, "meet1005" is ME.
+    static func meetingInitials(_ name: String) -> String {
+        let words = meetingBaseName(name).split(whereSeparator: \.isWhitespace)
+        let letters = words.count > 1 ? String(words[0].prefix(1)) + String(words[1].prefix(1)) : String((words.first ?? "").prefix(2))
+        return letters.isEmpty ? "?" : letters.uppercased()
+    }
+
+    /// 04:25 for 265 seconds, 1:02:03 after an hour.
+    static func meetingClock(_ seconds: Int) -> String {
+        let s = max(seconds, 0)
+        func two(_ n: Int) -> String { n < 10 ? "0\(n)" : "\(n)" }
+        return s >= 3600 ? "\(s / 3600):\(two(s / 60 % 60)):\(two(s % 60))" : "\(two(s / 60 % 60)):\(two(s % 60))"
+    }
+
     /// The add-on's meeting pass; the meeting server must be reached over TLS.
     static func meetingPass(_ v: Any?) -> (url: String, token: String)? {
         guard let o = v as? [String: Any], let url = o["url"] as? String, let token = o["token"] as? String,

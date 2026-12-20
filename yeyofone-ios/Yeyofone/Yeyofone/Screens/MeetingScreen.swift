@@ -1,3 +1,4 @@
+import Combine
 import LiveKit
 import SwiftUI
 
@@ -8,29 +9,56 @@ struct MeetingScreen: View {
     @State private var name = ""
     @State private var joining = false
     @State private var error: LocalizedStringKey?
+    @State private var pinned: ObjectIdentifier?
+    @State private var lastSpeaker: ObjectIdentifier?
+    @State private var seconds = 0
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var joined: Bool { room.connectionState == .connected || room.connectionState == .reconnecting }
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                if joined { Text(verbatim: name) } else { Text("Video meeting") }
-                Spacer()
-                Button("Leave") { dismiss() }
-            }
-            if let error { Text(error).foregroundStyle(.red) }
-            if joined { grid; MeetingControls(me: room.localParticipant) } else { form }
+        VStack(spacing: 10) {
+            if joined { topBar(title: Text(verbatim: name), subtitle: Text("\(room.remoteParticipants.count + 1) participants") + Text(verbatim: " · " + PbxParse.meetingClock(seconds))) }
+            else { topBar(title: Text("Video meeting"), subtitle: nil) }
+            if let error { Text(error).font(.footnote).foregroundStyle(Palette.accentRed) }
+            if joined { stage } else { form }
         }
-        .padding()
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(red: 0.08, green: 0.09, blue: 0.11))
-        .foregroundStyle(.white)
+        .background(Palette.backgroundGray.ignoresSafeArea())
+        .foregroundStyle(Palette.textPrimary)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onReceive(tick) { _ in
+            guard joined else { seconds = 0; return }
+            seconds += 1
+            // The stage follows the last other person who spoke.
+            if let speaker = room.remoteParticipants.values.first(where: { $0.isSpeaking }) { lastSpeaker = ObjectIdentifier(speaker) }
+        }
         // Leaving the screen, for any reason, releases the camera and microphone.
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             Task { await room.disconnect() }
         }
+    }
+
+    /// The rounded bar at the top: a back button, the room name and who is in it.
+    private func topBar(title: Text, subtitle: Text?) -> some View {
+        HStack(spacing: 12) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Palette.backgroundGray, in: Circle())
+            }
+            .accessibilityLabel(Text("Leave"))
+            VStack(alignment: .leading, spacing: 2) {
+                title.font(.system(size: 17, weight: .bold)).lineLimit(1)
+                if let subtitle { subtitle.font(.system(size: 13)).foregroundStyle(Palette.textSecondary).lineLimit(1) }
+            }
+            Spacer()
+        }
+        .padding(10)
+        .background(Palette.cardWhite, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
     private var form: some View {
@@ -41,21 +69,38 @@ struct MeetingScreen: View {
                 .autocorrectionDisabled()
             Text("Everyone on your phone system who types the same name joins the same room.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.textSecondary)
             Button("Join") { Task { await join() } }
                 .buttonStyle(.borderedProminent)
                 .disabled(!PbxParse.validRoom(name) || joining)
         }
     }
 
-    private var grid: some View {
-        let people: [Participant] = [room.localParticipant] + Array(room.remoteParticipants.values)
-        return ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8) {
-                ForEach(people, id: \.objectIdentifier) { person in
-                    MeetingTile(participant: person, isSelf: person === room.localParticipant)
+    /// The big picture, a row of small tiles under it, and the bar of buttons.
+    private var stage: some View {
+        let me = room.localParticipant
+        let people: [Participant] = [me] + Array(room.remoteParticipants.values)
+        let others = people.filter { $0 !== me }
+        // On the stage: the person you picked, else whoever spoke last, else the first other person.
+        let focus = people.first { ObjectIdentifier($0) == pinned }
+            ?? others.first { ObjectIdentifier($0) == lastSpeaker }
+            ?? others.first
+            ?? me
+        let below = people.filter { $0 !== focus }
+        return VStack(spacing: 10) {
+            MeetingStage(participant: focus, isSelf: focus === me)
+            if !below.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(below, id: \.objectIdentifier) { person in
+                            MeetingThumb(participant: person, isSelf: person === me)
+                                .onTapGesture { pinned = pinned == ObjectIdentifier(person) ? nil : ObjectIdentifier(person) }
+                        }
+                    }
                 }
+                .frame(height: 128)
             }
+            MeetingControls(me: me) { dismiss() }
         }
     }
 
@@ -104,50 +149,172 @@ private extension Participant {
     var objectIdentifier: ObjectIdentifier { ObjectIdentifier(self) }
 }
 
-/// Observes the local participant, so the labels follow the microphone and camera.
-private struct MeetingControls: View {
-    @ObservedObject var me: LocalParticipant
+private let avatarColors: [Color] = [
+    Color(red: 0.34, green: 0.48, blue: 0.62), Color(red: 0.42, green: 0.44, blue: 0.62), Color(red: 0.58, green: 0.43, blue: 0.47),
+    Color(red: 0.35, green: 0.52, blue: 0.49), Color(red: 0.55, green: 0.50, blue: 0.39), Color(red: 0.41, green: 0.49, blue: 0.60),
+]
+
+private func displayName(_ participant: Participant) -> String {
+    participant.name.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Guest")
+}
+
+/// A round badge with the person's initials, for when their camera is off.
+private struct MeetingAvatar: View {
+    let name: String
+    let size: CGFloat
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button(me.isMicrophoneEnabled() ? "Mute" : "Unmute") {
-                Task { try? await me.setMicrophone(enabled: !me.isMicrophoneEnabled()) }
-            }
-            Button(me.isCameraEnabled() ? "Camera off" : "Camera on") {
-                Task { try? await me.setCamera(enabled: !me.isCameraEnabled()) }
-            }
-            Button("Switch camera") {
-                let track = me.firstCameraVideoTrack as? LocalVideoTrack
-                Task { try? await (track?.capturer as? CameraCapturer)?.switchCameraPosition() }
-            }
-        }
-        .buttonStyle(.bordered)
+        Text(verbatim: PbxParse.meetingInitials(name))
+            .font(.system(size: size * 0.38, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(avatarColors[abs(name.hashValue) % avatarColors.count], in: Circle())
     }
 }
 
-private struct MeetingTile: View {
+private struct MutedBadge: View {
+    let size: CGFloat
+    var body: some View {
+        Image(systemName: "mic.slash.fill")
+            .font(.system(size: size * 0.5))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(.black.opacity(0.6), in: Circle())
+    }
+}
+
+/// A person's camera picture, or their initials when it is off.
+private struct MeetingPicture: View {
+    @ObservedObject var participant: Participant
+    let isSelf: Bool
+    let avatar: CGFloat
+
+    var body: some View {
+        let publication = participant.videoTracks.first { $0.source == .camera }
+        ZStack {
+            if let publication, !publication.isMuted, let track = publication.track as? VideoTrack {
+                SwiftUIVideoView(track, layoutMode: .fill, mirrorMode: isSelf ? .mirror : .off)
+            } else {
+                MeetingAvatar(name: displayName(participant), size: avatar)
+            }
+        }
+    }
+}
+
+/// The big picture: the person in focus.
+private struct MeetingStage: View {
     @ObservedObject var participant: Participant
     let isSelf: Bool
 
     var body: some View {
-        let publication = participant.videoTracks.first { $0.source == .camera }
-        let name = participant.name.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Guest")
-        ZStack(alignment: .bottomLeading) {
-            Color(red: 0.13, green: 0.15, blue: 0.19)
-            if let publication, !publication.isMuted, let track = publication.track as? VideoTrack {
-                SwiftUIVideoView(track, layoutMode: .fill, mirrorMode: isSelf ? .mirror : .off)
-            } else {
-                Text(verbatim: String(name.prefix(1)).uppercased())
-                    .font(.largeTitle)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+        let name = displayName(participant)
+        ZStack(alignment: .topLeading) {
+            Color(red: 0.11, green: 0.12, blue: 0.15)
+            MeetingPicture(participant: participant, isSelf: isSelf, avatar: 96)
+            HStack(spacing: 8) {
+                MeetingAvatar(name: name, size: 26)
+                if isSelf { Text("You") } else { Text(verbatim: PbxParse.meetingBaseName(name)) }
             }
-            Text(verbatim: isSelf ? "\(name) (\(String(localized: "You")))" : name)
-                .font(.caption)
-                .padding(4)
-                .background(.black.opacity(0.55))
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .padding(.vertical, 4)
+            .padding(.leading, 4)
+            .padding(.trailing, 12)
+            .background(.black.opacity(0.55), in: Capsule())
+            .padding(12)
+            if !participant.isMicrophoneEnabled() {
+                MutedBadge(size: 28).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+}
+
+/// A small tile under the stage; tap it to bring that person to the stage.
+private struct MeetingThumb: View {
+    @ObservedObject var participant: Participant
+    let isSelf: Bool
+
+    var body: some View {
+        let name = displayName(participant)
+        ZStack(alignment: .bottom) {
+            Color(red: 0.15, green: 0.16, blue: 0.19)
+            MeetingPicture(participant: participant, isSelf: isSelf, avatar: 48)
+            if !participant.isMicrophoneEnabled() {
+                MutedBadge(size: 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(6)
+            }
+            Group { if isSelf { Text("You") } else { Text(verbatim: PbxParse.meetingBaseName(name)) } }
+                .font(.system(size: 11))
+                .foregroundStyle(Color(red: 0.06, green: 0.09, blue: 0.16))
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(.white.opacity(0.8), in: Capsule())
                 .padding(6)
         }
-        .aspectRatio(3 / 4, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .frame(width: 104, height: 128)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Palette.accentGreen, lineWidth: participant.isSpeaking ? 2 : 0))
+        .contentShape(Rectangle())
+    }
+}
+
+/// The bottom bar: microphone, camera, record (coming soon), more, and hang up.
+/// Observes the local participant, so the buttons follow the microphone and camera.
+private struct MeetingControls: View {
+    @ObservedObject var me: LocalParticipant
+    let leave: () -> Void
+
+    var body: some View {
+        let microphoneOn = me.isMicrophoneEnabled()
+        let cameraOn = me.isCameraEnabled()
+        HStack(spacing: 10) {
+            round(microphoneOn ? "mic.fill" : "mic.slash.fill", label: microphoneOn ? "Mute" : "Unmute", tint: microphoneOn ? Palette.textPrimary : Palette.accentRed) {
+                Task { try? await me.setMicrophone(enabled: !me.isMicrophoneEnabled()) }
+            }
+            round(cameraOn ? "video.fill" : "video.slash.fill", label: cameraOn ? "Camera off" : "Camera on", tint: cameraOn ? Palette.textPrimary : Palette.accentRed) {
+                Task { try? await me.setCamera(enabled: !me.isCameraEnabled()) }
+            }
+            round("record.circle", label: "Record", tint: Palette.inactiveGray) {}
+                .disabled(true)
+                .opacity(0.5)
+            Menu {
+                Button("Switch camera") {
+                    let track = me.firstCameraVideoTrack as? LocalVideoTrack
+                    Task { try? await (track?.capturer as? CameraCapturer)?.switchCameraPosition() }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .background(Color(red: 0.06, green: 0.09, blue: 0.16), in: Circle())
+            }
+            .accessibilityLabel(Text("More"))
+            Button(action: leave) {
+                Image(systemName: "phone.down.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Palette.accentRed, in: Capsule())
+            }
+            .accessibilityLabel(Text("Leave"))
+        }
+        .padding(10)
+        .background(Palette.cardWhite, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+    }
+
+    private func round(_ symbol: String, label: LocalizedStringKey, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 18))
+                .foregroundStyle(tint)
+                .frame(width: 52, height: 52)
+                .background(Palette.backgroundGray, in: Circle())
+        }
+        .accessibilityLabel(Text(label))
     }
 }

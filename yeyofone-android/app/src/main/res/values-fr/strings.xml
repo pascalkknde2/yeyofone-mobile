@@ -654,4 +654,12 @@
     <string name="meeting_you">Vous</string>
     <string name="meeting_guest">Invité</string>
     <string name="meeting_switch_camera">Changer de caméra</string>
+    <plurals name="meeting_people">
+        <item quantity="one">%1$d participant</item>
+        <item quantity="many">%1$d participants</item>
+        <item quantity="other">%1$d participants</item>
+    </plurals>
+    <string name="meeting_more">Plus</string>
+    <string name="meeting_record">Enregistrer</string>
+    <string name="meeting_soon">Bientôt disponible</string>
 </resources>

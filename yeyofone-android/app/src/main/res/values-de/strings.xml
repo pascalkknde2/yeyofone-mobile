@@ -652,4 +652,11 @@
     <string name="meeting_you">Sie</string>
     <string name="meeting_guest">Gast</string>
     <string name="meeting_switch_camera">Kamera wechseln</string>
+    <plurals name="meeting_people">
+        <item quantity="one">%1$d Teilnehmer</item>
+        <item quantity="other">%1$d Teilnehmer</item>
+    </plurals>
+    <string name="meeting_more">Mehr</string>
+    <string name="meeting_record">Aufnehmen</string>
+    <string name="meeting_soon">Bald verfügbar</string>
 </resources>

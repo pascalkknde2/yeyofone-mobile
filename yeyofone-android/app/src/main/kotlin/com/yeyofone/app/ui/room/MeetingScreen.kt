@@ -6,27 +6,41 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,19 +55,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.yeyofone.app.PbxClient
 import com.yeyofone.app.PbxError
 import com.yeyofone.app.PbxReply
 import com.yeyofone.app.R
+import com.yeyofone.app.meetingBaseName
+import com.yeyofone.app.meetingClock
+import com.yeyofone.app.meetingInitials
 import com.yeyofone.app.parsePbxMeetingPass
+import com.yeyofone.app.ui.theme.AccentGreen
+import com.yeyofone.app.ui.theme.AccentRed
+import com.yeyofone.app.ui.theme.BackgroundGray
+import com.yeyofone.app.ui.theme.CardWhite
+import com.yeyofone.app.ui.theme.InactiveGray
+import com.yeyofone.app.ui.theme.TextPrimary
+import com.yeyofone.app.ui.theme.TextSecondary
 import com.yeyofone.app.validRoomName
 import io.livekit.android.LiveKit
+import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
 import io.livekit.android.renderer.TextureViewRenderer
 import io.livekit.android.room.Room
@@ -64,6 +93,7 @@ import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoTrack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -74,6 +104,34 @@ private fun meetingDeviceId(context: Context): String {
 }
 
 private fun Context.has(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+private val AVATAR_COLORS = listOf(0xFF567A9D, 0xFF6B709D, 0xFF946E78, 0xFF5A847E, 0xFF8D8064, 0xFF697D9A)
+private val StageDark = Color(0xFF1B1F27)
+private val TileDark = Color(0xFF262A31)
+
+private val Participant.key: String get() = identity?.value ?: sid.value
+
+/** Everything a tile needs, read once per redraw so the tiles always show the current state. */
+private data class Person(
+    val key: String,
+    val name: String,
+    val self: Boolean,
+    val muted: Boolean,
+    val speaking: Boolean,
+    val video: VideoTrack?,
+)
+
+private fun Participant.toPerson(self: Boolean, guest: String): Person {
+    val camera = getTrackPublication(Track.Source.CAMERA)
+    return Person(
+        key = key,
+        name = name?.takeIf { it.isNotBlank() } ?: guest,
+        self = self,
+        muted = !isMicrophoneEnabled,
+        speaking = isSpeaking,
+        video = if (camera?.muted == false) camera.track as? VideoTrack else null,
+    )
+}
 
 /** A video meeting room: the pass comes from the PBX add-on, the media goes through LiveKit. */
 @Composable
@@ -87,6 +145,9 @@ fun MeetingScreen(onClose: () -> Unit) {
     var joining by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var changes by remember { mutableIntStateOf(0) }
+    var pinned by remember { mutableStateOf<String?>(null) }
+    var lastSpeaker by remember { mutableStateOf<String?>(null) }
+    var seconds by remember { mutableIntStateOf(0) }
 
     BackHandler(onBack = onClose)
     // Leaving the screen, for any reason, releases the camera and microphone.
@@ -99,9 +160,24 @@ fun MeetingScreen(onClose: () -> Unit) {
         }
     }
     LaunchedEffect(room) {
-        room?.events?.collect { event ->
+        val current = room ?: return@LaunchedEffect
+        current.events.collect { event ->
             changes++
-            if (event is io.livekit.android.events.RoomEvent.Disconnected) joined = false
+            when (event) {
+                is RoomEvent.Disconnected -> joined = false
+                // The stage follows the last other person who spoke.
+                is RoomEvent.ActiveSpeakersChanged ->
+                    event.speakers.firstOrNull { it !== current.localParticipant }?.let { lastSpeaker = it.key }
+                else -> Unit
+            }
+        }
+    }
+    LaunchedEffect(joined) {
+        if (!joined) return@LaunchedEffect
+        seconds = 0
+        while (true) {
+            delay(1000)
+            seconds++
         }
     }
 
@@ -147,31 +223,60 @@ fun MeetingScreen(onClose: () -> Unit) {
 
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { join() }
 
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF15171C), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = BackgroundGray, contentColor = TextPrimary) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (joined) name.trim() else stringResource(R.string.meeting_title))
-                TextButton(onClick = onClose) { Text(stringResource(R.string.meeting_leave)) }
-            }
-            error?.let { Text(stringResource(it), color = Color(0xFFFF9AA2)) }
             val current = room
-            if (joined && current != null) {
-                // Reading the counter redraws the tiles after each room event.
-                changes.let {
-                    val people: List<Participant> = listOf(current.localParticipant) + current.remoteParticipants.values
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(160.dp),
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(people, key = { person -> person.sid.value }) { person ->
-                            Tile(current, person, self = person === current.localParticipant, changes = it)
+            // Reading the counter redraws everything below after each room event.
+            val tick = changes
+            if (joined && current != null && tick >= 0) {
+                val guest = stringResource(R.string.meeting_guest)
+                val me = current.localParticipant
+                val people = listOf(me.toPerson(true, guest)) + current.remoteParticipants.values.map { it.toPerson(false, guest) }
+                val others = people.filter { !it.self }
+                // On the stage: the person you picked, else whoever spoke last, else the first other person.
+                val onStage = people.firstOrNull { it.key == pinned }
+                    ?: others.firstOrNull { it.key == lastSpeaker }
+                    ?: others.firstOrNull()
+                    ?: people.first()
+                val microphoneOn = me.isMicrophoneEnabled
+                val cameraOn = me.isCameraEnabled
+
+                TopBar(
+                    title = name.trim(),
+                    subtitle = context.resources.getQuantityString(R.plurals.meeting_people, people.size, people.size) + " · " + meetingClock(seconds),
+                    onBack = onClose,
+                )
+                error?.let { Text(stringResource(it), color = AccentRed, fontSize = 13.sp) }
+                Stage(current, onStage, Modifier.weight(1f))
+                val below = people.filter { it.key != onStage.key }
+                if (below.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(below, key = { it.key }) { person ->
+                            Thumb(current, person) { pinned = if (pinned == person.key) null else person.key }
                         }
                     }
-                    Controls(current, changes = it) { changes++ }
                 }
+                ControlBar(
+                    microphoneOn = microphoneOn,
+                    cameraOn = cameraOn,
+                    onMicrophone = {
+                        scope.launch { runCatching { me.setMicrophoneEnabled(!me.isMicrophoneEnabled) }; changes++ }
+                    },
+                    onCamera = {
+                        scope.launch { runCatching { me.setCameraEnabled(!me.isCameraEnabled) }; changes++ }
+                    },
+                    onSwitchCamera = {
+                        val track = me.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+                        if (track != null) {
+                            val front = track.options.position != CameraPosition.BACK
+                            scope.launch { runCatching { track.switchCamera(position = if (front) CameraPosition.BACK else CameraPosition.FRONT) } }
+                        }
+                    },
+                    onLeave = onClose,
+                )
             } else {
+                TopBar(title = stringResource(R.string.meeting_title), subtitle = null, onBack = onClose)
+                error?.let { Text(stringResource(it), color = AccentRed, fontSize = 13.sp) }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(40) },
@@ -179,7 +284,7 @@ fun MeetingScreen(onClose: () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(stringResource(R.string.meeting_room_hint), color = Color(0xFFAAB0BD))
+                Text(stringResource(R.string.meeting_room_hint), color = TextSecondary, fontSize = 13.sp)
                 Button(
                     onClick = { permissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
                     enabled = validRoomName(name) && !joining,
@@ -190,51 +295,129 @@ fun MeetingScreen(onClose: () -> Unit) {
     }
 }
 
+/** The rounded bar at the top: a back button, the room name and who is in it. */
 @Composable
-private fun Controls(room: Room, changes: Int, changed: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val me = room.localParticipant
-    // Reading the counter redraws the labels after each room event.
-    val microphone = changes >= 0 && me.isMicrophoneEnabled
-    val camera = changes >= 0 && me.isCameraEnabled
-    val onDark = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-    fun toggle(action: suspend () -> Unit) {
-        scope.launch {
-            runCatching { action() }
-            changed()
-        }
-    }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { toggle { me.setMicrophoneEnabled(!me.isMicrophoneEnabled) } }, colors = onDark) {
-                Text(stringResource(if (microphone) R.string.meeting_mute else R.string.meeting_unmute))
-            }
-            OutlinedButton(onClick = { toggle { me.setCameraEnabled(!me.isCameraEnabled) } }, colors = onDark) {
-                Text(stringResource(if (camera) R.string.meeting_camera_off else R.string.meeting_camera_on))
+private fun TopBar(title: String, subtitle: String?, onBack: () -> Unit) {
+    Surface(shape = RoundedCornerShape(28.dp), color = CardWhite, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(BackgroundGray).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.meeting_leave), tint = TextPrimary) }
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TextPrimary)
+                if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = TextSecondary, maxLines = 1)
             }
         }
-        TextButton(onClick = {
-            val track = me.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack ?: return@TextButton
-            val front = track.options.position != CameraPosition.BACK
-            toggle { track.switchCamera(position = if (front) CameraPosition.BACK else CameraPosition.FRONT) }
-        }) { Text(stringResource(R.string.meeting_switch_camera)) }
     }
 }
 
 @Composable
-private fun Tile(room: Room, person: Participant, self: Boolean, changes: Int) {
-    val publication = person.getTrackPublication(Track.Source.CAMERA)
-    val video = if (changes >= 0 && publication?.muted == false) publication.track as? VideoTrack else null
-    val name = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.meeting_guest)
+private fun Avatar(person: Person, size: Int) {
+    val color = Color(AVATAR_COLORS[(person.key.hashCode() and 0x7fffffff) % AVATAR_COLORS.size])
+    Box(Modifier.size(size.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+        Text(meetingInitials(person.name), color = Color.White, fontSize = (size * 0.38f).sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** The big picture: the person in focus. */
+@Composable
+private fun Stage(room: Room, person: Person, modifier: Modifier) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(StageDark), contentAlignment = Alignment.Center) {
+        if (person.video != null) VideoView(room, person.video, mirrored = person.self) else Avatar(person, 96)
+        Row(
+            Modifier.align(Alignment.TopStart).padding(12.dp).clip(CircleShape).background(Color(0x99000000)).padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.padding(4.dp)) { Avatar(person, 26) }
+            Text(
+                if (person.self) stringResource(R.string.meeting_you) else meetingBaseName(person.name),
+                color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            )
+        }
+        if (person.muted) MutedBadge(Modifier.align(Alignment.TopEnd).padding(12.dp), 28)
+    }
+}
+
+@Composable
+private fun MutedBadge(modifier: Modifier, size: Int) {
+    Box(modifier.size(size.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.MicOff, null, tint = Color.White, modifier = Modifier.size((size * 0.6f).dp))
+    }
+}
+
+/** A small tile under the stage; tap it to bring that person to the stage. */
+@Composable
+private fun Thumb(room: Room, person: Person, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
     Box(
-        Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF222630)),
+        Modifier.width(104.dp).height(128.dp).clip(shape).background(TileDark)
+            .then(if (person.speaking) Modifier.border(BorderStroke(2.dp, AccentGreen), shape) else Modifier)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (video != null) VideoView(room, video, mirrored = self) else Text(name.take(1).uppercase())
+        if (person.video != null) VideoView(room, person.video, mirrored = person.self) else Avatar(person, 48)
+        if (person.muted) MutedBadge(Modifier.align(Alignment.TopEnd).padding(6.dp), 24)
         Text(
-            if (self) "$name (${stringResource(R.string.meeting_you)})" else name,
-            Modifier.align(Alignment.BottomStart).padding(6.dp).background(Color(0x8C000000)).padding(horizontal = 6.dp),
+            if (person.self) stringResource(R.string.meeting_you) else meetingBaseName(person.name),
+            Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(CircleShape).background(Color(0xCCFFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp),
+            color = Color(0xFF0F172A), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun RoundButton(icon: ImageVector, label: String, tint: Color = TextPrimary, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(52.dp).clip(CircleShape).background(BackgroundGray).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = if (enabled) tint else InactiveGray.copy(alpha = .5f)) }
+}
+
+/** The bottom bar: microphone, camera, record (coming soon), more, and hang up. */
+@Composable
+private fun ControlBar(
+    microphoneOn: Boolean,
+    cameraOn: Boolean,
+    onMicrophone: () -> Unit,
+    onCamera: () -> Unit,
+    onSwitchCamera: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(32.dp), color = CardWhite, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            RoundButton(
+                if (microphoneOn) Icons.Filled.Mic else Icons.Filled.MicOff,
+                stringResource(if (microphoneOn) R.string.meeting_mute else R.string.meeting_unmute),
+                tint = if (microphoneOn) TextPrimary else AccentRed,
+                onClick = onMicrophone,
+            )
+            RoundButton(
+                if (cameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                stringResource(if (cameraOn) R.string.meeting_camera_off else R.string.meeting_camera_on),
+                tint = if (cameraOn) TextPrimary else AccentRed,
+                onClick = onCamera,
+            )
+            RoundButton(Icons.Filled.FiberManualRecord, stringResource(R.string.meeting_record) + " · " + stringResource(R.string.meeting_soon), enabled = false) {}
+            Box {
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF0F172A)).clickable { menu = true },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.MoreHoriz, stringResource(R.string.meeting_more), tint = Color.White) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.meeting_switch_camera)) },
+                        onClick = { menu = false; onSwitchCamera() },
+                    )
+                }
+            }
+            Box(
+                Modifier.weight(1f).height(52.dp).clip(CircleShape).background(AccentRed).clickable(onClick = onLeave),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.CallEnd, stringResource(R.string.meeting_leave), tint = Color.White) }
+        }
     }
 }
 
