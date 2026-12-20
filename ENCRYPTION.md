@@ -85,6 +85,6 @@ Call the number, and call from it. The call screen should say **Encrypted**.
 
 ## Current state (2026-12-19)
 
-Step 3 has been applied to extensions 1001, 1005 and 1008. Encrypted calls were confirmed between
-the iPhone (1008) and Samsung (1001) in both directions, and between the desktop app (1005) and the
-Samsung in both directions.
+Step 3 has been applied to extensions 1001, 1003, 1005 and 1008. Encrypted calls were confirmed
+between the iPhone (1008) and Samsung (1001) in both directions, between the desktop app (1005) and
+the Samsung in both directions, and from the desktop app to the Android app on 1003.
