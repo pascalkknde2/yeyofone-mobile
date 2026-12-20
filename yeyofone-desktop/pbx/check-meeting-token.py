@@ -22,11 +22,11 @@ def php(body, config):
     with tempfile.TemporaryDirectory() as work:
         folder = pathlib.Path(work)
         (folder / "test.php").write_text("<?php\n" + "".join(functions) + body)
-        (folder / "livekit.conf").write_text(config)
+        # The config, with its secret, is written inside the container only, never on this machine.
         return run("docker", "run", "--rm", "--network", "none",
-                   "-v", f"{folder}/test.php:/test.php:ro",
-                   "-v", f"{folder}/livekit.conf:/etc/yeyofone/livekit.conf:ro",
-                   "php:8.3-cli-alpine", "php", "/test.php")
+                   "-v", f"{folder}/test.php:/test.php:ro", "-e", f"LIVEKIT_CONF={config}",
+                   "php:8.3-cli-alpine", "sh", "-c",
+                   'mkdir -p /etc/yeyofone && printf %s "$LIVEKIT_CONF" > /etc/yeyofone/livekit.conf && php /test.php')
 
 
 def status(token):
