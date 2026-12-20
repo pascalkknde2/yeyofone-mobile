@@ -73,6 +73,7 @@ private fun PbxError.message(): String = stringResource(
         PbxError.NotFound -> R.string.ps_err_not_found
         PbxError.SwitchDown -> R.string.ps_err_switch
         PbxError.Unreachable -> R.string.ps_err_unreachable
+        PbxError.MeetingsOff -> R.string.meeting_not_set_up
         PbxError.Failed -> R.string.ps_err_failed
     },
 )

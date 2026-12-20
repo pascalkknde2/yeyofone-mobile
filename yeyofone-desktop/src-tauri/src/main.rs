@@ -691,9 +691,10 @@ async fn conference_command(
     if req.schema_version != 1
         || req.request_id.is_empty()
         || req.request_id.len() > 64
-        || req.ids.as_ref().is_some_and(|ids| {
-            ids.len() > 8 || ids.iter().any(|id| id.is_empty() || id.len() > 64)
-        })
+        || req
+            .ids
+            .as_ref()
+            .is_some_and(|ids| ids.len() > 8 || ids.iter().any(|id| id.is_empty() || id.len() > 64))
     {
         return Err(invalid(&req.request_id));
     }
@@ -706,9 +707,11 @@ async fn conference_command(
             let fail = |_| registration_error(req.request_id.clone(), ErrorCode::CallUnavailable);
             match req.action.as_str() {
                 "send" => {
-                    let (Some(account), Some(user), Some(body)) =
-                        (req.account_id.as_deref(), req.user.as_deref(), req.body.as_deref())
-                    else {
+                    let (Some(account), Some(user), Some(body)) = (
+                        req.account_id.as_deref(),
+                        req.user.as_deref(),
+                        req.body.as_deref(),
+                    ) else {
                         return Err(invalid(&req.request_id));
                     };
                     engine.peer_send(account, user, body).map_err(fail)?;
@@ -968,6 +971,8 @@ struct PbxRequest {
     kind: Option<String>,
     destination: Option<String>,
     ring_seconds: Option<u32>,
+    room: Option<String>,
+    device: Option<String>,
 }
 
 /// The PBX add-on: connection settings, the eavesdrop PIN, live calls and voicemail. `sendPin`
@@ -1056,6 +1061,10 @@ async fn pbx_command(
                         req.desk.as_deref(),
                     )
                 }
+                "meetingToken" => lock()?.meeting_token(
+                    req.room.as_deref().unwrap_or_default(),
+                    req.device.as_deref().unwrap_or_default(),
+                ),
                 "forwardingSet" => lock()?.forwarding_set(
                     req.extension.as_deref().unwrap_or_default(),
                     req.kind.as_deref().unwrap_or_default(),

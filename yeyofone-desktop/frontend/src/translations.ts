@@ -3467,4 +3467,54 @@ export const translations: Record<
     es: "Eliminar",
     de: "Löschen",
   },
+  "Video meeting": {
+    fr: "Réunion vidéo",
+    es: "Videorreunión",
+    de: "Videobesprechung",
+  },
+  "Everyone on your phone system who types the same name joins the same room.": {
+    fr: "Toute personne de votre système téléphonique qui saisit le même nom rejoint la même salle.",
+    es: "Quien de su centralita escriba el mismo nombre entra en la misma sala.",
+    de: "Alle in Ihrer Telefonanlage, die denselben Namen eingeben, kommen in denselben Raum.",
+  },
+  "Joining…": {
+    fr: "Connexion…",
+    es: "Entrando…",
+    de: "Beitritt…",
+  },
+  "Join": {
+    fr: "Rejoindre",
+    es: "Unirse",
+    de: "Beitreten",
+  },
+  "Guest": {
+    fr: "Invité",
+    es: "Invitado",
+    de: "Gast",
+  },
+  "You left the meeting.": {
+    fr: "Vous avez quitté la réunion.",
+    es: "Ha salido de la reunión.",
+    de: "Sie haben die Besprechung verlassen.",
+  },
+  "Allow camera and microphone access to be seen and heard.": {
+    fr: "Autorisez l’accès à la caméra et au micro pour être vu et entendu.",
+    es: "Permita el acceso a la cámara y al micrófono para que le vean y oigan.",
+    de: "Erlauben Sie den Zugriff auf Kamera und Mikrofon, damit man Sie sieht und hört.",
+  },
+  "Couldn't join the meeting.": {
+    fr: "Impossible de rejoindre la réunion.",
+    es: "No se pudo entrar en la reunión.",
+    de: "Beitritt nicht möglich.",
+  },
+  "Video meetings aren't set up on your PBX yet.": {
+    fr: "Les réunions vidéo ne sont pas encore configurées sur votre PBX.",
+    es: "Las videorreuniones aún no están configuradas en su PBX.",
+    de: "Videobesprechungen sind auf Ihrer Anlage noch nicht eingerichtet.",
+  },
+  "The PBX add-on is out of date; reinstall it.": {
+    fr: "Le module PBX est obsolète ; réinstallez-le.",
+    es: "El complemento del PBX está desactualizado; reinstálelo.",
+    de: "Das PBX-Add-on ist veraltet; bitte neu installieren.",
+  },
 };

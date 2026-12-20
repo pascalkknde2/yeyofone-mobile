@@ -638,4 +638,20 @@
     <string name="scan_account_qr">Scanner le QR code d’un compte SIP</string>
     <string name="invalid_account_qr">QR code de compte SIP non reconnu. Essayez un autre code ou touchez + pour saisir les détails.</string>
     <string name="audio_route_failed">Le périphérique audio n’a pas pu être sélectionné. Vérifiez qu’il est connecté.</string>
+    <string name="meeting_title">Réunion vidéo</string>
+    <string name="meeting_room_name">Nom de la salle</string>
+    <string name="meeting_room_hint">Toute personne de votre système téléphonique qui saisit le même nom rejoint la même salle.</string>
+    <string name="meeting_join">Rejoindre</string>
+    <string name="meeting_leave">Quitter</string>
+    <string name="meeting_mute">Muet</string>
+    <string name="meeting_unmute">Réactiver</string>
+    <string name="meeting_camera_off">Couper la caméra</string>
+    <string name="meeting_camera_on">Activer la caméra</string>
+    <string name="meeting_not_set_up">Les réunions vidéo ne sont pas encore configurées sur votre PBX.</string>
+    <string name="meeting_connect_pbx">Connectez d\'abord votre standard dans les Réglages.</string>
+    <string name="meeting_allow">Autorisez l\'accès à la caméra et au micro pour être vu et entendu.</string>
+    <string name="meeting_failed">Impossible de rejoindre la réunion.</string>
+    <string name="meeting_you">Vous</string>
+    <string name="meeting_guest">Invité</string>
+    <string name="meeting_switch_camera">Changer de caméra</string>
 </resources>

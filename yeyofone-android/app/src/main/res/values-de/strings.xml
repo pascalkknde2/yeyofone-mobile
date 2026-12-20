@@ -636,4 +636,20 @@
     <string name="scan_account_qr">QR-Code eines SIP-Kontos scannen</string>
     <string name="invalid_account_qr">SIP-Konto-QR-Code nicht erkannt. Versuchen Sie einen anderen Code oder tippen Sie auf +, um die Daten einzugeben.</string>
     <string name="audio_route_failed">Das Audiogerät konnte nicht ausgewählt werden. Prüfen Sie, ob es verbunden ist.</string>
+    <string name="meeting_title">Videobesprechung</string>
+    <string name="meeting_room_name">Raumname</string>
+    <string name="meeting_room_hint">Alle in Ihrer Telefonanlage, die denselben Namen eingeben, kommen in denselben Raum.</string>
+    <string name="meeting_join">Beitreten</string>
+    <string name="meeting_leave">Verlassen</string>
+    <string name="meeting_mute">Stumm</string>
+    <string name="meeting_unmute">Ton an</string>
+    <string name="meeting_camera_off">Kamera aus</string>
+    <string name="meeting_camera_on">Kamera ein</string>
+    <string name="meeting_not_set_up">Videobesprechungen sind auf Ihrer Anlage noch nicht eingerichtet.</string>
+    <string name="meeting_connect_pbx">Verbinden Sie zuerst in den Einstellungen Ihre Telefonanlage.</string>
+    <string name="meeting_allow">Erlauben Sie den Zugriff auf Kamera und Mikrofon, damit man Sie sieht und hört.</string>
+    <string name="meeting_failed">Beitritt nicht möglich.</string>
+    <string name="meeting_you">Sie</string>
+    <string name="meeting_guest">Gast</string>
+    <string name="meeting_switch_camera">Kamera wechseln</string>
 </resources>

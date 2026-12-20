@@ -253,6 +253,11 @@ fn data_of(status: u16, body: &[u8]) -> Result<Value, String> {
         (_, Some("not_found" | "audio_missing")) => {
             Err("That voicemail is no longer on the PBX.".into())
         }
+        (_, Some("meetings_not_set_up")) => {
+            Err("Video meetings aren't set up on your PBX yet.".into())
+        }
+        (_, Some("invalid_room")) => Err(ROOM_RULE.into()),
+        (_, Some("unknown_action")) => Err("The PBX add-on is out of date; reinstall it.".into()),
         (_, Some("switch_unavailable")) => Err("The PBX's switch isn't responding.".into()),
         _ => Err("The PBX request failed.".into()),
     }
@@ -286,6 +291,39 @@ pub fn parse_me(data: &Value) -> Me {
 
 fn flag(data: &Value, key: &str) -> bool {
     data.get(key).and_then(Value::as_bool) == Some(true)
+}
+
+const ROOM_RULE: &str = "A room name is up to 40 letters, numbers, spaces, - or _.";
+
+/// A room name as the add-on accepts it: it starts with a letter or number.
+pub fn valid_room(value: &str) -> Result<&str, String> {
+    let room = value.trim();
+    let ok = room.chars().next().is_some_and(char::is_alphanumeric)
+        && room.chars().count() <= 40
+        && room
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '_');
+    if ok { Ok(room) } else { Err(ROOM_RULE.into()) }
+}
+
+/// The add-on's meeting pass. The meeting server must be reached over TLS (or be on this
+/// computer, for testing), and only the fields the app uses are passed on.
+pub fn parse_meeting(data: &Value) -> Result<Value, String> {
+    let url = data.get("url").and_then(Value::as_str).unwrap_or("");
+    let token = data.get("token").and_then(Value::as_str).unwrap_or("");
+    let secure = reqwest::Url::parse(url).is_ok_and(|u| {
+        u.scheme() == "wss"
+            || (u.scheme() == "ws" && matches!(u.host_str(), Some("127.0.0.1" | "localhost")))
+    });
+    let jwt = token.len() <= 4096
+        && token.split('.').count() == 3
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    if !secure || url.len() > 255 || !jwt {
+        return Err("The PBX sent an invalid meeting pass.".into());
+    }
+    Ok(json!({ "url": url, "token": token, "room": bounded(data, "room", 40) }))
 }
 
 /// Standard base64, for handing a fax to the WebView as a download.
@@ -558,6 +596,24 @@ impl Pbx {
         Ok(path)
     }
 
+    /// A short-lived pass into a video meeting room. `device` tells this computer apart from the
+    /// user's other devices in the same room.
+    pub fn meeting_token(&self, room: &str, device: &str) -> Result<Value, String> {
+        let room = valid_room(room)?;
+        if !(8..=64).contains(&device.len())
+            || !device
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err("Invalid device.".into());
+        }
+        parse_meeting(&self.request(&[
+            ("action", "meeting_token"),
+            ("room", room),
+            ("device", device),
+        ])?)
+    }
+
     /// One of the management actions (ring groups, queues, agents, fax, voicemail changes).
     pub fn feature(
         &self,
@@ -683,6 +739,22 @@ pub fn eavesdrop_pin() -> Result<Zeroizing<String>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_meeting_pass_is_checked_before_it_reaches_the_app() {
+        let pass = |url: &str, token: &str| {
+            super::parse_meeting(&serde_json::json!({"url": url, "token": token, "room": "sales"}))
+        };
+        assert!(pass("wss://meet.example.com", "a.b.c").is_ok());
+        assert!(pass("ws://127.0.0.1:7880", "a.b.c").is_ok());
+        assert!(pass("ws://meet.example.com", "a.b.c").is_err());
+        assert!(pass("https://meet.example.com", "a.b.c").is_err());
+        assert!(pass("wss://meet.example.com", "not a token").is_err());
+        assert_eq!(super::valid_room(" Équipe 2 "), Ok("Équipe 2"));
+        for room in ["", "-x", "a/b", &"a".repeat(41)] {
+            assert!(super::valid_room(room).is_err(), "{room}");
+        }
+    }
+
     use super::*;
 
     #[test]
