@@ -353,6 +353,14 @@ export function Meetings({
       if (topic === "name") {
         const announced = nameReceived(payload);
         if (announced && from) {
+          // A name shows the sender is listening, so a late joiner learns of a running recording.
+          if (recordingNow.current)
+            void next.localParticipant
+              .publishData(new TextEncoder().encode("1"), {
+                reliable: true,
+                topic: "rec",
+              })
+              .catch(() => {});
           setNames((all) => ({ ...all, [from.identity]: announced }));
           if (!heardFrom.current.has(from.identity)) {
             heardFrom.current.add(from.identity);

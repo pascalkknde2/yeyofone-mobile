@@ -670,6 +670,7 @@
     <string name="meeting_share_stop">Stop sharing</string>
     <string name="meeting_share_title">Sharing your screen</string>
     <string name="meeting_share_you">You are sharing your screen</string>
+    <string name="meeting_recording">Someone is recording this meeting</string>
     <string name="meeting_share_failed">Couldn\'t share your screen.</string>
     <string name="meeting_notes">Notes</string>
     <string name="meeting_notes_hint">Write your notes here</string>

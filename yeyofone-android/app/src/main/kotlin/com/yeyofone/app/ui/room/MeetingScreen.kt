@@ -200,6 +200,9 @@ fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
     var names by remember { mutableStateOf(mapOf<String, String>()) }
     val myAnnounced = meetingNameText(myName)
 
+    // Who is recording the meeting, by identity; desktops say so over the data channel.
+    var recorders by remember { mutableStateOf(setOf<String>()) }
+
     BackHandler(onBack = onClose)
     // Leaving the screen, for any reason, releases the camera and microphone.
     DisposableEffect(Unit) {
@@ -222,6 +225,7 @@ fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
                 is RoomEvent.ParticipantDisconnected -> {
                     hands = hands - event.participant.key
                     names = names - event.participant.key
+                    recorders = recorders - event.participant.key
                 }
                 // Someone who joins late learns about a hand that is already up.
                 is RoomEvent.ParticipantConnected -> {
@@ -243,6 +247,11 @@ fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
                     val up = meetingHandReceived(event.data)
                     val who = event.participant
                     if (up != null && who != null) hands = if (up) hands + who.key else hands - who.key
+                } else if (event.topic == "rec") {
+                    // The same "1" or "0" as a raised hand.
+                    val on = meetingHandReceived(event.data)
+                    val who = event.participant
+                    if (on != null && who != null) recorders = if (on) recorders + who.key else recorders - who.key
                 } else if (event.topic == "chat") {
                     meetingChatReceived(event.data)?.let { text ->
                         messages += ChatLine(event.participant?.let { meetingShownName(names[it.key], it.name.orEmpty()) }.orEmpty(), text, false)
@@ -284,6 +293,7 @@ fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
                 room?.release()
                 val next = LiveKit.create(context.applicationContext)
                 room = next
+                recorders = emptySet()
                 next.connect(pass.url, pass.token)
                 joined = true
                 if (myAnnounced != null) next.localParticipant.publishData(myAnnounced.toByteArray(), DataPublishReliability.RELIABLE, "name")
@@ -357,6 +367,7 @@ fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
                     onBack = onClose,
                 )
                 error?.let { Text(stringResource(it), color = AccentRed, fontSize = 13.sp) }
+                if (recorders.isNotEmpty()) Text("● " + stringResource(R.string.meeting_recording), color = AccentRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 if (me.isScreenShareEnabled) Text(stringResource(R.string.meeting_share_you), color = AccentRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Stage(current, onStage, Modifier.weight(1f))
                 val below = people.filter { it.key != onStage.key }

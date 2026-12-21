@@ -669,6 +669,7 @@
     <string name="meeting_share_stop">Teilen beenden</string>
     <string name="meeting_share_title">Bildschirm wird geteilt</string>
     <string name="meeting_share_you">Sie teilen Ihren Bildschirm</string>
+    <string name="meeting_recording">Jemand nimmt dieses Meeting auf</string>
     <string name="meeting_share_failed">Der Bildschirm konnte nicht geteilt werden.</string>
     <string name="meeting_notes">Notizen</string>
     <string name="meeting_notes_hint">Notizen hier schreiben</string>

@@ -7260,6 +7260,28 @@
         }
       }
     },
+    "Someone is recording this meeting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jemand nimmt dieses Meeting auf"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alguien está grabando esta reunión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelqu’un enregistre cette réunion"
+          }
+        }
+      }
+    },
     "Speak caller name when ringing" : {
       "localizations" : {
         "de" : {
