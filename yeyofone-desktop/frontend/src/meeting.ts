@@ -82,3 +82,9 @@ export function chatReceived(bytes: Uint8Array): string | null {
     return null;
   }
 }
+
+/** What arrived on the hand channel: true for a raised hand, false for a lowered one, null for anything else. */
+export function handReceived(bytes: Uint8Array): boolean | null {
+  if (bytes.length !== 1) return null;
+  return bytes[0] === 0x31 ? true : bytes[0] === 0x30 ? false : null;
+}

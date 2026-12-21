@@ -19,6 +19,7 @@ import {
   baseName,
   chatReceived,
   chatText,
+  handReceived,
   CHAT_MAX,
   clock,
   colorOf,
@@ -110,6 +111,9 @@ export function Meetings({ onClose }: { onClose: () => void }) {
   >([]);
   const [unread, setUnread] = useState(0);
   const [draft, setDraft] = useState("");
+  // Who has a hand up, by identity. Hands travel over the data channel like chat.
+  const [hands, setHands] = useState<Set<string>>(new Set());
+  const myHand = useRef(false);
   const [chatError, setChatError] = useState(false);
   const chatEnd = useRef<HTMLLIElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -190,6 +194,24 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       RoomEvent.ConnectionStateChanged,
     ] as const)
       next.on(kind, changed);
+    // Someone who joins late learns about a hand that is already up.
+    next.on(RoomEvent.ParticipantConnected, () => {
+      if (myHand.current)
+        void next.localParticipant
+          .publishData(new TextEncoder().encode("1"), {
+            reliable: true,
+            topic: "hand",
+          })
+          .catch(() => {});
+    });
+    next.on(RoomEvent.ParticipantDisconnected, (who) => {
+      setHands((all) => {
+        if (!all.has(who.identity)) return all;
+        const next = new Set(all);
+        next.delete(who.identity);
+        return next;
+      });
+    });
     next.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
       // The stage follows the last other person who spoke.
       const other = speakers.find((who) => who !== next.localParticipant);
@@ -197,6 +219,17 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       changed();
     });
     next.on(RoomEvent.DataReceived, (payload, from, _kind, topic) => {
+      if (topic === "hand") {
+        const up = handReceived(payload);
+        if (up === null || !from) return;
+        setHands((all) => {
+          const next = new Set(all);
+          if (up) next.add(from.identity);
+          else next.delete(from.identity);
+          return next;
+        });
+        return;
+      }
       if (topic !== "chat") return;
       const text = chatReceived(payload);
       if (!text) return;
@@ -269,6 +302,27 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       setDraft("");
     } catch {
       setChatError(true);
+    }
+  }
+
+  async function toggleHand() {
+    const me = room?.localParticipant;
+    if (!me) return;
+    const up = !myHand.current;
+    try {
+      await me.publishData(new TextEncoder().encode(up ? "1" : "0"), {
+        reliable: true,
+        topic: "hand",
+      });
+      myHand.current = up;
+      setHands((all) => {
+        const next = new Set(all);
+        if (up) next.add(me.identity);
+        else next.delete(me.identity);
+        return next;
+      });
+    } catch {
+      setError("Couldn't raise your hand.");
     }
   }
 
@@ -385,6 +439,7 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                 <span className="room-speaker__name">
                   {baseName(onStage.name || "") || t("Guest")}
                   {onStage === me && ` (${t("You")})`}
+                  {hands.has(onStage.identity) && " ✋"}
                 </span>
               </div>
             </div>
@@ -412,6 +467,14 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                     {who === me ? t("You") : baseName(who.name || "") || t("Guest")}
                   </span>
                   <span className="room-tile__badges">
+                    {hands.has(who.identity) && (
+                      <i
+                        className="room-badge room-badge--hand"
+                        title={t("Hand raised")}
+                      >
+                        <RoomGlyph name="hand" size={14} />
+                      </i>
+                    )}
                     {isMuted(who) ? (
                       <i className="room-badge room-badge--muted">
                         <RoomGlyph name="mic-off" size={14} />
@@ -480,9 +543,11 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                   <RoomGlyph name="share" />
                 </button>
                 <button
-                  disabled
-                  aria-label={t("Raise hand")}
-                  title={t("Coming soon")}
+                  aria-pressed={hands.has(me.identity)}
+                  className={hands.has(me.identity) ? "is-on" : ""}
+                  aria-label={t(hands.has(me.identity) ? "Lower hand" : "Raise hand")}
+                  title={t(hands.has(me.identity) ? "Lower hand" : "Raise hand")}
+                  onClick={() => void toggleHand()}
                 >
                   <RoomGlyph name="hand" />
                 </button>
@@ -549,7 +614,13 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                             {baseName(who.name || "") || t("Guest")}
                             {who === me && ` (${t("You")})`}
                           </strong>
-                          <small>{isMuted(who) ? t("Muted") : ""}</small>
+                          <small>
+                            {hands.has(who.identity)
+                              ? t("Hand raised")
+                              : isMuted(who)
+                                ? t("Muted")
+                                : ""}
+                          </small>
                         </div>
                         {who.isSpeaking && (
                           <span

@@ -664,6 +664,10 @@
     <string name="meeting_send">Envoyer</string>
     <string name="meeting_chat_empty">Personne n’a encore écrit. Les messages ne durent que le temps de la réunion.</string>
     <string name="meeting_chat_failed">Impossible d’envoyer le message.</string>
+    <string name="meeting_hand_raise">Lever la main</string>
+    <string name="meeting_hand_lower">Baisser la main</string>
+    <string name="meeting_hand_raised">Main levée</string>
+    <string name="meeting_hand_failed">Impossible de lever la main.</string>
     <string name="meeting_more">Plus</string>
     <string name="meeting_record">Enregistrer</string>
     <string name="meeting_soon">Bientôt disponible</string>

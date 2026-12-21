@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.ImeAction
 import io.livekit.android.room.track.DataPublishReliability
 import com.yeyofone.app.MEETING_CHAT_MAX
 import com.yeyofone.app.meetingChatReceived
+import com.yeyofone.app.meetingHandReceived
 import com.yeyofone.app.meetingChatText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -135,10 +136,11 @@ private data class Person(
     val self: Boolean,
     val muted: Boolean,
     val speaking: Boolean,
+    val hand: Boolean,
     val video: VideoTrack?,
 )
 
-private fun Participant.toPerson(self: Boolean, guest: String): Person {
+private fun Participant.toPerson(self: Boolean, guest: String, hand: Boolean): Person {
     val camera = getTrackPublication(Track.Source.CAMERA)
     return Person(
         key = key,
@@ -146,6 +148,7 @@ private fun Participant.toPerson(self: Boolean, guest: String): Person {
         self = self,
         muted = !isMicrophoneEnabled,
         speaking = isSpeaking,
+        hand = hand,
         video = if (camera?.muted == false) camera.track as? VideoTrack else null,
     )
 }
@@ -169,6 +172,8 @@ fun MeetingScreen(onClose: () -> Unit) {
     var chatOpen by remember { mutableStateOf(false) }
     var unread by remember { mutableIntStateOf(0) }
     var chatFailed by remember { mutableStateOf(false) }
+    // Who has a hand up, by identity. Hands travel over the data channel, like chat.
+    var hands by remember { mutableStateOf(setOf<String>()) }
 
     BackHandler(onBack = onClose)
     // Leaving the screen, for any reason, releases the camera and microphone.
@@ -189,7 +194,16 @@ fun MeetingScreen(onClose: () -> Unit) {
                 // The stage follows the last other person who spoke.
                 is RoomEvent.ActiveSpeakersChanged ->
                     event.speakers.firstOrNull { it !== current.localParticipant }?.let { lastSpeaker = it.key }
-                is RoomEvent.DataReceived -> if (event.topic == "chat") {
+                is RoomEvent.ParticipantDisconnected -> hands = hands - event.participant.key
+                // Someone who joins late learns about a hand that is already up.
+                is RoomEvent.ParticipantConnected -> if (current.localParticipant.key in hands) {
+                    launch { current.localParticipant.publishData("1".toByteArray(), DataPublishReliability.RELIABLE, "hand") }
+                }
+                is RoomEvent.DataReceived -> if (event.topic == "hand") {
+                    val up = meetingHandReceived(event.data)
+                    val who = event.participant
+                    if (up != null && who != null) hands = if (up) hands + who.key else hands - who.key
+                } else if (event.topic == "chat") {
                     meetingChatReceived(event.data)?.let { text ->
                         messages += ChatLine(event.participant?.name?.let(::meetingBaseName)?.takeIf { it.isNotBlank() } ?: "", text, false)
                         if (messages.size > 200) messages.removeAt(0)
@@ -259,7 +273,7 @@ fun MeetingScreen(onClose: () -> Unit) {
             if (joined && current != null && tick >= 0) {
                 val guest = stringResource(R.string.meeting_guest)
                 val me = current.localParticipant
-                val people = listOf(me.toPerson(true, guest)) + current.remoteParticipants.values.map { it.toPerson(false, guest) }
+                val people = listOf(me.toPerson(true, guest, me.key in hands)) + current.remoteParticipants.values.map { it.toPerson(false, guest, it.key in hands) }
                 val others = people.filter { !it.self }
                 // On the stage: the person you picked, else whoever spoke last, else the first other person.
                 val onStage = people.firstOrNull { it.key == pinned }
@@ -294,6 +308,14 @@ fun MeetingScreen(onClose: () -> Unit) {
                     },
                     onCamera = {
                         scope.launch { runCatching { me.setCameraEnabled(!me.isCameraEnabled) }; changes++ }
+                    },
+                    handUp = me.key in hands,
+                    onHand = {
+                        val up = me.key !in hands
+                        scope.launch {
+                            val sent = me.publishData((if (up) "1" else "0").toByteArray(), DataPublishReliability.RELIABLE, "hand")
+                            if (sent.isSuccess) hands = if (up) hands + me.key else hands - me.key else error = R.string.meeting_hand_failed
+                        }
                     },
                     unread = unread,
                     onChat = { chatOpen = true; unread = 0 },
@@ -393,6 +415,15 @@ private fun Stage(room: Room, person: Person, modifier: Modifier) {
             )
         }
         if (person.muted) MutedBadge(Modifier.align(Alignment.TopEnd).padding(12.dp), 28)
+        if (person.hand) HandBadge(Modifier.align(Alignment.BottomStart).padding(12.dp), 32)
+    }
+}
+
+/** A raised hand: an amber circle, easy to spot on a tile. */
+@Composable
+private fun HandBadge(modifier: Modifier, size: Int) {
+    Box(modifier.size(size.dp).clip(CircleShape).background(Color(0xFFFBBF24)), contentAlignment = Alignment.Center) {
+        Text("✋", fontSize = (size * 0.55f).sp)
     }
 }
 
@@ -415,6 +446,7 @@ private fun Thumb(room: Room, person: Person, width: androidx.compose.ui.unit.Dp
     ) {
         if (person.video != null) VideoView(room, person.video, mirrored = person.self) else Avatar(person, 48)
         if (person.muted) MutedBadge(Modifier.align(Alignment.TopEnd).padding(6.dp), 24)
+        if (person.hand) HandBadge(Modifier.align(Alignment.TopStart).padding(6.dp), 24)
         Text(
             if (person.self) stringResource(R.string.meeting_you) else meetingBaseName(person.name),
             Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(CircleShape).background(Color(0xCCFFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp),
@@ -438,6 +470,8 @@ private fun ControlBar(
     cameraOn: Boolean,
     onMicrophone: () -> Unit,
     onCamera: () -> Unit,
+    handUp: Boolean,
+    onHand: () -> Unit,
     unread: Int,
     onChat: () -> Unit,
     onSwitchCamera: () -> Unit,
@@ -473,6 +507,10 @@ private fun ControlBar(
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.MoreHoriz, stringResource(R.string.meeting_more), tint = Color.White) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (handUp) R.string.meeting_hand_lower else R.string.meeting_hand_raise)) },
+                        onClick = { menu = false; onHand() },
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.meeting_switch_camera)) },
                         onClick = { menu = false; onSwitchCamera() },

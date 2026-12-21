@@ -27,4 +27,5 @@ check(PbxParse.meetingBaseName("Sam · 1005") == "Sam" && PbxParse.meetingInitia
 check(PbxParse.meetingClock(0) == "00:00" && PbxParse.meetingClock(265) == "04:25" && PbxParse.meetingClock(3723) == "1:02:03" && PbxParse.meetingClock(-5) == "00:00", "meeting clock")
 check(PbxParse.chatText("  hello  ") == "hello" && PbxParse.chatText("   ") == nil && PbxParse.chatText("a" + String(repeating: "b", count: 600))?.count == PbxParse.chatMax, "chat text")
 check(PbxParse.chatReceived(Data(" hi ".utf8)) == "hi" && PbxParse.chatReceived(Data([0xff, 0xfe, 0xfd])) == nil && PbxParse.chatReceived(Data()) == nil, "chat received")
+check(PbxParse.handReceived(Data("1".utf8)) == true && PbxParse.handReceived(Data("0".utf8)) == false && PbxParse.handReceived(Data("2".utf8)) == nil && PbxParse.handReceived(Data("11".utf8)) == nil && PbxParse.handReceived(Data()) == nil, "hand channel")
 print("ok")

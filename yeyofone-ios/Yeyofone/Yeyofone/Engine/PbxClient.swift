@@ -190,6 +190,16 @@ enum PbxParse {
         String(data: data, encoding: .utf8).flatMap(chatText)
     }
 
+    /// What arrived on the hand channel: true for a raised hand, false for a lowered one, nil for anything else.
+    static func handReceived(_ data: Data) -> Bool? {
+        guard data.count == 1 else { return nil }
+        switch data[0] {
+        case 0x31: return true
+        case 0x30: return false
+        default: return nil
+        }
+    }
+
     /// 04:25 for 265 seconds, 1:02:03 after an hour.
     static func meetingClock(_ seconds: Int) -> String {
         let s = max(seconds, 0)
