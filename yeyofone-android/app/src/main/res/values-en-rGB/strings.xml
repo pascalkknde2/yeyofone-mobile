@@ -656,6 +656,11 @@
         <item quantity="one">%1$d participant</item>
         <item quantity="other">%1$d participants</item>
     </plurals>
+    <string name="meeting_chat">Chat</string>
+    <string name="meeting_chat_hint">Write a message</string>
+    <string name="meeting_send">Send</string>
+    <string name="meeting_chat_empty">Nobody has written yet. Messages last only as long as the meeting.</string>
+    <string name="meeting_chat_failed">Couldn\'t send the message.</string>
     <string name="meeting_more">More</string>
     <string name="meeting_record">Record</string>
     <string name="meeting_soon">Coming soon</string>

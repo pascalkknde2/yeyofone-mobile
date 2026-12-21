@@ -6,6 +6,8 @@ import SwiftUI
 struct MeetingScreen: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var room = Room()
+    @StateObject private var chat = MeetingChat()
+    @State private var chatOpen = false
     @State private var name = ""
     @State private var joining = false
     @State private var error: LocalizedStringKey?
@@ -27,7 +29,9 @@ struct MeetingScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Palette.backgroundGray.ignoresSafeArea())
         .foregroundStyle(Palette.textPrimary)
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .sheet(isPresented: $chatOpen) { MeetingChatSheet(chat: chat, room: room) }
+        .onChange(of: chatOpen) { _, open in chat.open = open; if open { chat.unread = 0 } }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true; room.add(delegate: chat) }
         .onReceive(tick) { _ in
             guard joined else { seconds = 0; return }
             seconds += 1
@@ -100,7 +104,7 @@ struct MeetingScreen: View {
                 }
                 .frame(height: 116)
             }
-            MeetingControls(me: me) { dismiss() }
+            MeetingControls(me: me, unread: chat.unread, onChat: { chatOpen = true; chat.unread = 0 }) { dismiss() }
         }
     }
 
@@ -273,6 +277,8 @@ private struct MeetingThumb: View {
 /// Observes the local participant, so the buttons follow the microphone and camera.
 private struct MeetingControls: View {
     @ObservedObject var me: LocalParticipant
+    let unread: Int
+    let onChat: () -> Void
     let leave: () -> Void
 
     var body: some View {
@@ -285,9 +291,16 @@ private struct MeetingControls: View {
             round(cameraOn ? "video" : "video.slash", label: cameraOn ? "Camera off" : "Camera on", tint: cameraOn ? Palette.textPrimary : Palette.accentRed) {
                 Task { try? await me.setCamera(enabled: !me.isCameraEnabled()) }
             }
-            round("smallcircle.filled.circle", label: "Record", tint: Palette.inactiveGray) {}
-                .disabled(true)
-                .opacity(0.5)
+            round("bubble.left", label: "Chat", tint: Palette.textPrimary, action: onChat)
+                .overlay(alignment: .topTrailing) {
+                    if unread > 0 {
+                        Text(verbatim: unread > 9 ? "9+" : "\(unread)")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(minWidth: 20, minHeight: 20)
+                            .background(hangUpRed, in: Circle())
+                    }
+                }
             Menu {
                 Button("Switch camera") {
                     let track = me.firstCameraVideoTrack as? LocalVideoTrack
@@ -324,5 +337,115 @@ private struct MeetingControls: View {
                 .background(Palette.backgroundGray, in: Circle())
         }
         .accessibilityLabel(Text(label))
+    }
+}
+
+/// What people wrote in the meeting, kept only while the meeting lasts.
+@MainActor
+final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
+    struct Line: Identifiable {
+        let id = UUID()
+        let from: String
+        let text: String
+        let mine: Bool
+    }
+
+    @Published var lines: [Line] = []
+    @Published var unread = 0
+    @Published var failed = false
+    var open = false
+
+    private func add(_ line: Line) {
+        lines.append(line)
+        if lines.count > 200 { lines.removeFirst() }
+    }
+
+    nonisolated func room(_ room: Room, participant: RemoteParticipant?, didReceiveData data: Data, forTopic topic: String, encryptionType: EncryptionType) {
+        guard topic == "chat", let text = PbxParse.chatReceived(data) else { return }
+        let from = PbxParse.meetingBaseName(participant?.name ?? "")
+        Task { @MainActor in
+            add(Line(from: from, text: text, mine: false))
+            if !open { unread += 1 }
+        }
+    }
+
+    func send(_ raw: String, in room: Room) async {
+        guard let text = PbxParse.chatText(raw) else { return }
+        do {
+            try await room.localParticipant.publish(data: Data(text.utf8), options: DataPublishOptions(topic: "chat", reliable: true))
+            failed = false
+            add(Line(from: "", text: text, mine: true))
+        } catch {
+            failed = true
+        }
+    }
+}
+
+/// The chat: what people wrote so far, and a box to write more.
+private struct MeetingChatSheet: View {
+    @ObservedObject var chat: MeetingChat
+    let room: Room
+    @State private var draft = ""
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Chat").font(.system(size: 17, weight: .bold)).padding(.top, 16)
+            if chat.lines.isEmpty {
+                Text("Nobody has written yet. Messages last only as long as the meeting.")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 32)
+                    .padding(.horizontal, 24)
+                Spacer()
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 10) {
+                            ForEach(chat.lines) { line in
+                                VStack(alignment: line.mine ? .trailing : .leading, spacing: 2) {
+                                    Group { if line.mine { Text("You") } else if line.from.isEmpty { Text("Guest") } else { Text(verbatim: line.from) } }
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(Palette.textSecondary)
+                                    Text(verbatim: line.text)
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(line.mine ? Color.white : Palette.textPrimary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(line.mine ? Color(red: 0.15, green: 0.39, blue: 0.92) : Palette.backgroundGray, in: RoundedRectangle(cornerRadius: 16))
+                                }
+                                .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
+                                .id(line.id)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    .onChange(of: chat.lines.count) { _, _ in
+                        if let last = chat.lines.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                    }
+                }
+            }
+            if chat.failed { Text("Couldn't send the message.").font(.footnote).foregroundStyle(Palette.accentRed) }
+            HStack(spacing: 8) {
+                TextField("Write a message", text: $draft, axis: .vertical)
+                    .lineLimit(1...3)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(send)
+                    .onChange(of: draft) { _, value in if value.count > PbxParse.chatMax { draft = String(value.prefix(PbxParse.chatMax)) } }
+                Button("Send", action: send)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(PbxParse.chatText(draft) == nil)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func send() {
+        let text = draft
+        guard PbxParse.chatText(text) != nil else { return }
+        draft = ""
+        Task { await chat.send(text, in: room) }
     }
 }

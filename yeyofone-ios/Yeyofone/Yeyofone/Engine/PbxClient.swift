@@ -176,6 +176,20 @@ enum PbxParse {
         return letters.isEmpty ? "?" : letters.uppercased()
     }
 
+    /// The longest chat message, in characters.
+    static let chatMax = 500
+
+    /// A message ready to send: trimmed and cut to the limit, or nil when there is nothing to say.
+    static func chatText(_ raw: String) -> String? {
+        let text = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(chatMax))
+        return text.isEmpty ? nil : text
+    }
+
+    /// What arrived on the chat channel, or nil when it is empty or not text.
+    static func chatReceived(_ data: Data) -> String? {
+        String(data: data, encoding: .utf8).flatMap(chatText)
+    }
+
     /// 04:25 for 265 seconds, 1:02:03 after an hour.
     static func meetingClock(_ seconds: Int) -> String {
         let s = max(seconds, 0)

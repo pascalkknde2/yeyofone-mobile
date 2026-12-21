@@ -3497,6 +3497,21 @@ export const translations: Record<
     es: "Próximamente",
     de: "Bald verfügbar",
   },
+  "Write a message": {
+    fr: "Écrire un message",
+    es: "Escribe un mensaje",
+    de: "Nachricht schreiben",
+  },
+  "Nobody has written yet. Messages last only as long as the meeting.": {
+    fr: "Personne n’a encore écrit. Les messages ne durent que le temps de la réunion.",
+    es: "Nadie ha escrito todavía. Los mensajes duran solo lo que dura la reunión.",
+    de: "Noch hat niemand geschrieben. Nachrichten bleiben nur während der Besprechung.",
+  },
+  "Couldn't send the message.": {
+    fr: "Impossible d’envoyer le message.",
+    es: "No se pudo enviar el mensaje.",
+    de: "Die Nachricht konnte nicht gesendet werden.",
+  },
   "Call duration": {
     fr: "Durée de l’appel",
     es: "Duración de la llamada",

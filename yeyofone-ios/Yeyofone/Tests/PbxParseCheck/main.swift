@@ -25,4 +25,6 @@ check(hd.count == 2 && hd[0].signedIn && hd[0].desks == ["1001"] && !hd[1].signe
 check(PbxParse.validDesk("1001", own: "1005") && PbxParse.validDesk("*97") && !PbxParse.validDesk("1005", own: "1005") && !PbxParse.validDesk("10a1") && !PbxParse.validDesk("1"), "desk numbers")
 check(PbxParse.meetingBaseName("Sam · 1005") == "Sam" && PbxParse.meetingInitials("Sarah Ndion · 1005") == "SN" && PbxParse.meetingInitials("meet1005 · 1005") == "ME" && PbxParse.meetingInitials("") == "?", "meeting names")
 check(PbxParse.meetingClock(0) == "00:00" && PbxParse.meetingClock(265) == "04:25" && PbxParse.meetingClock(3723) == "1:02:03" && PbxParse.meetingClock(-5) == "00:00", "meeting clock")
+check(PbxParse.chatText("  hello  ") == "hello" && PbxParse.chatText("   ") == nil && PbxParse.chatText("a" + String(repeating: "b", count: 600))?.count == PbxParse.chatMax, "chat text")
+check(PbxParse.chatReceived(Data(" hi ".utf8)) == "hi" && PbxParse.chatReceived(Data([0xff, 0xfe, 0xfd])) == nil && PbxParse.chatReceived(Data()) == nil, "chat received")
 print("ok")

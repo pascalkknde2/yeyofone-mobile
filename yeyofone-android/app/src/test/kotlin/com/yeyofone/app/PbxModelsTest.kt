@@ -92,4 +92,15 @@ class PbxModelsTest {
         org.junit.Assert.assertEquals("1:02:03", meetingClock(3723))
         org.junit.Assert.assertEquals("00:00", meetingClock(-5))
     }
+
+    @Test
+    fun `meeting chat text`() {
+        assertEquals("hello", meetingChatText("  hello  "))
+        assertNull(meetingChatText("   "))
+        assertEquals(MEETING_CHAT_MAX, meetingChatText("a".repeat(MEETING_CHAT_MAX + 50))?.length)
+        assertEquals(MEETING_CHAT_MAX, meetingChatText("😀".repeat(MEETING_CHAT_MAX + 1))?.codePointCount(0, MEETING_CHAT_MAX * 2))
+        assertEquals("hi", meetingChatReceived(" hi ".toByteArray()))
+        assertNull(meetingChatReceived(byteArrayOf(-1, -2, -3)))
+        assertNull(meetingChatReceived(ByteArray(0)))
+    }
 }
