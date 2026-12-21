@@ -19,6 +19,9 @@ import {
   baseName,
   chatReceived,
   chatText,
+  clipNotes,
+  NOTES_MAX,
+  notesKey,
   handReceived,
   CHAT_MAX,
   clock,
@@ -137,6 +140,10 @@ export function Meetings({ onClose }: { onClose: () => void }) {
   >([]);
   const [unread, setUnread] = useState(0);
   const [draft, setDraft] = useState("");
+  // Private notes for this room: kept on this device, never sent to anyone.
+  const [view, setView] = useState<"meeting" | "notes">("meeting");
+  const [notes, setNotes] = useState("");
+  const [copied, setCopied] = useState(false);
   // Who has a hand up, by identity. Hands travel over the data channel like chat.
   const [hands, setHands] = useState<Set<string>>(new Set());
   const myHand = useRef(false);
@@ -285,6 +292,11 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       await next.connect(pass.url, pass.token);
       if (closed.current) return void next.disconnect();
       setRoom(next);
+      try {
+        setNotes(clipNotes(localStorage.getItem(notesKey(name)) ?? ""));
+      } catch {
+        setNotes("");
+      }
       // Join even without a camera or microphone, and say which one failed.
       try {
         await next.localParticipant.setMicrophoneEnabled(true);
@@ -328,6 +340,26 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       setDraft("");
     } catch {
       setChatError(true);
+    }
+  }
+
+  function writeNotes(text: string) {
+    const clipped = clipNotes(text);
+    setNotes(clipped);
+    setCopied(false);
+    try {
+      localStorage.setItem(notesKey(name), clipped);
+    } catch {
+      /* A full or blocked store just means the notes are not kept. */
+    }
+  }
+
+  async function copyNotes() {
+    try {
+      await navigator.clipboard.writeText(notes);
+      setCopied(true);
+    } catch {
+      setCopied(false);
     }
   }
 
@@ -413,7 +445,7 @@ export function Meetings({ onClose }: { onClose: () => void }) {
     >
       {room && me && onStage ? (
         <div className={`room ${panelOpen ? "" : "room--panel-hidden"}`}>
-          <section className="room-meeting">
+          <section className={`room-meeting${view === "notes" ? " is-notes" : ""}`}>
             <header className="room-header">
               <div className="room-title">
                 <h2>{name.trim()}</h2>
@@ -424,10 +456,18 @@ export function Meetings({ onClose }: { onClose: () => void }) {
               </div>
               <div className="room-header-tools">
                 <div className="room-tabs" role="group" aria-label={t("View")}>
-                  <button disabled title={t("Coming soon")}>
+                  <button
+                    className={view === "notes" ? "selected" : ""}
+                    aria-pressed={view === "notes"}
+                    onClick={() => setView("notes")}
+                  >
                     {t("Notes")}
                   </button>
-                  <button className="selected" aria-pressed="true">
+                  <button
+                    className={view === "meeting" ? "selected" : ""}
+                    aria-pressed={view === "meeting"}
+                    onClick={() => setView("meeting")}
+                  >
                     {t("Meeting")}
                   </button>
                 </div>
@@ -451,6 +491,22 @@ export function Meetings({ onClose }: { onClose: () => void }) {
               </div>
             </header>
 
+            {view === "notes" && (
+              <div className="meeting-notes">
+                <p>{t("Only you can see your notes. They stay on this device.")}</p>
+                <textarea
+                  autoFocus
+                  value={notes}
+                  maxLength={NOTES_MAX}
+                  placeholder={t("Write your notes here")}
+                  aria-label={t("Notes")}
+                  onChange={(event) => writeNotes(event.target.value)}
+                />
+                <button disabled={!notes} onClick={() => void copyNotes()}>
+                  {t(copied ? "Copied" : "Copy notes")}
+                </button>
+              </div>
+            )}
             <div className="room-stage">
               {sharing && (
                 <p className="room-media-error meeting-sharing" role="status">

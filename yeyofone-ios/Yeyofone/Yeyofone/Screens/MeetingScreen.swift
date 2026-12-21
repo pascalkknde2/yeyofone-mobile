@@ -8,6 +8,9 @@ struct MeetingScreen: View {
     @StateObject private var room = Room()
     @StateObject private var chat = MeetingChat()
     @State private var chatOpen = false
+    // Private notes for this room: kept on this phone, never sent to anyone.
+    @State private var notes = ""
+    @State private var notesOpen = false
     @State private var name = ""
     @State private var joining = false
     @State private var error: LocalizedStringKey?
@@ -30,6 +33,7 @@ struct MeetingScreen: View {
         .background(Palette.backgroundGray.ignoresSafeArea())
         .foregroundStyle(Palette.textPrimary)
         .sheet(isPresented: $chatOpen) { MeetingChatSheet(chat: chat, room: room) }
+        .sheet(isPresented: $notesOpen) { MeetingNotesSheet(notes: $notes, key: PbxParse.notesKey(name)) }
         .onChange(of: chatOpen) { _, open in chat.open = open; if open { chat.unread = 0 } }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true; room.add(delegate: chat) }
         .onReceive(tick) { _ in
@@ -105,7 +109,7 @@ struct MeetingScreen: View {
                 }
                 .frame(height: 116)
             }
-            MeetingControls(me: me, handUp: chat.hands.contains(me.identity?.stringValue ?? ""), onHand: { Task { await chat.toggleHand(in: room) } }, unread: chat.unread, onChat: { chatOpen = true; chat.unread = 0 }) { dismiss() }
+            MeetingControls(me: me, onNotes: { notesOpen = true }, handUp: chat.hands.contains(me.identity?.stringValue ?? ""), onHand: { Task { await chat.toggleHand(in: room) } }, unread: chat.unread, onChat: { chatOpen = true; chat.unread = 0 }) { dismiss() }
         }
     }
 
@@ -140,6 +144,7 @@ struct MeetingScreen: View {
             self.error = "Couldn't join the meeting."
             return
         }
+        notes = PbxParse.clipNotes(UserDefaults.standard.string(forKey: PbxParse.notesKey(name)) ?? "")
         // Join even without a camera or microphone, and say so.
         do {
             try await room.localParticipant.setMicrophone(enabled: true)
@@ -308,6 +313,7 @@ private struct MeetingThumb: View {
 /// Observes the local participant, so the buttons follow the microphone and camera.
 private struct MeetingControls: View {
     @ObservedObject var me: LocalParticipant
+    let onNotes: () -> Void
     let handUp: Bool
     let onHand: () -> Void
     let unread: Int
@@ -335,6 +341,7 @@ private struct MeetingControls: View {
                     }
                 }
             Menu {
+                Button("Notes", action: onNotes)
                 Button(handUp ? "Lower hand" : "Raise hand", action: onHand)
                 Button("Switch camera") {
                     let track = me.firstCameraVideoTrack as? LocalVideoTrack
@@ -513,5 +520,41 @@ private struct MeetingChatSheet: View {
         guard PbxParse.chatText(text) != nil else { return }
         draft = ""
         Task { await chat.send(text, in: room) }
+    }
+}
+
+/// A private notepad for this meeting, saved on this phone as you type.
+private struct MeetingNotesSheet: View {
+    @Binding var notes: String
+    let key: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Notes").font(.system(size: 17, weight: .bold)).padding(.top, 16)
+            Text("Only you can see your notes. They stay on this device.")
+                .font(.footnote)
+                .foregroundStyle(Palette.textSecondary)
+            TextEditor(text: $notes)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(Palette.backgroundGray, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(alignment: .topLeading) {
+                    if notes.isEmpty {
+                        Text("Write your notes here")
+                            .foregroundStyle(Palette.textSecondary)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 16)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .onChange(of: notes) { _, value in
+                    let clipped = PbxParse.clipNotes(value)
+                    if clipped != value { notes = clipped }
+                    UserDefaults.standard.set(clipped, forKey: key)
+                }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+        .presentationDetents([.medium, .large])
     }
 }

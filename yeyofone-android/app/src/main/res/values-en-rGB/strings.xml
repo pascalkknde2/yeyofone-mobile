@@ -670,6 +670,9 @@
     <string name="meeting_share_title">Sharing your screen</string>
     <string name="meeting_share_you">You are sharing your screen</string>
     <string name="meeting_share_failed">Couldn\'t share your screen.</string>
+    <string name="meeting_notes">Notes</string>
+    <string name="meeting_notes_hint">Write your notes here</string>
+    <string name="meeting_notes_private">Only you can see your notes. They stay on this device.</string>
     <string name="meeting_more">More</string>
     <string name="meeting_record">Record</string>
     <string name="meeting_soon">Coming soon</string>

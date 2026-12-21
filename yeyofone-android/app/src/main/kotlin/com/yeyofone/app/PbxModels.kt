@@ -183,3 +183,13 @@ internal fun meetingHandReceived(bytes: ByteArray): Boolean? = when {
     bytes[0] == '0'.code.toByte() -> false
     else -> null
 }
+
+/** The longest private note, in characters. */
+internal const val MEETING_NOTES_MAX = 20000
+
+/** Where a room's private notes are kept: the same name rule the PBX uses for the room. */
+internal fun meetingNotesKey(room: String) = "notes." + room.trim().lowercase()
+
+/** Notes cut to the limit. */
+internal fun meetingClipNotes(text: String): String =
+    if (text.codePointCount(0, text.length) > MEETING_NOTES_MAX) text.substring(0, text.offsetByCodePoints(0, MEETING_NOTES_MAX)) else text

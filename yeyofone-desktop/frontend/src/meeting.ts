@@ -88,3 +88,14 @@ export function handReceived(bytes: Uint8Array): boolean | null {
   if (bytes.length !== 1) return null;
   return bytes[0] === 0x31 ? true : bytes[0] === 0x30 ? false : null;
 }
+
+/** The longest private note, in characters. */
+export const NOTES_MAX = 20000;
+
+/** Where a room's private notes are kept: the same name rule the PBX uses for the room. */
+export const notesKey = (room: string) =>
+  `yeyofone.meeting.notes.${room.trim().toLowerCase()}`;
+
+/** Notes cut to the limit. */
+export const clipNotes = (text: string) =>
+  Array.from(text).slice(0, NOTES_MAX).join("");

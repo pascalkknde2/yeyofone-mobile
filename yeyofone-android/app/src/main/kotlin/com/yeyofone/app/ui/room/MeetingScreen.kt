@@ -47,7 +47,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import io.livekit.android.room.track.DataPublishReliability
 import com.yeyofone.app.MEETING_CHAT_MAX
+import com.yeyofone.app.MEETING_NOTES_MAX
 import com.yeyofone.app.meetingChatReceived
+import com.yeyofone.app.meetingClipNotes
+import com.yeyofone.app.meetingNotesKey
 import com.yeyofone.app.meetingHandReceived
 import com.yeyofone.app.meetingChatText
 import androidx.compose.material3.DropdownMenu
@@ -182,6 +185,9 @@ fun MeetingScreen(onClose: () -> Unit) {
     var chatOpen by remember { mutableStateOf(false) }
     var unread by remember { mutableIntStateOf(0) }
     var chatFailed by remember { mutableStateOf(false) }
+    // Private notes for this room: kept on this phone, never sent to anyone.
+    var notes by remember { mutableStateOf("") }
+    var notesOpen by remember { mutableStateOf(false) }
     // Who has a hand up, by identity. Hands travel over the data channel, like chat.
     var hands by remember { mutableStateOf(setOf<String>()) }
 
@@ -256,6 +262,7 @@ fun MeetingScreen(onClose: () -> Unit) {
                 room = next
                 next.connect(pass.url, pass.token)
                 joined = true
+                notes = meetingClipNotes(context.getSharedPreferences("yeyofone_meeting", Context.MODE_PRIVATE).getString(meetingNotesKey(name), "").orEmpty())
                 // Join even without a camera or microphone.
                 if (context.has(Manifest.permission.RECORD_AUDIO)) next.localParticipant.setMicrophoneEnabled(true)
                 if (context.has(Manifest.permission.CAMERA)) next.localParticipant.setCameraEnabled(true)
@@ -343,6 +350,7 @@ fun MeetingScreen(onClose: () -> Unit) {
                     onCamera = {
                         scope.launch { runCatching { me.setCameraEnabled(!me.isCameraEnabled) }; changes++ }
                     },
+                    onNotes = { notesOpen = true },
                     sharing = me.isScreenShareEnabled,
                     onShare = {
                         if (me.isScreenShareEnabled) {
@@ -371,6 +379,17 @@ fun MeetingScreen(onClose: () -> Unit) {
                     },
                     onLeave = onClose,
                 )
+                if (notesOpen) {
+                    NotesSheet(
+                        notes = notes,
+                        onChange = { text ->
+                            val clipped = meetingClipNotes(text)
+                            notes = clipped
+                            context.getSharedPreferences("yeyofone_meeting", Context.MODE_PRIVATE).edit().putString(meetingNotesKey(name), clipped).apply()
+                        },
+                        onClose = { notesOpen = false },
+                    )
+                }
                 if (chatOpen) {
                     ChatSheet(
                         messages = messages,
@@ -514,6 +533,7 @@ private fun ControlBar(
     cameraOn: Boolean,
     onMicrophone: () -> Unit,
     onCamera: () -> Unit,
+    onNotes: () -> Unit,
     sharing: Boolean,
     onShare: () -> Unit,
     handUp: Boolean,
@@ -553,6 +573,10 @@ private fun ControlBar(
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.MoreHoriz, stringResource(R.string.meeting_more), tint = Color.White) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.meeting_notes)) },
+                        onClick = { menu = false; onNotes() },
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(if (sharing) R.string.meeting_share_stop else R.string.meeting_share_start)) },
                         onClick = { menu = false; onShare() },
@@ -641,6 +665,24 @@ private fun ChatSheet(messages: List<ChatLine>, failed: Boolean, onSend: (String
                 )
                 Button(onClick = { onSend(draft); draft = "" }, enabled = meetingChatText(draft) != null) { Text(stringResource(R.string.meeting_send)) }
             }
+        }
+    }
+}
+
+/** A private notepad for this meeting. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotesSheet(notes: String, onChange: (String) -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = CardWhite) {
+        Column(Modifier.fillMaxWidth().height(520.dp).padding(horizontal = 16.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.meeting_notes), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(stringResource(R.string.meeting_notes_private), fontSize = 13.sp, color = TextSecondary)
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { onChange(it.take(MEETING_NOTES_MAX)) },
+                placeholder = { Text(stringResource(R.string.meeting_notes_hint)) },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
         }
     }
 }

@@ -4,6 +4,9 @@ import {
   CHAT_MAX,
   chatReceived,
   chatText,
+  clipNotes,
+  NOTES_MAX,
+  notesKey,
   handReceived,
   clock,
   colorOf,
@@ -73,4 +76,11 @@ test("a raised hand is 1 and a lowered one is 0; anything else is ignored", () =
   expect(handReceived(new Uint8Array([0x32]))).toBeNull();
   expect(handReceived(new Uint8Array([0x31, 0x31]))).toBeNull();
   expect(handReceived(new Uint8Array())).toBeNull();
+});
+
+test("notes are kept per room, whatever the capital letters, and are cut to a limit", () => {
+  expect(notesKey(" Weekly Sync ")).toBe(notesKey("weekly sync"));
+  expect(notesKey("a")).not.toBe(notesKey("b"));
+  expect(clipNotes("a".repeat(NOTES_MAX + 10)).length).toBe(NOTES_MAX);
+  expect(clipNotes("short")).toBe("short");
 });
