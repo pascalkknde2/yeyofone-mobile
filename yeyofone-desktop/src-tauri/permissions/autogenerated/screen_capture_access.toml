@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-screen-capture-access"
+description = "Enables the screen_capture_access command without any pre-configured scope."
+commands.allow = ["screen_capture_access"]
+
+[[permission]]
+identifier = "deny-screen-capture-access"
+description = "Denies the screen_capture_access command without any pre-configured scope."
+commands.deny = ["screen_capture_access"]

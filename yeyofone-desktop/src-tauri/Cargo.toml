@@ -35,6 +35,7 @@ tauri-plugin-autostart = "=2.7.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "=3.6.3", features = ["apple-native"] }
+core-graphics = "=0.25.0"
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "=3.6.3", default-features = false, features = ["linux-native", "sync-secret-service", "crypto-rust"] }
 

@@ -27,6 +27,7 @@ import {
   requestPass,
   validRoom,
 } from "./meeting";
+import { needsNativeShare, startNativeShare, type NativeShare } from "./nativeShare";
 import "./meetings.css";
 
 const cameraTrack = (who: Participant) => {
@@ -147,12 +148,14 @@ export function Meetings({ onClose }: { onClose: () => void }) {
   const current = useRef<Room | null>(null);
   const closed = useRef(false);
   const lastSpeaker = useRef<string | null>(null);
+  const native = useRef<NativeShare | null>(null);
   useEffect(() => {
     closed.current = false;
     dialog.current?.showModal?.();
     // Leaving the screen always releases the camera and microphone.
     return () => {
       closed.current = true;
+      native.current?.stop();
       void current.current?.disconnect();
     };
   }, []);
@@ -336,7 +339,25 @@ export function Meetings({ onClose }: { onClose: () => void }) {
     if (!me) return;
     setError("");
     try {
-      await me.setScreenShareEnabled(!me.isScreenShareEnabled);
+      if (needsNativeShare()) {
+        if (native.current) {
+          native.current.stop();
+          native.current = null;
+          return;
+        }
+        const share = await startNativeShare();
+        native.current = share;
+        share.track.addEventListener("ended", () => {
+          if (native.current === share) native.current = null;
+          void me.unpublishTrack(share.track).finally(() => setVersion((v) => v + 1));
+        });
+        await me.publishTrack(share.track, {
+          source: Track.Source.ScreenShare,
+          name: "screen",
+        });
+      } else {
+        await me.setScreenShareEnabled(!me.isScreenShareEnabled);
+      }
     } catch {
       setError("Couldn't share your screen.");
     }

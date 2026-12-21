@@ -22,6 +22,8 @@
     "allow-quit-app",
     "allow-launch-at-login-status",
     "allow-launch-at-login-set",
+    "allow-screen-capture-access",
+    "allow-screen-capture-frame",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

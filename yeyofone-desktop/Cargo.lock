@@ -5764,6 +5764,7 @@ dependencies = [
 name = "yeyofone-desktop"
 version = "0.1.0"
 dependencies = [
+ "core-graphics",
  "keyring",
  "reqwest",
  "serde",
