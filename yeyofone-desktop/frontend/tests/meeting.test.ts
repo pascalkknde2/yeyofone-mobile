@@ -5,6 +5,10 @@ import {
   chatReceived,
   chatText,
   handReceived,
+  NAME_MAX,
+  nameReceived,
+  nameText,
+  shownName,
   clock,
   colorOf,
   deviceId,
@@ -73,4 +77,22 @@ test("a raised hand is 1 and a lowered one is 0; anything else is ignored", () =
   expect(handReceived(new Uint8Array([0x32]))).toBeNull();
   expect(handReceived(new Uint8Array([0x31, 0x31]))).toBeNull();
   expect(handReceived(new Uint8Array())).toBeNull();
+});
+
+describe("announced names", () => {
+  test("trims and cuts to the limit; empty is nothing", () => {
+    expect(nameText("  Sarah Ndion · 1005 ")).toBe("Sarah Ndion · 1005");
+    expect(nameText("   ")).toBeNull();
+    expect(nameText("é".repeat(NAME_MAX + 5))?.length).toBe(NAME_MAX);
+  });
+  test("reads what arrives, and ignores bytes that are not text", () => {
+    expect(nameReceived(new TextEncoder().encode(" Sam "))).toBe("Sam");
+    expect(nameReceived(new Uint8Array([0xff, 0xfe]))).toBeNull();
+    expect(nameReceived(new Uint8Array())).toBeNull();
+  });
+  test("prefers the announced name and falls back to the participant's", () => {
+    expect(shownName("Sarah Ndion · 1005", "meet1005")).toBe("Sarah Ndion");
+    expect(shownName(undefined, "meet1005")).toBe("meet1005");
+    expect(shownName("  ", "Sam · 1002")).toBe("Sam");
+  });
 });

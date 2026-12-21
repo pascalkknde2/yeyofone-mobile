@@ -112,4 +112,17 @@ class PbxModelsTest {
         assertNull(meetingHandReceived("11".toByteArray()))
         assertNull(meetingHandReceived(ByteArray(0)))
     }
+
+    @Test
+    fun `meeting announced names`() {
+        assertEquals("Sarah Ndion · 1005", meetingNameText("  Sarah Ndion · 1005 "))
+        assertNull(meetingNameText("   "))
+        assertEquals(MEETING_NAME_MAX, meetingNameText("é".repeat(MEETING_NAME_MAX + 5))!!.length)
+        assertEquals("Sam", meetingNameReceived(" Sam ".toByteArray()))
+        assertNull(meetingNameReceived(byteArrayOf(0xff.toByte(), 0xfe.toByte())))
+        assertNull(meetingNameReceived(ByteArray(0)))
+        assertEquals("Sarah Ndion", meetingShownName("Sarah Ndion · 1005", "meet1005"))
+        assertEquals("meet1005", meetingShownName(null, "meet1005"))
+        assertEquals("Sam", meetingShownName("  ", "Sam · 1002"))
+    }
 }

@@ -4,6 +4,8 @@ import SwiftUI
 
 /// A video meeting room: the pass comes from the PBX add-on, the media goes through LiveKit.
 struct MeetingScreen: View {
+    /// This person's own name (the account name), announced to the others in the room.
+    var myName = ""
     @Environment(\.dismiss) private var dismiss
     @StateObject private var room = Room()
     @StateObject private var chat = MeetingChat()
@@ -93,12 +95,12 @@ struct MeetingScreen: View {
             ?? me
         let below = people.filter { $0 !== focus }
         return VStack(spacing: 10) {
-            MeetingStage(participant: focus, isSelf: focus === me, hand: chat.hands.contains(focus.identity?.stringValue ?? ""))
+            MeetingStage(participant: focus, isSelf: focus === me, announced: announced(focus, me), hand: chat.hands.contains(focus.identity?.stringValue ?? ""))
             if !below.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(below, id: \.objectIdentifier) { person in
-                            MeetingThumb(participant: person, isSelf: person === me, hand: chat.hands.contains(person.identity?.stringValue ?? ""), tileWidth: (UIScreen.main.bounds.width - 24 - 20) / 3)
+                            MeetingThumb(participant: person, isSelf: person === me, announced: announced(person, me), hand: chat.hands.contains(person.identity?.stringValue ?? ""), tileWidth: (UIScreen.main.bounds.width - 24 - 20) / 3)
                                 .onTapGesture { pinned = pinned == ObjectIdentifier(person) ? nil : ObjectIdentifier(person) }
                         }
                     }
@@ -107,6 +109,11 @@ struct MeetingScreen: View {
             }
             MeetingControls(me: me, handUp: chat.hands.contains(me.identity?.stringValue ?? ""), onHand: { Task { await chat.toggleHand(in: room) } }, unread: chat.unread, onChat: { chatOpen = true; chat.unread = 0 }) { dismiss() }
         }
+    }
+
+    /// The name a person announced over the data channel; for yourself, your own account name.
+    private func announced(_ person: Participant, _ me: Participant) -> String? {
+        person === me ? PbxParse.nameText(myName) : chat.names[person.identity?.stringValue ?? ""]
     }
 
     private var deviceId: String {
@@ -147,6 +154,11 @@ struct MeetingScreen: View {
         } catch {
             self.error = "Allow camera and microphone access to be seen and heard."
         }
+        // Tell the others who this is; they send theirs when they see us join.
+        if let mine = PbxParse.nameText(myName) {
+            chat.myName = mine
+            try? await room.localParticipant.publish(data: Data(mine.utf8), options: DataPublishOptions(topic: "name", reliable: true))
+        }
     }
 }
 
@@ -167,8 +179,15 @@ private let avatarColors: [Color] = [
     Color(red: 0.35, green: 0.52, blue: 0.49), Color(red: 0.55, green: 0.50, blue: 0.39), Color(red: 0.41, green: 0.49, blue: 0.60),
 ]
 
-private func displayName(_ participant: Participant) -> String {
-    participant.name.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Guest")
+private func displayName(_ participant: Participant, announced: String?) -> String {
+    let name = PbxParse.shownName(announced, own: participant.name ?? "")
+    return name.isEmpty ? String(localized: "Guest") : name
+}
+
+/// The label under a tile: "You" for yourself, or "Name (You)" once your name is known.
+private func tileLabel(name: String, isSelf: Bool, announced: String?) -> String {
+    guard isSelf else { return name }
+    return announced == nil ? String(localized: "You") : "\(name) (\(String(localized: "You")))"
 }
 
 /// A round badge with the person's initials, for when their camera is off.
@@ -212,6 +231,7 @@ private struct MutedBadge: View {
 private struct MeetingPicture: View {
     @ObservedObject var participant: Participant
     let isSelf: Bool
+    let announced: String?
     let avatar: CGFloat
 
     var body: some View {
@@ -220,7 +240,7 @@ private struct MeetingPicture: View {
             if let publication, !publication.isMuted, let track = publication.track as? VideoTrack {
                 SwiftUIVideoView(track, layoutMode: .fill, mirrorMode: isSelf ? .mirror : .off)
             } else {
-                MeetingAvatar(name: displayName(participant), size: avatar)
+                MeetingAvatar(name: displayName(participant, announced: announced), size: avatar)
             }
         }
     }
@@ -230,17 +250,18 @@ private struct MeetingPicture: View {
 private struct MeetingStage: View {
     @ObservedObject var participant: Participant
     let isSelf: Bool
+    let announced: String?
     let hand: Bool
 
     var body: some View {
-        let name = displayName(participant)
+        let name = displayName(participant, announced: announced)
         ZStack(alignment: .topLeading) {
             Color(red: 0.11, green: 0.12, blue: 0.15)
             if let screen = isSelf ? nil : participant.screenTrack {
                 // A shared screen is shown whole, never cropped.
                 SwiftUIVideoView(screen, layoutMode: .fit, mirrorMode: .off)
             } else {
-                MeetingPicture(participant: participant, isSelf: isSelf, avatar: 96)
+                MeetingPicture(participant: participant, isSelf: isSelf, announced: announced, avatar: 96)
             }
             HStack(spacing: 8) {
                 Text(verbatim: String(PbxParse.meetingInitials(name).prefix(1)))
@@ -248,7 +269,7 @@ private struct MeetingStage: View {
                     .foregroundStyle(Color(red: 0.06, green: 0.09, blue: 0.16))
                     .frame(width: 26, height: 26)
                     .background(Color(white: 0.95), in: Circle())
-                if isSelf { Text("You") } else { Text(verbatim: PbxParse.meetingBaseName(name)) }
+                Text(verbatim: tileLabel(name: name, isSelf: isSelf, announced: announced))
             }
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(.white)
@@ -274,21 +295,22 @@ private struct MeetingStage: View {
 private struct MeetingThumb: View {
     @ObservedObject var participant: Participant
     let isSelf: Bool
+    let announced: String?
     let hand: Bool
     let tileWidth: CGFloat
 
     var body: some View {
-        let name = displayName(participant)
+        let name = displayName(participant, announced: announced)
         ZStack(alignment: .bottom) {
             Color(red: 0.15, green: 0.16, blue: 0.19)
-            MeetingPicture(participant: participant, isSelf: isSelf, avatar: 48)
+            MeetingPicture(participant: participant, isSelf: isSelf, announced: announced, avatar: 48)
             if !participant.isMicrophoneEnabled() {
                 MutedBadge(size: 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(6)
             }
             if hand {
                 HandBadge(size: 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(6)
             }
-            Group { if isSelf { Text("You") } else { Text(verbatim: PbxParse.meetingBaseName(name)) } }
+            Text(verbatim: tileLabel(name: name, isSelf: isSelf, announced: announced))
                 .font(.system(size: 11))
                 .foregroundStyle(Color(red: 0.06, green: 0.09, blue: 0.16))
                 .lineLimit(1)
@@ -389,6 +411,10 @@ final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
     @Published var failed = false
     /// Who has a hand up, by identity. Hands travel over the data channel, like chat.
     @Published var hands: Set<String> = []
+    /// Names people announced over the data channel, by identity; the PBX name is the fallback.
+    @Published var names: [String: String] = [:]
+    /// This person's own announced name, kept to re-send when someone joins.
+    var myName: String?
     var open = false
 
     private func add(_ line: Line) {
@@ -398,12 +424,13 @@ final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
 
     nonisolated func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {
         let who = participant.identity?.stringValue
-        Task { @MainActor in if let who { hands.remove(who) } }
+        Task { @MainActor in if let who { hands.remove(who); names[who] = nil } }
     }
 
     // Someone who joins late learns about a hand that is already up.
     nonisolated func room(_ room: Room, participantDidConnect participant: RemoteParticipant) {
         Task { @MainActor in
+            if let myName { try? await room.localParticipant.publish(data: Data(myName.utf8), options: DataPublishOptions(topic: "name", reliable: true)) }
             guard let me = room.localParticipant.identity?.stringValue, hands.contains(me) else { return }
             try? await room.localParticipant.publish(data: Data("1".utf8), options: DataPublishOptions(topic: "hand", reliable: true))
         }
@@ -422,14 +449,21 @@ final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
     }
 
     nonisolated func room(_ room: Room, participant: RemoteParticipant?, didReceiveData data: Data, forTopic topic: String, encryptionType: EncryptionType) {
+        if topic == "name" {
+            guard let announced = PbxParse.nameReceived(data), let who = participant?.identity?.stringValue else { return }
+            Task { @MainActor in names[who] = announced }
+            return
+        }
         if topic == "hand" {
             guard let up = PbxParse.handReceived(data), let who = participant?.identity?.stringValue else { return }
             Task { @MainActor in if up { hands.insert(who) } else { hands.remove(who) } }
             return
         }
         guard topic == "chat", let text = PbxParse.chatReceived(data) else { return }
-        let from = PbxParse.meetingBaseName(participant?.name ?? "")
+        let who = participant?.identity?.stringValue ?? ""
+        let own = participant?.name ?? ""
         Task { @MainActor in
+            let from = PbxParse.shownName(names[who], own: own)
             add(Line(from: from, text: text, mine: false))
             if !open { unread += 1 }
         }

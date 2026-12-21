@@ -1145,7 +1145,10 @@ function App() {
         />
       )}
       {conferenceOpen && (
-        <Meetings onClose={() => setConferenceOpen(false)} />
+        <Meetings
+          onClose={() => setConferenceOpen(false)}
+          myName={sample ? "Sarah Ndio" : (you?.label ?? "")}
+        />
       )}
       <CallBar
         hidden={(calls) =>
