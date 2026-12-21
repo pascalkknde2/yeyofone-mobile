@@ -249,3 +249,107 @@
 .meeting-notes button:disabled {
   opacity: 0.4;
 }
+
+/* Meeting look: a deep blue backdrop, and a control bar of rounded chips with a red close. */
+.meeting-dialog {
+  background: #0a1b40;
+}
+.meeting-dialog .room-stage {
+  background: #10285a;
+}
+.meeting-dialog .room-speaker {
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      color-mix(in srgb, var(--participant-color) 55%, transparent),
+      transparent 62%
+    ),
+    #12306b;
+}
+.meeting-dialog .meeting-notes {
+  background: #10285a;
+}
+.meeting-dialog .meeting-notes textarea {
+  background: #0a1b40;
+  border-color: #ffffff2e;
+}
+.meeting-dialog .meeting-join {
+  background: #0a1b40;
+}
+.meeting-controls .room-control-buttons {
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 26px;
+  background: #081633f2;
+  box-shadow: 0 12px 34px #020b1e99;
+}
+.meeting-controls .room-control-buttons > button,
+.meeting-controls .room-signal {
+  width: 48px;
+  height: 44px;
+  border-radius: 16px;
+  background: #ffffff14;
+}
+.meeting-controls .room-control-buttons > button:hover {
+  background: #ffffff26;
+}
+.meeting-controls .room-control-buttons > button.is-off {
+  color: #fca5a5;
+}
+.meeting-controls .room-control-buttons > button.is-on {
+  background: #2563eb;
+}
+.meeting-controls .room-control-buttons > button.is-people {
+  width: auto;
+  padding: 0 14px;
+}
+.meeting-controls .room-control-buttons > button.is-people b {
+  color: #cbd5e1;
+}
+.meeting-controls .room-control-buttons > button.is-chat {
+  position: relative;
+  width: 48px;
+  padding: 0;
+}
+/* The unread count sits on the corner of the chat chip, like the design. */
+.meeting-controls .room-control-buttons > button.is-chat b {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  color: white;
+  background: #ef4444;
+  font-size: 11px;
+  line-height: 20px;
+  text-align: center;
+}
+.meeting-controls .room-signal {
+  display: grid;
+  place-items: center;
+}
+.meeting-controls .room-timer {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: #ffffff14;
+  font-weight: 600;
+}
+.meeting-controls .room-control-sep {
+  height: 30px;
+  margin: 0 2px;
+}
+.meeting-controls .room-control-buttons .room-leave {
+  width: 62px;
+  border-radius: 16px;
+  background: #d9483f;
+}
+.meeting-controls .room-control-buttons .room-leave:hover {
+  background: #c23b33;
+}
+/* The bars beside a video that does not fill the stage are blue too, not black. */
+.meeting-dialog .room-video {
+  background: #0e2757;
+}

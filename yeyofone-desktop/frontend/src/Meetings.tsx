@@ -524,7 +524,7 @@ export function Meetings({
   return (
     <dialog
       ref={dialog}
-      className={`conference-dialog${fullscreen ? " is-fullscreen" : ""}`}
+      className={`conference-dialog meeting-dialog${fullscreen ? " is-fullscreen" : ""}`}
       aria-label={t("Video meeting")}
       onCancel={(event) => {
         event.preventDefault();
@@ -699,7 +699,7 @@ export function Meetings({
               ))}
             </div>
 
-            <div className="room-controls">
+            <div className="room-controls meeting-controls">
               <div className="room-control-buttons">
                 <button
                   aria-pressed={!me.isMicrophoneEnabled}
@@ -722,7 +722,7 @@ export function Meetings({
                 <span className="room-control-sep" aria-hidden="true" />
                 <button
                   aria-pressed={panel === "people"}
-                  className={`has-count${panel === "people" ? " is-on" : ""}`}
+                  className={`has-count is-people${panel === "people" ? " is-on" : ""}`}
                   aria-label={t("Participants")}
                   title={t("Participants")}
                   aria-expanded={panel === "people"}
@@ -733,7 +733,7 @@ export function Meetings({
                 </button>
                 <button
                   aria-pressed={panel === "chat"}
-                  className={`${unread > 0 ? "has-count " : ""}${panel === "chat" ? "is-on" : ""}`}
+                  className={`is-chat ${unread > 0 ? "has-count " : ""}${panel === "chat" ? "is-on" : ""}`}
                   aria-label={t("Chat")}
                   title={t("Chat")}
                   aria-expanded={panel === "chat"}
@@ -784,7 +784,7 @@ export function Meetings({
                   title={t("Leave")}
                   onClick={leave}
                 >
-                  <RoomGlyph name="leave" />
+                  <RoomGlyph name="close" />
                 </button>
               </div>
             </div>
