@@ -4,6 +4,9 @@ import {
   CHAT_MAX,
   chatReceived,
   chatText,
+  clipNotes,
+  NOTES_MAX,
+  notesKey,
   handReceived,
   NAME_MAX,
   nameReceived,
@@ -95,4 +98,11 @@ describe("announced names", () => {
     expect(shownName(undefined, "meet1005")).toBe("meet1005");
     expect(shownName("  ", "Sam · 1002")).toBe("Sam");
   });
+});
+
+test("notes are kept per room, whatever the capital letters, and are cut to a limit", () => {
+  expect(notesKey(" Weekly Sync ")).toBe(notesKey("weekly sync"));
+  expect(notesKey("a")).not.toBe(notesKey("b"));
+  expect(clipNotes("a".repeat(NOTES_MAX + 10)).length).toBe(NOTES_MAX);
+  expect(clipNotes("short")).toBe("short");
 });

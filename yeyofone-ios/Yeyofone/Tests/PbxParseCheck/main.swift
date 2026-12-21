@@ -31,4 +31,5 @@ check(PbxParse.handReceived(Data("1".utf8)) == true && PbxParse.handReceived(Dat
 check(PbxParse.nameText("  Sarah Ndion · 1005 ") == "Sarah Ndion · 1005" && PbxParse.nameText("   ") == nil && PbxParse.nameText(String(repeating: "é", count: 70))?.count == PbxParse.nameMax, "name text")
 check(PbxParse.nameReceived(Data(" Sam ".utf8)) == "Sam" && PbxParse.nameReceived(Data([0xff, 0xfe])) == nil && PbxParse.nameReceived(Data()) == nil, "name received")
 check(PbxParse.shownName("Sarah Ndion · 1005", own: "meet1005") == "Sarah Ndion" && PbxParse.shownName(nil, own: "meet1005") == "meet1005" && PbxParse.shownName("  ", own: "Sam · 1002") == "Sam", "shown name")
+check(PbxParse.notesKey(" Weekly Sync ") == PbxParse.notesKey("weekly sync") && PbxParse.notesKey("a") != PbxParse.notesKey("b") && PbxParse.clipNotes(String(repeating: "a", count: PbxParse.notesMax + 10)).count == PbxParse.notesMax && PbxParse.clipNotes("short") == "short", "notes")
 print("ok")

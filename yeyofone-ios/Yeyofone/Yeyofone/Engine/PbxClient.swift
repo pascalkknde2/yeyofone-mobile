@@ -220,6 +220,17 @@ enum PbxParse {
         }
     }
 
+    /// The longest private note, in characters.
+    static let notesMax = 20000
+
+    /// Where a room's private notes are kept: the same name rule the PBX uses for the room.
+    static func notesKey(_ room: String) -> String {
+        "yeyofone.meeting.notes." + room.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    /// Notes cut to the limit.
+    static func clipNotes(_ text: String) -> String { String(text.prefix(notesMax)) }
+
     /// 04:25 for 265 seconds, 1:02:03 after an hour.
     static func meetingClock(_ seconds: Int) -> String {
         let s = max(seconds, 0)

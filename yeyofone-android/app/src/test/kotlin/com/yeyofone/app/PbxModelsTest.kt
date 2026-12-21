@@ -125,4 +125,12 @@ class PbxModelsTest {
         assertEquals("meet1005", meetingShownName(null, "meet1005"))
         assertEquals("Sam", meetingShownName("  ", "Sam · 1002"))
     }
+
+    @Test
+    fun `meeting notes are kept per room and cut to a limit`() {
+        assertEquals(meetingNotesKey(" Weekly Sync "), meetingNotesKey("weekly sync"))
+        assertFalse(meetingNotesKey("a") == meetingNotesKey("b"))
+        assertEquals(MEETING_NOTES_MAX, meetingClipNotes("a".repeat(MEETING_NOTES_MAX + 10)).length)
+        assertEquals("short", meetingClipNotes("short"))
+    }
 }

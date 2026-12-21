@@ -111,3 +111,13 @@ export function nameReceived(bytes: Uint8Array): string | null {
 export function shownName(announced: string | undefined, own: string) {
   return baseName(announced ?? "") || baseName(own);
 }
+/** The longest private note, in characters. */
+export const NOTES_MAX = 20000;
+
+/** Where a room's private notes are kept: the same name rule the PBX uses for the room. */
+export const notesKey = (room: string) =>
+  `yeyofone.meeting.notes.${room.trim().toLowerCase()}`;
+
+/** Notes cut to the limit. */
+export const clipNotes = (text: string) =>
+  Array.from(text).slice(0, NOTES_MAX).join("");
