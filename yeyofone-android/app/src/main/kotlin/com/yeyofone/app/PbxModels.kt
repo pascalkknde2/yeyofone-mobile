@@ -80,6 +80,23 @@ data class PbxMeetingPass(val url: String, val token: String)
 /** The same rule the PBX applies: starts with a letter or number, up to 40 characters. */
 internal fun validRoomName(room: String) = Regex("^[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,39}$").matches(room.trim())
 
+/** The name without its extension: "Sam · 1005" is shown as "Sam". */
+internal fun meetingBaseName(name: String) = name.substringBefore(" · ").trim()
+
+/** Up to two capital letters for an avatar: "Sarah Ndion" is SN, "meet1005" is ME. */
+internal fun meetingInitials(name: String): String {
+    val words = meetingBaseName(name).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val letters = if (words.size > 1) "${words[0].first()}${words[1].first()}" else words.firstOrNull().orEmpty().take(2)
+    return letters.uppercase().ifEmpty { "?" }
+}
+
+/** 04:25 for 265 seconds, 1:02:03 after an hour. */
+internal fun meetingClock(seconds: Int): String {
+    val s = seconds.coerceAtLeast(0)
+    val two = { n: Int -> n.toString().padStart(2, '0') }
+    return if (s >= 3600) "${s / 3600}:${two(s / 60 % 60)}:${two(s % 60)}" else "${two(s / 60 % 60)}:${two(s % 60)}"
+}
+
 /** The add-on's meeting pass; the meeting server must be reached over TLS. */
 internal fun parsePbxMeetingPass(data: Any?): PbxMeetingPass? {
     val json = data as? JSONObject ?: return null

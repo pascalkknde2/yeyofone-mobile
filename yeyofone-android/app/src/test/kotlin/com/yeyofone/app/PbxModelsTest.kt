@@ -80,4 +80,16 @@ class PbxModelsTest {
         org.junit.Assert.assertTrue(validRoomName(" Équipe 2 "))
         listOf("", "-x", "a/b", "a".repeat(41)).forEach { org.junit.Assert.assertFalse(it, validRoomName(it)) }
     }
+
+    @Test
+    fun `meeting avatars and the clock`() {
+        org.junit.Assert.assertEquals("Sam", meetingBaseName("Sam · 1005"))
+        org.junit.Assert.assertEquals("SN", meetingInitials("Sarah Ndion · 1005"))
+        org.junit.Assert.assertEquals("ME", meetingInitials("meet1005 · 1005"))
+        org.junit.Assert.assertEquals("?", meetingInitials(""))
+        org.junit.Assert.assertEquals("00:00", meetingClock(0))
+        org.junit.Assert.assertEquals("04:25", meetingClock(265))
+        org.junit.Assert.assertEquals("1:02:03", meetingClock(3723))
+        org.junit.Assert.assertEquals("00:00", meetingClock(-5))
+    }
 }
