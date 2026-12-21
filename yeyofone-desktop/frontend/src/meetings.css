@@ -250,7 +250,7 @@
   opacity: 0.4;
 }
 
-/* Meeting look: a deep blue backdrop, and a control bar of rounded chips with a red close. */
+/* Meeting look: a deep blue backdrop, and a blue pill-shaped control bar with a red close. */
 .meeting-dialog {
   background: #0a1b40;
 }
@@ -279,32 +279,33 @@
 .meeting-controls .room-control-buttons {
   gap: 8px;
   padding: 9px 12px;
-  border-radius: 26px;
-  background: #081633f2;
+  border-radius: 999px;
+  background: #12296b;
   box-shadow: 0 12px 34px #020b1e99;
 }
 .meeting-controls .room-control-buttons > button,
 .meeting-controls .room-signal {
   width: 48px;
   height: 44px;
-  border-radius: 16px;
-  background: #ffffff14;
+  border-radius: 999px;
+  background: #ffffff24;
 }
 .meeting-controls .room-control-buttons > button:hover {
-  background: #ffffff26;
+  background: #ffffff40;
 }
 .meeting-controls .room-control-buttons > button.is-off {
-  color: #fca5a5;
+  color: #fecaca;
 }
 .meeting-controls .room-control-buttons > button.is-on {
-  background: #2563eb;
+  background: #fff;
+  color: #12296b;
 }
 .meeting-controls .room-control-buttons > button.is-people {
   width: auto;
   padding: 0 14px;
 }
 .meeting-controls .room-control-buttons > button.is-people b {
-  color: #cbd5e1;
+  color: #dbeafe;
 }
 .meeting-controls .room-control-buttons > button.is-chat {
   position: relative;
@@ -333,8 +334,8 @@
 .meeting-controls .room-timer {
   height: 44px;
   padding: 0 16px;
-  border-radius: 16px;
-  background: #ffffff14;
+  border-radius: 999px;
+  background: #ffffff24;
   font-weight: 600;
 }
 .meeting-controls .room-control-sep {
@@ -343,7 +344,7 @@
 }
 .meeting-controls .room-control-buttons .room-leave {
   width: 62px;
-  border-radius: 16px;
+  border-radius: 999px;
   background: #d9483f;
 }
 .meeting-controls .room-control-buttons .room-leave:hover {
@@ -362,14 +363,15 @@
 .meeting-controls .meeting-pop > button {
   width: 48px;
   height: 44px;
-  border-radius: 16px;
-  background: #ffffff14;
+  border-radius: 999px;
+  background: #ffffff24;
 }
 .meeting-controls .meeting-pop > button:hover {
-  background: #ffffff26;
+  background: #ffffff40;
 }
 .meeting-controls .meeting-pop > button.is-on {
-  background: #2563eb;
+  background: #fff;
+  color: #12296b;
 }
 .meeting-controls .room-control-buttons > button.is-record {
   color: #f87171;
@@ -384,7 +386,7 @@
   cursor: not-allowed;
 }
 .meeting-controls .room-control-buttons > button.is-soon:disabled:hover {
-  background: #ffffff14;
+  background: #ffffff24;
 }
 .meeting-controls .meeting-rec {
   display: inline-flex;
@@ -392,8 +394,8 @@
   gap: 8px;
   height: 44px;
   padding: 0 14px;
-  border-radius: 16px;
-  background: #ffffff14;
+  border-radius: 999px;
+  background: #ffffff24;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -424,8 +426,8 @@
   display: grid;
   min-width: 190px;
   padding: 6px;
-  border-radius: 16px;
-  background: #081633f7;
+  border-radius: 28px;
+  background: #12296b;
   box-shadow: 0 12px 34px #020b1e99;
 }
 .meeting-controls .meeting-pop__menu button {
@@ -436,17 +438,18 @@
   width: 100%;
   height: auto;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 999px;
   background: transparent;
   color: #f1f5f9;
   white-space: nowrap;
   text-align: left;
 }
 .meeting-controls .meeting-pop__menu button:hover {
-  background: #ffffff1f;
+  background: #ffffff24;
 }
 .meeting-controls .meeting-pop__emoji {
   display: flex;
+  border-radius: 999px;
   min-width: 0;
   gap: 2px;
 }
