@@ -93,12 +93,12 @@ struct MeetingScreen: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(below, id: \.objectIdentifier) { person in
-                            MeetingThumb(participant: person, isSelf: person === me)
+                            MeetingThumb(participant: person, isSelf: person === me, tileWidth: (UIScreen.main.bounds.width - 24 - 20) / 3)
                                 .onTapGesture { pinned = pinned == ObjectIdentifier(person) ? nil : ObjectIdentifier(person) }
                         }
                     }
                 }
-                .frame(height: 128)
+                .frame(height: 116)
             }
             MeetingControls(me: me) { dismiss() }
         }
@@ -148,6 +148,9 @@ struct MeetingScreen: View {
 private extension Participant {
     var objectIdentifier: ObjectIdentifier { ObjectIdentifier(self) }
 }
+
+/// A soft red for hang-up, like the design, rather than the alarm red used for errors.
+private let hangUpRed = Color(red: 0.85, green: 0.41, blue: 0.37)
 
 private let avatarColors: [Color] = [
     Color(red: 0.34, green: 0.48, blue: 0.62), Color(red: 0.42, green: 0.44, blue: 0.62), Color(red: 0.58, green: 0.43, blue: 0.47),
@@ -212,7 +215,11 @@ private struct MeetingStage: View {
             Color(red: 0.11, green: 0.12, blue: 0.15)
             MeetingPicture(participant: participant, isSelf: isSelf, avatar: 96)
             HStack(spacing: 8) {
-                MeetingAvatar(name: name, size: 26)
+                Text(verbatim: String(PbxParse.meetingInitials(name).prefix(1)))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.06, green: 0.09, blue: 0.16))
+                    .frame(width: 26, height: 26)
+                    .background(Color(white: 0.95), in: Circle())
                 if isSelf { Text("You") } else { Text(verbatim: PbxParse.meetingBaseName(name)) }
             }
             .font(.system(size: 14, weight: .medium))
@@ -221,7 +228,7 @@ private struct MeetingStage: View {
             .padding(.vertical, 4)
             .padding(.leading, 4)
             .padding(.trailing, 12)
-            .background(.black.opacity(0.55), in: Capsule())
+            .background(.black.opacity(0.4), in: Capsule())
             .padding(12)
             if !participant.isMicrophoneEnabled() {
                 MutedBadge(size: 28).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
@@ -236,6 +243,7 @@ private struct MeetingStage: View {
 private struct MeetingThumb: View {
     @ObservedObject var participant: Participant
     let isSelf: Bool
+    let tileWidth: CGFloat
 
     var body: some View {
         let name = displayName(participant)
@@ -254,7 +262,7 @@ private struct MeetingThumb: View {
                 .background(.white.opacity(0.8), in: Capsule())
                 .padding(6)
         }
-        .frame(width: 104, height: 128)
+        .frame(width: tileWidth, height: 116)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Palette.accentGreen, lineWidth: participant.isSpeaking ? 2 : 0))
         .contentShape(Rectangle())
@@ -271,13 +279,13 @@ private struct MeetingControls: View {
         let microphoneOn = me.isMicrophoneEnabled()
         let cameraOn = me.isCameraEnabled()
         HStack(spacing: 10) {
-            round(microphoneOn ? "mic.fill" : "mic.slash.fill", label: microphoneOn ? "Mute" : "Unmute", tint: microphoneOn ? Palette.textPrimary : Palette.accentRed) {
+            round(microphoneOn ? "mic" : "mic.slash", label: microphoneOn ? "Mute" : "Unmute", tint: microphoneOn ? Palette.textPrimary : Palette.accentRed) {
                 Task { try? await me.setMicrophone(enabled: !me.isMicrophoneEnabled()) }
             }
-            round(cameraOn ? "video.fill" : "video.slash.fill", label: cameraOn ? "Camera off" : "Camera on", tint: cameraOn ? Palette.textPrimary : Palette.accentRed) {
+            round(cameraOn ? "video" : "video.slash", label: cameraOn ? "Camera off" : "Camera on", tint: cameraOn ? Palette.textPrimary : Palette.accentRed) {
                 Task { try? await me.setCamera(enabled: !me.isCameraEnabled()) }
             }
-            round("record.circle", label: "Record", tint: Palette.inactiveGray) {}
+            round("smallcircle.filled.circle", label: "Record", tint: Palette.inactiveGray) {}
                 .disabled(true)
                 .opacity(0.5)
             Menu {
@@ -299,7 +307,7 @@ private struct MeetingControls: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .background(Palette.accentRed, in: Capsule())
+                    .background(hangUpRed, in: Capsule())
             }
             .accessibilityLabel(Text("Leave"))
         }
