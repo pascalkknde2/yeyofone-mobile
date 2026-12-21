@@ -3512,6 +3512,11 @@ export const translations: Record<
     es: "No se pudo enviar el mensaje.",
     de: "Die Nachricht konnte nicht gesendet werden.",
   },
+  "Couldn't raise your hand.": {
+    fr: "Impossible de lever la main.",
+    es: "No se pudo levantar la mano.",
+    de: "Die Hand konnte nicht gehoben werden.",
+  },
   "Call duration": {
     fr: "Durée de l’appel",
     es: "Duración de la llamada",

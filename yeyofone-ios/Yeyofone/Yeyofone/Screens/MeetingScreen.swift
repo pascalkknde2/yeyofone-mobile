@@ -92,19 +92,19 @@ struct MeetingScreen: View {
             ?? me
         let below = people.filter { $0 !== focus }
         return VStack(spacing: 10) {
-            MeetingStage(participant: focus, isSelf: focus === me)
+            MeetingStage(participant: focus, isSelf: focus === me, hand: chat.hands.contains(focus.identity?.stringValue ?? ""))
             if !below.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(below, id: \.objectIdentifier) { person in
-                            MeetingThumb(participant: person, isSelf: person === me, tileWidth: (UIScreen.main.bounds.width - 24 - 20) / 3)
+                            MeetingThumb(participant: person, isSelf: person === me, hand: chat.hands.contains(person.identity?.stringValue ?? ""), tileWidth: (UIScreen.main.bounds.width - 24 - 20) / 3)
                                 .onTapGesture { pinned = pinned == ObjectIdentifier(person) ? nil : ObjectIdentifier(person) }
                         }
                     }
                 }
                 .frame(height: 116)
             }
-            MeetingControls(me: me, unread: chat.unread, onChat: { chatOpen = true; chat.unread = 0 }) { dismiss() }
+            MeetingControls(me: me, handUp: chat.hands.contains(me.identity?.stringValue ?? ""), onHand: { Task { await chat.toggleHand(in: room) } }, unread: chat.unread, onChat: { chatOpen = true; chat.unread = 0 }) { dismiss() }
         }
     }
 
@@ -179,6 +179,18 @@ private struct MeetingAvatar: View {
     }
 }
 
+/// A raised hand: an amber circle, easy to spot on a tile.
+private struct HandBadge: View {
+    let size: CGFloat
+    var body: some View {
+        Text(verbatim: "✋")
+            .font(.system(size: size * 0.55))
+            .frame(width: size, height: size)
+            .background(Color(red: 0.98, green: 0.75, blue: 0.14), in: Circle())
+            .accessibilityLabel(Text("Hand raised"))
+    }
+}
+
 private struct MutedBadge: View {
     let size: CGFloat
     var body: some View {
@@ -212,6 +224,7 @@ private struct MeetingPicture: View {
 private struct MeetingStage: View {
     @ObservedObject var participant: Participant
     let isSelf: Bool
+    let hand: Bool
 
     var body: some View {
         let name = displayName(participant)
@@ -237,6 +250,9 @@ private struct MeetingStage: View {
             if !participant.isMicrophoneEnabled() {
                 MutedBadge(size: 28).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
             }
+            if hand {
+                HandBadge(size: 32).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(12)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -247,6 +263,7 @@ private struct MeetingStage: View {
 private struct MeetingThumb: View {
     @ObservedObject var participant: Participant
     let isSelf: Bool
+    let hand: Bool
     let tileWidth: CGFloat
 
     var body: some View {
@@ -256,6 +273,9 @@ private struct MeetingThumb: View {
             MeetingPicture(participant: participant, isSelf: isSelf, avatar: 48)
             if !participant.isMicrophoneEnabled() {
                 MutedBadge(size: 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(6)
+            }
+            if hand {
+                HandBadge(size: 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(6)
             }
             Group { if isSelf { Text("You") } else { Text(verbatim: PbxParse.meetingBaseName(name)) } }
                 .font(.system(size: 11))
@@ -277,6 +297,8 @@ private struct MeetingThumb: View {
 /// Observes the local participant, so the buttons follow the microphone and camera.
 private struct MeetingControls: View {
     @ObservedObject var me: LocalParticipant
+    let handUp: Bool
+    let onHand: () -> Void
     let unread: Int
     let onChat: () -> Void
     let leave: () -> Void
@@ -302,6 +324,7 @@ private struct MeetingControls: View {
                     }
                 }
             Menu {
+                Button(handUp ? "Lower hand" : "Raise hand", action: onHand)
                 Button("Switch camera") {
                     let track = me.firstCameraVideoTrack as? LocalVideoTrack
                     Task { try? await (track?.capturer as? CameraCapturer)?.switchCameraPosition() }
@@ -353,6 +376,8 @@ final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
     @Published var lines: [Line] = []
     @Published var unread = 0
     @Published var failed = false
+    /// Who has a hand up, by identity. Hands travel over the data channel, like chat.
+    @Published var hands: Set<String> = []
     var open = false
 
     private func add(_ line: Line) {
@@ -360,7 +385,37 @@ final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
         if lines.count > 200 { lines.removeFirst() }
     }
 
+    nonisolated func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {
+        let who = participant.identity?.stringValue
+        Task { @MainActor in if let who { hands.remove(who) } }
+    }
+
+    // Someone who joins late learns about a hand that is already up.
+    nonisolated func room(_ room: Room, participantDidConnect participant: RemoteParticipant) {
+        Task { @MainActor in
+            guard let me = room.localParticipant.identity?.stringValue, hands.contains(me) else { return }
+            try? await room.localParticipant.publish(data: Data("1".utf8), options: DataPublishOptions(topic: "hand", reliable: true))
+        }
+    }
+
+    func toggleHand(in room: Room) async {
+        guard let me = room.localParticipant.identity?.stringValue else { return }
+        let up = !hands.contains(me)
+        do {
+            try await room.localParticipant.publish(data: Data((up ? "1" : "0").utf8), options: DataPublishOptions(topic: "hand", reliable: true))
+            if up { hands.insert(me) } else { hands.remove(me) }
+            failed = false
+        } catch {
+            failed = true
+        }
+    }
+
     nonisolated func room(_ room: Room, participant: RemoteParticipant?, didReceiveData data: Data, forTopic topic: String, encryptionType: EncryptionType) {
+        if topic == "hand" {
+            guard let up = PbxParse.handReceived(data), let who = participant?.identity?.stringValue else { return }
+            Task { @MainActor in if up { hands.insert(who) } else { hands.remove(who) } }
+            return
+        }
         guard topic == "chat", let text = PbxParse.chatReceived(data) else { return }
         let from = PbxParse.meetingBaseName(participant?.name ?? "")
         Task { @MainActor in

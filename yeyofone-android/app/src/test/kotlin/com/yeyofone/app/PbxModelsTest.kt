@@ -103,4 +103,13 @@ class PbxModelsTest {
         assertNull(meetingChatReceived(byteArrayOf(-1, -2, -3)))
         assertNull(meetingChatReceived(ByteArray(0)))
     }
+
+    @Test
+    fun `meeting hand channel`() {
+        assertEquals(true, meetingHandReceived("1".toByteArray()))
+        assertEquals(false, meetingHandReceived("0".toByteArray()))
+        assertNull(meetingHandReceived("2".toByteArray()))
+        assertNull(meetingHandReceived("11".toByteArray()))
+        assertNull(meetingHandReceived(ByteArray(0)))
+    }
 }

@@ -661,6 +661,10 @@
     <string name="meeting_send">Send</string>
     <string name="meeting_chat_empty">Nobody has written yet. Messages last only as long as the meeting.</string>
     <string name="meeting_chat_failed">Couldn\'t send the message.</string>
+    <string name="meeting_hand_raise">Raise hand</string>
+    <string name="meeting_hand_lower">Lower hand</string>
+    <string name="meeting_hand_raised">Hand raised</string>
+    <string name="meeting_hand_failed">Couldn\'t raise your hand.</string>
     <string name="meeting_more">More</string>
     <string name="meeting_record">Record</string>
     <string name="meeting_soon">Coming soon</string>

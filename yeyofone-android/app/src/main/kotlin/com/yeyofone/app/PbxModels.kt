@@ -175,3 +175,11 @@ internal fun meetingChatReceived(bytes: ByteArray): String? = try {
 } catch (_: java.nio.charset.CharacterCodingException) {
     null
 }
+
+/** What arrived on the hand channel: true for a raised hand, false for a lowered one, null for anything else. */
+internal fun meetingHandReceived(bytes: ByteArray): Boolean? = when {
+    bytes.size != 1 -> null
+    bytes[0] == '1'.code.toByte() -> true
+    bytes[0] == '0'.code.toByte() -> false
+    else -> null
+}

@@ -4,6 +4,7 @@ import {
   CHAT_MAX,
   chatReceived,
   chatText,
+  handReceived,
   clock,
   colorOf,
   deviceId,
@@ -64,4 +65,12 @@ describe("chat", () => {
     expect(chatReceived(new Uint8Array([0xff, 0xfe, 0xfd]))).toBeNull();
     expect(chatReceived(new Uint8Array())).toBeNull();
   });
+});
+
+test("a raised hand is 1 and a lowered one is 0; anything else is ignored", () => {
+  expect(handReceived(new Uint8Array([0x31]))).toBe(true);
+  expect(handReceived(new Uint8Array([0x30]))).toBe(false);
+  expect(handReceived(new Uint8Array([0x32]))).toBeNull();
+  expect(handReceived(new Uint8Array([0x31, 0x31]))).toBeNull();
+  expect(handReceived(new Uint8Array())).toBeNull();
 });
