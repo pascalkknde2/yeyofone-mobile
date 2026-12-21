@@ -185,3 +185,22 @@
 .meeting-chat__form button:disabled {
   opacity: 0.4;
 }
+
+/* A shared screen is shown whole, never cropped. */
+.room-speaker .room-video--screen {
+  object-fit: contain;
+  background: #000;
+}
+.meeting-sharing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.meeting-sharing button {
+  border: 0;
+  border-radius: 8px;
+  padding: 4px 12px;
+  font-weight: 600;
+  color: #fff;
+  background: #d9695f;
+}

@@ -105,6 +105,13 @@ import io.livekit.android.room.Room
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.screencapture.ScreenCaptureParams
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.media.projection.MediaProjectionManager
+import livekit.org.webrtc.RendererCommon
 import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoTrack
 import kotlinx.coroutines.CancellationException
@@ -138,6 +145,8 @@ private data class Person(
     val speaking: Boolean,
     val hand: Boolean,
     val video: VideoTrack?,
+    /** What this person shares from their screen, if anything. */
+    val screen: VideoTrack?,
 )
 
 private fun Participant.toPerson(self: Boolean, guest: String, hand: Boolean): Person {
@@ -150,6 +159,7 @@ private fun Participant.toPerson(self: Boolean, guest: String, hand: Boolean): P
         speaking = isSpeaking,
         hand = hand,
         video = if (camera?.muted == false) camera.track as? VideoTrack else null,
+        screen = getTrackPublication(Track.Source.SCREEN_SHARE)?.takeIf { !it.muted }?.track as? VideoTrack,
     )
 }
 
@@ -264,6 +274,28 @@ fun MeetingScreen(onClose: () -> Unit) {
     }
 
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { join() }
+    // Sharing the screen needs the system's own "start recording or casting" approval each time.
+    val sharePermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val me = room?.localParticipant
+        if (result.resultCode == Activity.RESULT_OK && data != null && me != null) {
+            scope.launch {
+                val manager = context.getSystemService(NotificationManager::class.java)
+                manager.createNotificationChannel(NotificationChannel("meeting_share", context.getString(R.string.meeting_share_title), NotificationManager.IMPORTANCE_LOW))
+                val notice = Notification.Builder(context, "meeting_share")
+                    .setContentTitle(context.getString(R.string.meeting_share_title))
+                    .setSmallIcon(android.R.drawable.ic_menu_share)
+                    .setOngoing(true)
+                    .build()
+                try {
+                    me.setScreenShareEnabled(true, ScreenCaptureParams(data, 7101, notice, { changes++ }))
+                } catch (_: Exception) {
+                    error = R.string.meeting_share_failed
+                }
+                changes++
+            }
+        }
+    }
 
     Surface(Modifier.fillMaxSize(), color = BackgroundGray, contentColor = TextPrimary) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -277,6 +309,7 @@ fun MeetingScreen(onClose: () -> Unit) {
                 val others = people.filter { !it.self }
                 // On the stage: the person you picked, else whoever spoke last, else the first other person.
                 val onStage = people.firstOrNull { it.key == pinned }
+                    ?: others.firstOrNull { it.screen != null }
                     ?: others.firstOrNull { it.key == lastSpeaker }
                     ?: others.firstOrNull()
                     ?: people.first()
@@ -289,6 +322,7 @@ fun MeetingScreen(onClose: () -> Unit) {
                     onBack = onClose,
                 )
                 error?.let { Text(stringResource(it), color = AccentRed, fontSize = 13.sp) }
+                if (me.isScreenShareEnabled) Text(stringResource(R.string.meeting_share_you), color = AccentRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Stage(current, onStage, Modifier.weight(1f))
                 val below = people.filter { it.key != onStage.key }
                 if (below.isNotEmpty()) {
@@ -308,6 +342,15 @@ fun MeetingScreen(onClose: () -> Unit) {
                     },
                     onCamera = {
                         scope.launch { runCatching { me.setCameraEnabled(!me.isCameraEnabled) }; changes++ }
+                    },
+                    sharing = me.isScreenShareEnabled,
+                    onShare = {
+                        if (me.isScreenShareEnabled) {
+                            scope.launch { runCatching { me.setScreenShareEnabled(false) }; changes++ }
+                        } else {
+                            val manager = context.getSystemService(MediaProjectionManager::class.java)
+                            sharePermission.launch(manager.createScreenCaptureIntent())
+                        }
                     },
                     handUp = me.key in hands,
                     onHand = {
@@ -400,7 +443,8 @@ private fun Avatar(person: Person, size: Int) {
 @Composable
 private fun Stage(room: Room, person: Person, modifier: Modifier) {
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(StageDark), contentAlignment = Alignment.Center) {
-        if (person.video != null) VideoView(room, person.video, mirrored = person.self) else Avatar(person, 96)
+        if (person.screen != null && !person.self) VideoView(room, person.screen, mirrored = false, fit = true)
+        else if (person.video != null) VideoView(room, person.video, mirrored = person.self) else Avatar(person, 96)
         Row(
             Modifier.align(Alignment.TopStart).padding(12.dp).clip(CircleShape).background(Color(0x66000000)).padding(end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -470,6 +514,8 @@ private fun ControlBar(
     cameraOn: Boolean,
     onMicrophone: () -> Unit,
     onCamera: () -> Unit,
+    sharing: Boolean,
+    onShare: () -> Unit,
     handUp: Boolean,
     onHand: () -> Unit,
     unread: Int,
@@ -508,6 +554,10 @@ private fun ControlBar(
                 ) { Icon(Icons.Filled.MoreHoriz, stringResource(R.string.meeting_more), tint = Color.White) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
+                        text = { Text(stringResource(if (sharing) R.string.meeting_share_stop else R.string.meeting_share_start)) },
+                        onClick = { menu = false; onShare() },
+                    )
+                    DropdownMenuItem(
                         text = { Text(stringResource(if (handUp) R.string.meeting_hand_lower else R.string.meeting_hand_raise)) },
                         onClick = { menu = false; onHand() },
                     )
@@ -526,11 +576,15 @@ private fun ControlBar(
 }
 
 @Composable
-private fun VideoView(room: Room, track: VideoTrack, mirrored: Boolean) {
+private fun VideoView(room: Room, track: VideoTrack, mirrored: Boolean, fit: Boolean = false) {
     var shown by remember { mutableStateOf<TextureViewRenderer?>(null) }
     AndroidView(
         factory = { context -> TextureViewRenderer(context).also { room.initVideoRenderer(it); shown = it } },
-        update = { it.setMirror(mirrored) },
+        update = {
+            it.setMirror(mirrored)
+            // A shared screen is shown whole, never cropped.
+            if (fit) it.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+        },
         onRelease = { it.release(); shown = null },
         modifier = Modifier.fillMaxSize(),
     )

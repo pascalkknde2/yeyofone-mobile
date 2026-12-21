@@ -34,6 +34,10 @@ const cameraTrack = (who: Participant) => {
   return publication && !publication.isMuted ? publication.videoTrack : undefined;
 };
 
+/** What a person is sharing from their screen, if anything. */
+const screenTrack = (who: Participant) =>
+  who.getTrackPublication(Track.Source.ScreenShare)?.videoTrack;
+
 const isMuted = (who: Participant) => {
   const publication = who.getTrackPublication(Track.Source.Microphone);
   return !publication || publication.isMuted;
@@ -54,6 +58,28 @@ function CameraView({ who, mirror }: { who: Participant; mirror: boolean }) {
     <video
       ref={element}
       className={`room-video${mirror ? " is-mirrored" : ""}`}
+      autoPlay
+      playsInline
+      muted
+    />
+  );
+}
+
+/** Someone's shared screen, shown whole on the stage. */
+function ScreenView({ who }: { who: Participant }) {
+  const element = useRef<HTMLVideoElement>(null);
+  const track = screenTrack(who);
+  useEffect(() => {
+    const video = element.current;
+    if (!track || !video) return;
+    track.attach(video);
+    return () => void track.detach(video);
+  }, [track]);
+  if (!track) return null;
+  return (
+    <video
+      ref={element}
+      className="room-video room-video--screen"
       autoPlay
       playsInline
       muted
@@ -305,6 +331,18 @@ export function Meetings({ onClose }: { onClose: () => void }) {
     }
   }
 
+  async function toggleShare() {
+    const me = room?.localParticipant;
+    if (!me) return;
+    setError("");
+    try {
+      await me.setScreenShareEnabled(!me.isScreenShareEnabled);
+    } catch {
+      setError("Couldn't share your screen.");
+    }
+    setVersion((v) => v + 1);
+  }
+
   async function toggleHand() {
     const me = room?.localParticipant;
     if (!me) return;
@@ -356,10 +394,12 @@ export function Meetings({ onClose }: { onClose: () => void }) {
   // On the stage: the person you picked, else whoever spoke last, else the first other person.
   const onStage =
     people.find((who) => who.identity === pinned) ??
+    others.find((who) => screenTrack(who)) ??
     others.find((who) => who.identity === lastSpeaker.current) ??
     others[0] ??
     me;
   const quality = me ? QUALITY[me.connectionQuality] : undefined;
+  const sharing = !!me?.isScreenShareEnabled;
 
   return (
     <dialog
@@ -412,6 +452,14 @@ export function Meetings({ onClose }: { onClose: () => void }) {
             </header>
 
             <div className="room-stage">
+              {sharing && (
+                <p className="room-media-error meeting-sharing" role="status">
+                  {t("You are sharing your screen")}
+                  <button onClick={() => void toggleShare()}>
+                    {t("Stop sharing")}
+                  </button>
+                </p>
+              )}
               {error && (
                 <p className="room-media-error" role="alert">
                   {t(error)}
@@ -431,7 +479,9 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                   } as CSSProperties
                 }
               >
-                {cameraTrack(onStage) ? (
+                {screenTrack(onStage) && onStage !== me ? (
+                  <ScreenView who={onStage} />
+                ) : cameraTrack(onStage) ? (
                   <CameraView who={onStage} mirror={onStage === me} />
                 ) : (
                   <Avatar who={onStage} className="room-speaker__avatar" />
@@ -467,6 +517,11 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                     {who === me ? t("You") : baseName(who.name || "") || t("Guest")}
                   </span>
                   <span className="room-tile__badges">
+                    {screenTrack(who) && (
+                      <i className="room-badge" title={t("Share screen")}>
+                        <RoomGlyph name="share" size={14} />
+                      </i>
+                    )}
                     {hands.has(who.identity) && (
                       <i
                         className="room-badge room-badge--hand"
@@ -539,7 +594,13 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                   <RoomGlyph name="chat" />
                   {unread > 0 && <b>{unread}</b>}
                 </button>
-                <button disabled aria-label={t("Share")} title={t("Coming soon")}>
+                <button
+                  aria-pressed={sharing}
+                  className={sharing ? "is-on" : ""}
+                  aria-label={t(sharing ? "Stop sharing" : "Share screen")}
+                  title={t(sharing ? "Stop sharing" : "Share screen")}
+                  onClick={() => void toggleShare()}
+                >
                   <RoomGlyph name="share" />
                 </button>
                 <button

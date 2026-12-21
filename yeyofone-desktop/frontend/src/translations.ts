@@ -3517,6 +3517,16 @@ export const translations: Record<
     es: "No se pudo levantar la mano.",
     de: "Die Hand konnte nicht gehoben werden.",
   },
+  "You are sharing your screen": {
+    fr: "Vous partagez votre écran",
+    es: "Estás compartiendo tu pantalla",
+    de: "Sie teilen Ihren Bildschirm",
+  },
+  "Couldn't share your screen.": {
+    fr: "Impossible de partager l’écran.",
+    es: "No se pudo compartir la pantalla.",
+    de: "Der Bildschirm konnte nicht geteilt werden.",
+  },
   "Call duration": {
     fr: "Durée de l’appel",
     es: "Duración de la llamada",

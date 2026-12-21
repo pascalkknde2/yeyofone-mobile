@@ -668,6 +668,11 @@
     <string name="meeting_hand_lower">Baisser la main</string>
     <string name="meeting_hand_raised">Main levée</string>
     <string name="meeting_hand_failed">Impossible de lever la main.</string>
+    <string name="meeting_share_start">Partager l’écran</string>
+    <string name="meeting_share_stop">Arrêter le partage</string>
+    <string name="meeting_share_title">Partage de votre écran</string>
+    <string name="meeting_share_you">Vous partagez votre écran</string>
+    <string name="meeting_share_failed">Impossible de partager l’écran.</string>
     <string name="meeting_more">Plus</string>
     <string name="meeting_record">Enregistrer</string>
     <string name="meeting_soon">Bientôt disponible</string>

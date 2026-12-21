@@ -87,6 +87,7 @@ struct MeetingScreen: View {
         let others = people.filter { $0 !== me }
         // On the stage: the person you picked, else whoever spoke last, else the first other person.
         let focus = people.first { ObjectIdentifier($0) == pinned }
+            ?? others.first { $0.screenTrack != nil }
             ?? others.first { ObjectIdentifier($0) == lastSpeaker }
             ?? others.first
             ?? me
@@ -151,6 +152,11 @@ struct MeetingScreen: View {
 
 private extension Participant {
     var objectIdentifier: ObjectIdentifier { ObjectIdentifier(self) }
+
+    /// What this person shares from their screen, if anything.
+    var screenTrack: VideoTrack? {
+        videoTracks.first { $0.source == .screenShareVideo && !$0.isMuted }?.track as? VideoTrack
+    }
 }
 
 /// A soft red for hang-up, like the design, rather than the alarm red used for errors.
@@ -230,7 +236,12 @@ private struct MeetingStage: View {
         let name = displayName(participant)
         ZStack(alignment: .topLeading) {
             Color(red: 0.11, green: 0.12, blue: 0.15)
-            MeetingPicture(participant: participant, isSelf: isSelf, avatar: 96)
+            if let screen = isSelf ? nil : participant.screenTrack {
+                // A shared screen is shown whole, never cropped.
+                SwiftUIVideoView(screen, layoutMode: .fit, mirrorMode: .off)
+            } else {
+                MeetingPicture(participant: participant, isSelf: isSelf, avatar: 96)
+            }
             HStack(spacing: 8) {
                 Text(verbatim: String(PbxParse.meetingInitials(name).prefix(1)))
                     .font(.system(size: 12, weight: .semibold))
