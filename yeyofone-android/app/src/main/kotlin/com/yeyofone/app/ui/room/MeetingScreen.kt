@@ -28,12 +28,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.RadioButtonChecked
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -108,6 +110,8 @@ private fun Context.has(permission: String) = ContextCompat.checkSelfPermission(
 private val AVATAR_COLORS = listOf(0xFF567A9D, 0xFF6B709D, 0xFF946E78, 0xFF5A847E, 0xFF8D8064, 0xFF697D9A)
 private val StageDark = Color(0xFF1B1F27)
 private val TileDark = Color(0xFF262A31)
+// A soft red for hang-up, like the design, rather than the alarm red used for errors.
+private val HangUp = Color(0xFFD9695F)
 
 private val Participant.key: String get() = identity?.value ?: sid.value
 
@@ -250,9 +254,11 @@ fun MeetingScreen(onClose: () -> Unit) {
                 Stage(current, onStage, Modifier.weight(1f))
                 val below = people.filter { it.key != onStage.key }
                 if (below.isNotEmpty()) {
+                    // Three across, like the design; more people scroll sideways.
+                    val tileWidth = (LocalConfiguration.current.screenWidthDp.dp - 24.dp - 20.dp) / 3
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(below, key = { it.key }) { person ->
-                            Thumb(current, person) { pinned = if (pinned == person.key) null else person.key }
+                            Thumb(current, person, tileWidth) { pinned = if (pinned == person.key) null else person.key }
                         }
                     }
                 }
@@ -326,11 +332,13 @@ private fun Stage(room: Room, person: Person, modifier: Modifier) {
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(StageDark), contentAlignment = Alignment.Center) {
         if (person.video != null) VideoView(room, person.video, mirrored = person.self) else Avatar(person, 96)
         Row(
-            Modifier.align(Alignment.TopStart).padding(12.dp).clip(CircleShape).background(Color(0x99000000)).padding(end = 12.dp),
+            Modifier.align(Alignment.TopStart).padding(12.dp).clip(CircleShape).background(Color(0x66000000)).padding(end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.padding(4.dp)) { Avatar(person, 26) }
+            Box(Modifier.padding(4.dp).size(26.dp).clip(CircleShape).background(Color(0xFFF1F1F1)), contentAlignment = Alignment.Center) {
+                Text(meetingInitials(person.name).take(1), color = Color(0xFF0F172A), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
             Text(
                 if (person.self) stringResource(R.string.meeting_you) else meetingBaseName(person.name),
                 color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
@@ -349,10 +357,10 @@ private fun MutedBadge(modifier: Modifier, size: Int) {
 
 /** A small tile under the stage; tap it to bring that person to the stage. */
 @Composable
-private fun Thumb(room: Room, person: Person, onClick: () -> Unit) {
+private fun Thumb(room: Room, person: Person, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Box(
-        Modifier.width(104.dp).height(128.dp).clip(shape).background(TileDark)
+        Modifier.width(width).height(116.dp).clip(shape).background(TileDark)
             .then(if (person.speaking) Modifier.border(BorderStroke(2.dp, AccentGreen), shape) else Modifier)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -389,18 +397,18 @@ private fun ControlBar(
     Surface(shape = RoundedCornerShape(32.dp), color = CardWhite, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             RoundButton(
-                if (microphoneOn) Icons.Filled.Mic else Icons.Filled.MicOff,
+                if (microphoneOn) Icons.Outlined.Mic else Icons.Outlined.MicOff,
                 stringResource(if (microphoneOn) R.string.meeting_mute else R.string.meeting_unmute),
                 tint = if (microphoneOn) TextPrimary else AccentRed,
                 onClick = onMicrophone,
             )
             RoundButton(
-                if (cameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                if (cameraOn) Icons.Outlined.Videocam else Icons.Outlined.VideocamOff,
                 stringResource(if (cameraOn) R.string.meeting_camera_off else R.string.meeting_camera_on),
                 tint = if (cameraOn) TextPrimary else AccentRed,
                 onClick = onCamera,
             )
-            RoundButton(Icons.Filled.FiberManualRecord, stringResource(R.string.meeting_record) + " · " + stringResource(R.string.meeting_soon), enabled = false) {}
+            RoundButton(Icons.Outlined.RadioButtonChecked, stringResource(R.string.meeting_record) + " · " + stringResource(R.string.meeting_soon), enabled = false) {}
             Box {
                 Box(
                     Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF0F172A)).clickable { menu = true },
@@ -414,7 +422,7 @@ private fun ControlBar(
                 }
             }
             Box(
-                Modifier.weight(1f).height(52.dp).clip(CircleShape).background(AccentRed).clickable(onClick = onLeave),
+                Modifier.weight(1f).height(52.dp).clip(CircleShape).background(HangUp).clickable(onClick = onLeave),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.CallEnd, stringResource(R.string.meeting_leave), tint = Color.White) }
         }
