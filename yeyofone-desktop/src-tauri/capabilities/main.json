@@ -24,6 +24,9 @@
     "allow-launch-at-login-set",
     "allow-screen-capture-access",
     "allow-screen-capture-frame",
+    "allow-meeting-recording-open",
+    "allow-meeting-recording-chunk",
+    "allow-meeting-recording-close",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

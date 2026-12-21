@@ -24,6 +24,9 @@ import {
   handReceived,
   nameReceived,
   nameText,
+  reactionReceived,
+  REACTIONS,
+  recordingName,
   shownName,
   CHAT_MAX,
   clock,
@@ -33,6 +36,7 @@ import {
   validRoom,
 } from "./meeting";
 import { needsNativeShare, startNativeShare, type NativeShare } from "./nativeShare";
+import { startRecorder, type MeetingRecorder } from "./meetingRecorder";
 import "./meetings.css";
 
 const cameraTrack = (who: Participant) => {
@@ -186,6 +190,20 @@ export function Meetings({
   const closed = useRef(false);
   const lastSpeaker = useRef<string | null>(null);
   const native = useRef<NativeShare | null>(null);
+  const [pop, setPop] = useState<"emoji" | "more" | null>(null);
+  const [reactions, setReactions] = useState<
+    { id: number; emoji: string; who: string }[]
+  >([]);
+  // Recording on this computer, and who else in the room is recording.
+  const [recording, setRecording] = useState<number | null>(null);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [recorders, setRecorders] = useState<Set<string>>(new Set());
+  const [notice, setNotice] = useState("");
+  const recorder = useRef<MeetingRecorder | null>(null);
+  const startingRecord = useRef(false);
+  const recordingNow = useRef(false);
+  recordingNow.current = recording !== null;
+  const stageLabel = useRef("");
   useEffect(() => {
     closed.current = false;
     dialog.current?.showModal?.();
@@ -193,6 +211,8 @@ export function Meetings({
     return () => {
       closed.current = true;
       native.current?.stop();
+      void recorder.current?.stop().catch(() => {});
+      recorder.current = null;
       void current.current?.disconnect();
     };
   }, []);
@@ -213,6 +233,16 @@ export function Meetings({
     );
     return () => clearInterval(timer);
   }, [room]);
+  // How long this computer has been recording.
+  useEffect(() => {
+    if (recording === null) return;
+    setRecSeconds(0);
+    const timer = setInterval(
+      () => setRecSeconds((Date.now() - recording) / 1000),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [recording]);
   useEffect(() => {
     const changed = () =>
       setFullscreen(document.fullscreenElement === dialog.current);
@@ -277,6 +307,22 @@ export function Meetings({
             topic: "hand",
           })
           .catch(() => {});
+      if (recordingNow.current)
+        void next.localParticipant
+          .publishData(new TextEncoder().encode("1"), {
+            reliable: true,
+            topic: "rec",
+          })
+          .catch(() => {});
+    });
+    // Whoever speaks from now on is part of the recording too.
+    next.on(RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === Track.Kind.Audio)
+        recorder.current?.addAudio(track.mediaStreamTrack);
+    });
+    next.on(RoomEvent.LocalTrackPublished, (publication) => {
+      if (publication.kind === Track.Kind.Audio && publication.track)
+        recorder.current?.addAudio(publication.track.mediaStreamTrack);
     });
     next.on(RoomEvent.ParticipantDisconnected, (who) => {
       setNames((all) => {
@@ -285,6 +331,12 @@ export function Meetings({
         return rest;
       });
       setHands((all) => {
+        if (!all.has(who.identity)) return all;
+        const next = new Set(all);
+        next.delete(who.identity);
+        return next;
+      });
+      setRecorders((all) => {
         if (!all.has(who.identity)) return all;
         const next = new Set(all);
         next.delete(who.identity);
@@ -326,6 +378,26 @@ export function Meetings({
         });
         return;
       }
+      if (topic === "rec") {
+        const on = handReceived(payload);
+        if (on === null || !from) return;
+        setRecorders((all) => {
+          const next = new Set(all);
+          if (on) next.add(from.identity);
+          else next.delete(from.identity);
+          return next;
+        });
+        return;
+      }
+      if (topic === "react") {
+        const emoji = reactionReceived(payload);
+        if (emoji)
+          showReaction(
+            emoji,
+            shownName(from ? namesNow.current[from.identity] : undefined, from?.name || "") || "Guest",
+          );
+        return;
+      }
       if (topic !== "chat") return;
       const text = chatReceived(payload);
       if (!text) return;
@@ -345,6 +417,7 @@ export function Meetings({
     next.on(RoomEvent.Disconnected, () => {
       if (current.current !== next) return;
       current.current = null;
+      void stopRecording();
       if (closed.current) return;
       setRoom(null);
       setError("You left the meeting.");
@@ -463,6 +536,71 @@ export function Meetings({
     setVersion((v) => v + 1);
   }
 
+  /** Show a reaction floating over the stage for a few seconds. */
+  function showReaction(emoji: string, who: string) {
+    const id = Date.now() + Math.random();
+    setReactions((all) => [...all.slice(-7), { id, emoji, who }]);
+    setTimeout(() => setReactions((all) => all.filter((r) => r.id !== id)), 3500);
+  }
+
+  async function react(emoji: string) {
+    setPop(null);
+    showReaction(emoji, "");
+    await current.current?.localParticipant
+      .publishData(new TextEncoder().encode(emoji), {
+        reliable: true,
+        topic: "react",
+      })
+      .catch(() => {});
+  }
+
+  /** Record what this computer sees and hears; everyone in the room is told. */
+  async function startRecording() {
+    const live = current.current;
+    if (!live || recorder.current || startingRecord.current) return;
+    startingRecord.current = true;
+    setPop(null);
+    setNotice("");
+    try {
+      const audio = [live.localParticipant, ...live.remoteParticipants.values()]
+        .map(
+          (who) => who.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack,
+        )
+        .filter((track): track is MediaStreamTrack => !!track);
+      recorder.current = await startRecorder({
+        name: recordingName(name, new Date()),
+        stageVideo: () =>
+          dialog.current?.querySelector<HTMLVideoElement>(".room-speaker video") ?? null,
+        stageLabel: () => stageLabel.current,
+        audio,
+      });
+      setRecording(Date.now());
+      void live.localParticipant
+        .publishData(new TextEncoder().encode("1"), { reliable: true, topic: "rec" })
+        .catch(() => {});
+    } catch {
+      setError("Couldn't record this meeting.");
+    } finally {
+      startingRecord.current = false;
+    }
+  }
+
+  async function stopRecording() {
+    const active = recorder.current;
+    if (!active) return;
+    recorder.current = null;
+    setRecording(null);
+    void current.current?.localParticipant
+      .publishData(new TextEncoder().encode("0"), { reliable: true, topic: "rec" })
+      .catch(() => {});
+    try {
+      await active.stop();
+      setNotice("Recording saved in your Downloads folder.");
+    } catch {
+      setError("Couldn't save the recording.");
+    }
+  }
+
   async function toggleHand() {
     const me = room?.localParticipant;
     if (!me) return;
@@ -520,11 +658,14 @@ export function Meetings({
     me;
   const quality = me ? QUALITY[me.connectionQuality] : undefined;
   const sharing = !!me?.isScreenShareEnabled;
+  stageLabel.current = onStage
+    ? `${nameOf(onStage) || "Guest"}${onStage === me ? " (You)" : ""}`
+    : "";
 
   return (
     <dialog
       ref={dialog}
-      className={`conference-dialog${fullscreen ? " is-fullscreen" : ""}`}
+      className={`conference-dialog meeting-dialog${fullscreen ? " is-fullscreen" : ""}`}
       aria-label={t("Video meeting")}
       onCancel={(event) => {
         event.preventDefault();
@@ -595,12 +736,37 @@ export function Meetings({
                 </button>
               </div>
             )}
-            <div className="room-stage">
+            <div className="room-stage" onClick={() => setPop(null)}>
+              <ul className="meeting-reactions" aria-live="polite">
+                {reactions.map((r) => (
+                  <li key={r.id}>
+                    <span>{r.emoji}</span>
+                    {r.who && <small>{r.who}</small>}
+                  </li>
+                ))}
+              </ul>
               {sharing && (
                 <p className="room-media-error meeting-sharing" role="status">
                   {t("You are sharing your screen")}
                   <button onClick={() => void toggleShare()}>
                     {t("Stop sharing")}
+                  </button>
+                </p>
+              )}
+              {recorders.size > 0 && (
+                <p className="room-media-error meeting-recording" role="status">
+                  <i aria-hidden="true" />
+                  {t("Someone is recording this meeting")}
+                </p>
+              )}
+              {notice && (
+                <p className="room-media-error" role="status">
+                  {t(notice)}
+                  <button
+                    aria-label={t("Dismiss notification")}
+                    onClick={() => setNotice("")}
+                  >
+                    <RoomGlyph name="close" size={16} />
                   </button>
                 </p>
               )}
@@ -699,7 +865,7 @@ export function Meetings({
               ))}
             </div>
 
-            <div className="room-controls">
+            <div className="room-controls meeting-controls">
               <div className="room-control-buttons">
                 <button
                   aria-pressed={!me.isMicrophoneEnabled}
@@ -722,7 +888,7 @@ export function Meetings({
                 <span className="room-control-sep" aria-hidden="true" />
                 <button
                   aria-pressed={panel === "people"}
-                  className={`has-count${panel === "people" ? " is-on" : ""}`}
+                  className={`has-count is-people${panel === "people" ? " is-on" : ""}`}
                   aria-label={t("Participants")}
                   title={t("Participants")}
                   aria-expanded={panel === "people"}
@@ -733,7 +899,7 @@ export function Meetings({
                 </button>
                 <button
                   aria-pressed={panel === "chat"}
-                  className={`${unread > 0 ? "has-count " : ""}${panel === "chat" ? "is-on" : ""}`}
+                  className={`is-chat ${unread > 0 ? "has-count " : ""}${panel === "chat" ? "is-on" : ""}`}
                   aria-label={t("Chat")}
                   title={t("Chat")}
                   aria-expanded={panel === "chat"}
@@ -742,15 +908,31 @@ export function Meetings({
                   <RoomGlyph name="chat" />
                   {unread > 0 && <b>{unread}</b>}
                 </button>
-                <button
-                  aria-pressed={sharing}
-                  className={sharing ? "is-on" : ""}
-                  aria-label={t(sharing ? "Stop sharing" : "Share screen")}
-                  title={t(sharing ? "Stop sharing" : "Share screen")}
-                  onClick={() => void toggleShare()}
-                >
-                  <RoomGlyph name="share" />
-                </button>
+                <span className="meeting-pop">
+                  <button
+                    className={pop === "emoji" ? "is-on" : ""}
+                    aria-label={t("Reactions")}
+                    title={t("Reactions")}
+                    aria-expanded={pop === "emoji"}
+                    onClick={() => setPop(pop === "emoji" ? null : "emoji")}
+                  >
+                    <RoomGlyph name="smile" />
+                  </button>
+                  {pop === "emoji" && (
+                    <div className="meeting-pop__menu meeting-pop__emoji" role="menu">
+                      {REACTIONS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          role="menuitem"
+                          aria-label={emoji}
+                          onClick={() => void react(emoji)}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </span>
                 <button
                   aria-pressed={hands.has(me.identity)}
                   className={hands.has(me.identity) ? "is-on" : ""}
@@ -760,6 +942,78 @@ export function Meetings({
                 >
                   <RoomGlyph name="hand" />
                 </button>
+                <button
+                  className="is-soon"
+                  disabled
+                  aria-label={t("AI assistant (coming soon)")}
+                  title={t("AI assistant (coming soon)")}
+                >
+                  <RoomGlyph name="sparkles" />
+                </button>
+                {recording === null ? (
+                  <button
+                    className="is-record"
+                    aria-label={t("Record")}
+                    title={t("Record")}
+                    onClick={() => void startRecording()}
+                  >
+                    <RoomGlyph name="record" />
+                  </button>
+                ) : (
+                  <button
+                    className="is-record is-on"
+                    aria-label={t("Stop recording")}
+                    title={t("Stop recording")}
+                    onClick={() => void stopRecording()}
+                  >
+                    <RoomGlyph name="stop" />
+                  </button>
+                )}
+                <span className="meeting-pop">
+                  <button
+                    className={pop === "more" ? "is-on" : ""}
+                    aria-label={t("More")}
+                    title={t("More")}
+                    aria-expanded={pop === "more"}
+                    onClick={() => setPop(pop === "more" ? null : "more")}
+                  >
+                    <RoomGlyph name="more" />
+                  </button>
+                  {pop === "more" && (
+                    <div className="meeting-pop__menu" role="menu">
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setPop(null);
+                          void toggleShare();
+                        }}
+                      >
+                        <RoomGlyph name="share" size={18} />
+                        {t(sharing ? "Stop sharing" : "Share screen")}
+                      </button>
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setPop(null);
+                          setView("notes");
+                        }}
+                      >
+                        <RoomGlyph name="agenda" size={18} />
+                        {t("Notes")}
+                      </button>
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setPop(null);
+                          void toggleFullscreen();
+                        }}
+                      >
+                        <RoomGlyph name={fullscreen ? "shrink" : "expand"} size={18} />
+                        {t(fullscreen ? "Exit fullscreen" : "Fullscreen")}
+                      </button>
+                    </div>
+                  )}
+                </span>
                 {quality && (
                   <span
                     className={`room-signal ${quality.tone}`}
@@ -771,6 +1025,16 @@ export function Meetings({
                   </span>
                 )}
                 <span className="room-control-sep" aria-hidden="true" />
+                {recording !== null && (
+                  <span
+                    className="meeting-rec"
+                    role="timer"
+                    aria-label={t("Recording time")}
+                  >
+                    <i aria-hidden="true" />
+                    {clock(recSeconds)}
+                  </span>
+                )}
                 <span
                   className="room-timer"
                   role="timer"
@@ -784,7 +1048,7 @@ export function Meetings({
                   title={t("Leave")}
                   onClick={leave}
                 >
-                  <RoomGlyph name="leave" />
+                  <RoomGlyph name="close" />
                 </button>
               </div>
             </div>

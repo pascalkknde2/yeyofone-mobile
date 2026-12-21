@@ -36,7 +36,12 @@ type RoomIcon =
   | "chat"
   | "signal"
   | "screen"
-  | "agenda";
+  | "agenda"
+  | "smile"
+  | "sparkles"
+  | "more"
+  | "record"
+  | "stop";
 function LiveVideo({
   stream,
   label,
@@ -147,6 +152,37 @@ export function RoomGlyph({ name, size = 22 }: { name: RoomIcon; size?: number }
           <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
         </>
       )}
+      {name === "smile" && (
+        <>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+          <line x1="9" x2="9.01" y1="9" y2="9" />
+          <line x1="15" x2="15.01" y1="9" y2="9" />
+        </>
+      )}
+      {name === "sparkles" && (
+        <>
+          <path d="M9.94 14.06 9 17l-.94-2.94a2 2 0 0 0-1.12-1.12L4 12l2.94-.94a2 2 0 0 0 1.12-1.12L9 7l.94 2.94a2 2 0 0 0 1.12 1.12L14 12l-2.94.94a2 2 0 0 0-1.12 1.12Z" />
+          <path d="M18 3v4" />
+          <path d="M20 5h-4" />
+          <path d="M18 17v4" />
+          <path d="M20 19h-4" />
+        </>
+      )}
+      {name === "more" && (
+        <>
+          <circle cx="12" cy="5" r="1" />
+          <circle cx="12" cy="12" r="1" />
+          <circle cx="12" cy="19" r="1" />
+        </>
+      )}
+      {name === "record" && (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="4" fill="currentColor" />
+        </>
+      )}
+      {name === "stop" && <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />}
       {name === "shrink" && (
         <>
           <path d="M8 3v3a2 2 0 0 1-2 2H3" />

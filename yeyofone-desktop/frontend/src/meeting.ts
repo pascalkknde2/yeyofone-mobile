@@ -121,3 +121,29 @@ export const notesKey = (room: string) =>
 /** Notes cut to the limit. */
 export const clipNotes = (text: string) =>
   Array.from(text).slice(0, NOTES_MAX).join("");
+
+/** The reactions on offer. Only these are shown when received, so nobody can send arbitrary text this way. */
+export const REACTIONS = ["👍", "👏", "❤️", "😂", "😮", "🎉"] as const;
+
+/** What arrived on the reaction channel: one of the offered reactions, or null for anything else. */
+export function reactionReceived(bytes: Uint8Array): string | null {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return (REACTIONS as readonly string[]).includes(text) ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The file name for a recording of a room started at a moment: room-20261220-153045. */
+export function recordingName(room: string, at: Date) {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const slug =
+    room
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "meeting";
+  return `${slug}-${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}`;
+}
