@@ -4,6 +4,7 @@ mod ai;
 mod lifecycle;
 mod pbx;
 mod recording_cloud;
+mod screen_share;
 use recording_cloud::recording_cloud_command;
 
 struct Runtime {
@@ -205,7 +206,9 @@ fn main() {
             pbx_command,
             quit_app,
             launch_at_login_status,
-            launch_at_login_set
+            launch_at_login_set,
+            screen_share::screen_capture_access,
+            screen_share::screen_capture_frame
         ])
         .build(tauri::generate_context!())
         .expect("Desktop runtime failed");

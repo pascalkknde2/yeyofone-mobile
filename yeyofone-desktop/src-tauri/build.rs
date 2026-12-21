@@ -18,6 +18,8 @@ fn main() {
             "quit_app",
             "launch_at_login_status",
             "launch_at_login_set",
+            "screen_capture_access",
+            "screen_capture_frame",
         ]),
     ))
     .expect("Tauri build configuration failed");

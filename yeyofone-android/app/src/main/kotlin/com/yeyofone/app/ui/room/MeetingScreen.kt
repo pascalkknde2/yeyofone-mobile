@@ -345,6 +345,9 @@ fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
                     ?: others.firstOrNull { it.key == lastSpeaker }
                     ?: others.firstOrNull()
                     ?: people.first()
+                // Someone starting to share takes the stage, even from a person you had picked.
+                val sharer = others.firstOrNull { it.screen != null }?.key
+                LaunchedEffect(sharer) { if (sharer != null) pinned = null }
                 val microphoneOn = me.isMicrophoneEnabled
                 val cameraOn = me.isCameraEnabled
 
