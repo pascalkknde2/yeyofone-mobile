@@ -112,4 +112,12 @@ class PbxModelsTest {
         assertNull(meetingHandReceived("11".toByteArray()))
         assertNull(meetingHandReceived(ByteArray(0)))
     }
+
+    @Test
+    fun `meeting notes are kept per room and cut to a limit`() {
+        assertEquals(meetingNotesKey(" Weekly Sync "), meetingNotesKey("weekly sync"))
+        assertFalse(meetingNotesKey("a") == meetingNotesKey("b"))
+        assertEquals(MEETING_NOTES_MAX, meetingClipNotes("a".repeat(MEETING_NOTES_MAX + 10)).length)
+        assertEquals("short", meetingClipNotes("short"))
+    }
 }

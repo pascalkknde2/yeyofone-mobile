@@ -28,4 +28,5 @@ check(PbxParse.meetingClock(0) == "00:00" && PbxParse.meetingClock(265) == "04:2
 check(PbxParse.chatText("  hello  ") == "hello" && PbxParse.chatText("   ") == nil && PbxParse.chatText("a" + String(repeating: "b", count: 600))?.count == PbxParse.chatMax, "chat text")
 check(PbxParse.chatReceived(Data(" hi ".utf8)) == "hi" && PbxParse.chatReceived(Data([0xff, 0xfe, 0xfd])) == nil && PbxParse.chatReceived(Data()) == nil, "chat received")
 check(PbxParse.handReceived(Data("1".utf8)) == true && PbxParse.handReceived(Data("0".utf8)) == false && PbxParse.handReceived(Data("2".utf8)) == nil && PbxParse.handReceived(Data("11".utf8)) == nil && PbxParse.handReceived(Data()) == nil, "hand channel")
+check(PbxParse.notesKey(" Weekly Sync ") == PbxParse.notesKey("weekly sync") && PbxParse.notesKey("a") != PbxParse.notesKey("b") && PbxParse.clipNotes(String(repeating: "a", count: PbxParse.notesMax + 10)).count == PbxParse.notesMax && PbxParse.clipNotes("short") == "short", "notes")
 print("ok")

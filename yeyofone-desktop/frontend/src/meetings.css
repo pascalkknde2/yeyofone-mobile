@@ -204,3 +204,48 @@
   color: #fff;
   background: #d9695f;
 }
+
+/* Private notes: a page over the stage, with room left for the header and the controls. */
+.room-meeting.is-notes .room-strip {
+  display: none;
+}
+.meeting-notes {
+  position: absolute;
+  z-index: 2;
+  inset: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 72px 28px 100px;
+  border-radius: 20px;
+  background: #22252c;
+}
+.meeting-notes p {
+  margin: 0;
+  font-size: 13px;
+  color: #aab2c0;
+}
+.meeting-notes textarea {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  padding: 14px 16px;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  font: inherit;
+  line-height: 1.5;
+  color: #fff;
+  background: #15171c;
+}
+.meeting-notes button {
+  align-self: flex-end;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 600;
+  color: #fff;
+  background: #2563eb;
+}
+.meeting-notes button:disabled {
+  opacity: 0.4;
+}
