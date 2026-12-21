@@ -666,6 +666,11 @@
     <string name="meeting_hand_lower">Lower hand</string>
     <string name="meeting_hand_raised">Hand raised</string>
     <string name="meeting_hand_failed">Couldn\'t raise your hand.</string>
+    <string name="meeting_share_start">Share screen</string>
+    <string name="meeting_share_stop">Stop sharing</string>
+    <string name="meeting_share_title">Sharing your screen</string>
+    <string name="meeting_share_you">You are sharing your screen</string>
+    <string name="meeting_share_failed">Couldn\'t share your screen.</string>
     <string name="meeting_more">More</string>
     <string name="meeting_record">Record</string>
     <string name="meeting_soon">Coming soon</string>
