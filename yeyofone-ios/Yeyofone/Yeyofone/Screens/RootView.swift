@@ -63,7 +63,7 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: store.heldCall?.id)
         .toast(Bindable(store).notice)
-        .fullScreenCover(isPresented: Bindable(store).teamRoomOpen) { MeetingScreen() }
+        .fullScreenCover(isPresented: Bindable(store).teamRoomOpen) { MeetingScreen(myName: store.accounts.first?.displayName ?? "") }
         // A call takes over the screen, so the room closes (and releases the camera and mic).
         .onChange(of: store.incomingCall?.id) { _, id in if id != nil { store.teamRoomOpen = false } }
         .onChange(of: store.activeCall?.id) { _, id in if id != nil { store.teamRoomOpen = false } }

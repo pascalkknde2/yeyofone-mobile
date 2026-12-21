@@ -670,6 +670,9 @@
     <string name="meeting_share_title">Bildschirm wird geteilt</string>
     <string name="meeting_share_you">Sie teilen Ihren Bildschirm</string>
     <string name="meeting_share_failed">Der Bildschirm konnte nicht geteilt werden.</string>
+    <string name="meeting_notes">Notizen</string>
+    <string name="meeting_notes_hint">Notizen hier schreiben</string>
+    <string name="meeting_notes_private">Nur Sie sehen Ihre Notizen. Sie bleiben auf diesem Gerät.</string>
     <string name="meeting_more">Mehr</string>
     <string name="meeting_record">Aufnehmen</string>
     <string name="meeting_soon">Bald verfügbar</string>

@@ -673,6 +673,9 @@
     <string name="meeting_share_title">Partage de votre écran</string>
     <string name="meeting_share_you">Vous partagez votre écran</string>
     <string name="meeting_share_failed">Impossible de partager l’écran.</string>
+    <string name="meeting_notes">Notes</string>
+    <string name="meeting_notes_hint">Écrivez vos notes ici</string>
+    <string name="meeting_notes_private">Vous seul voyez vos notes. Elles restent sur cet appareil.</string>
     <string name="meeting_more">Plus</string>
     <string name="meeting_record">Enregistrer</string>
     <string name="meeting_soon">Bientôt disponible</string>

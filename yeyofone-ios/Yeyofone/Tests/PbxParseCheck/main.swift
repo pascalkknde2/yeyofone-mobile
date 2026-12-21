@@ -28,4 +28,8 @@ check(PbxParse.meetingClock(0) == "00:00" && PbxParse.meetingClock(265) == "04:2
 check(PbxParse.chatText("  hello  ") == "hello" && PbxParse.chatText("   ") == nil && PbxParse.chatText("a" + String(repeating: "b", count: 600))?.count == PbxParse.chatMax, "chat text")
 check(PbxParse.chatReceived(Data(" hi ".utf8)) == "hi" && PbxParse.chatReceived(Data([0xff, 0xfe, 0xfd])) == nil && PbxParse.chatReceived(Data()) == nil, "chat received")
 check(PbxParse.handReceived(Data("1".utf8)) == true && PbxParse.handReceived(Data("0".utf8)) == false && PbxParse.handReceived(Data("2".utf8)) == nil && PbxParse.handReceived(Data("11".utf8)) == nil && PbxParse.handReceived(Data()) == nil, "hand channel")
+check(PbxParse.nameText("  Sarah Ndion · 1005 ") == "Sarah Ndion · 1005" && PbxParse.nameText("   ") == nil && PbxParse.nameText(String(repeating: "é", count: 70))?.count == PbxParse.nameMax, "name text")
+check(PbxParse.nameReceived(Data(" Sam ".utf8)) == "Sam" && PbxParse.nameReceived(Data([0xff, 0xfe])) == nil && PbxParse.nameReceived(Data()) == nil, "name received")
+check(PbxParse.shownName("Sarah Ndion · 1005", own: "meet1005") == "Sarah Ndion" && PbxParse.shownName(nil, own: "meet1005") == "meet1005" && PbxParse.shownName("  ", own: "Sam · 1002") == "Sam", "shown name")
+check(PbxParse.notesKey(" Weekly Sync ") == PbxParse.notesKey("weekly sync") && PbxParse.notesKey("a") != PbxParse.notesKey("b") && PbxParse.clipNotes(String(repeating: "a", count: PbxParse.notesMax + 10)).count == PbxParse.notesMax && PbxParse.clipNotes("short") == "short", "notes")
 print("ok")

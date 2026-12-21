@@ -16,10 +16,15 @@ import { useLanguage } from "./i18n";
 import { useCalls } from "./useCalls";
 import { RoomGlyph } from "./ConferenceRoom";
 import {
-  baseName,
   chatReceived,
   chatText,
+  clipNotes,
+  NOTES_MAX,
+  notesKey,
   handReceived,
+  nameReceived,
+  nameText,
+  shownName,
   CHAT_MAX,
   clock,
   colorOf,
@@ -101,13 +106,21 @@ function Sound({ who }: { who: Participant }) {
   return <audio ref={element} autoPlay />;
 }
 
-function Avatar({ who, className }: { who: Participant; className: string }) {
+function Avatar({
+  who,
+  name,
+  className,
+}: {
+  who: Participant;
+  name: string;
+  className: string;
+}) {
   return (
     <span
       className={className}
       style={{ "--participant-color": colorOf(who.identity) } as CSSProperties}
     >
-      {initialsOf(who.name || "")}
+      {initialsOf(name)}
     </span>
   );
 }
@@ -119,7 +132,13 @@ const QUALITY: Record<string, { text: string; tone: string }> = {
   [ConnectionQuality.Lost]: { text: "Connection: lost", tone: "lost" },
 };
 
-export function Meetings({ onClose }: { onClose: () => void }) {
+export function Meetings({
+  onClose,
+  myName = "",
+}: {
+  onClose: () => void;
+  myName?: string;
+}) {
   const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
@@ -138,9 +157,27 @@ export function Meetings({ onClose }: { onClose: () => void }) {
   >([]);
   const [unread, setUnread] = useState(0);
   const [draft, setDraft] = useState("");
+  // Private notes for this room: kept on this device, never sent to anyone.
+  const [view, setView] = useState<"meeting" | "notes">("meeting");
+  const [notes, setNotes] = useState("");
+  const [copied, setCopied] = useState(false);
   // Who has a hand up, by identity. Hands travel over the data channel like chat.
   const [hands, setHands] = useState<Set<string>>(new Set());
   const myHand = useRef(false);
+  // Who we have already heard a name from; a new one gets our own name back, so a late joiner whose first announcement arrived too early is still seen.
+  const heardFrom = useRef(new Set<string>());
+  // Names people announced over the data channel, by identity; the PBX name is the fallback.
+  const [names, setNames] = useState<Record<string, string>>({});
+  const namesNow = useRef(names);
+  namesNow.current = names;
+  const myAnnounced = nameText(myName);
+  const myAnnouncedNow = useRef<string | null>(null);
+  myAnnouncedNow.current = myAnnounced;
+  const nameOf = (who: Participant) =>
+    shownName(
+      who === room?.localParticipant ? (myAnnounced ?? undefined) : names[who.identity],
+      who.name || "",
+    );
   const [chatError, setChatError] = useState(false);
   const chatEnd = useRef<HTMLLIElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -207,6 +244,7 @@ export function Meetings({ onClose }: { onClose: () => void }) {
     if (!validRoom(name) || joining) return;
     setJoining(true);
     setError("");
+    heardFrom.current = new Set();
     const next = new Room({ adaptiveStream: true, dynacast: true });
     current.current = next;
     const changed = () => setVersion((v) => v + 1);
@@ -225,6 +263,13 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       next.on(kind, changed);
     // Someone who joins late learns about a hand that is already up.
     next.on(RoomEvent.ParticipantConnected, () => {
+      if (myAnnouncedNow.current)
+        void next.localParticipant
+          .publishData(new TextEncoder().encode(myAnnouncedNow.current), {
+            reliable: true,
+            topic: "name",
+          })
+          .catch(() => {});
       if (myHand.current)
         void next.localParticipant
           .publishData(new TextEncoder().encode("1"), {
@@ -234,6 +279,11 @@ export function Meetings({ onClose }: { onClose: () => void }) {
           .catch(() => {});
     });
     next.on(RoomEvent.ParticipantDisconnected, (who) => {
+      setNames((all) => {
+        if (!(who.identity in all)) return all;
+        const { [who.identity]: _gone, ...rest } = all;
+        return rest;
+      });
       setHands((all) => {
         if (!all.has(who.identity)) return all;
         const next = new Set(all);
@@ -248,6 +298,23 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       changed();
     });
     next.on(RoomEvent.DataReceived, (payload, from, _kind, topic) => {
+      if (topic === "name") {
+        const announced = nameReceived(payload);
+        if (announced && from) {
+          setNames((all) => ({ ...all, [from.identity]: announced }));
+          if (!heardFrom.current.has(from.identity)) {
+            heardFrom.current.add(from.identity);
+            if (myAnnouncedNow.current)
+              void next.localParticipant
+                .publishData(new TextEncoder().encode(myAnnouncedNow.current), {
+                  reliable: true,
+                  topic: "name",
+                })
+                .catch(() => {});
+          }
+        }
+        return;
+      }
       if (topic === "hand") {
         const up = handReceived(payload);
         if (up === null || !from) return;
@@ -267,7 +334,7 @@ export function Meetings({ onClose }: { onClose: () => void }) {
           ...all,
           {
             id: Date.now() + Math.random(),
-            from: baseName(from?.name || "") || "Guest",
+            from: shownName(from ? namesNow.current[from.identity] : undefined, from?.name || "") || "Guest",
             text,
             mine: false,
           },
@@ -288,6 +355,18 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       await next.connect(pass.url, pass.token);
       if (closed.current) return void next.disconnect();
       setRoom(next);
+      if (myAnnouncedNow.current)
+        void next.localParticipant
+          .publishData(new TextEncoder().encode(myAnnouncedNow.current), {
+            reliable: true,
+            topic: "name",
+          })
+          .catch(() => {});
+      try {
+        setNotes(clipNotes(localStorage.getItem(notesKey(name)) ?? ""));
+      } catch {
+        setNotes("");
+      }
       // Join even without a camera or microphone, and say which one failed.
       try {
         await next.localParticipant.setMicrophoneEnabled(true);
@@ -331,6 +410,26 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       setDraft("");
     } catch {
       setChatError(true);
+    }
+  }
+
+  function writeNotes(text: string) {
+    const clipped = clipNotes(text);
+    setNotes(clipped);
+    setCopied(false);
+    try {
+      localStorage.setItem(notesKey(name), clipped);
+    } catch {
+      /* A full or blocked store just means the notes are not kept. */
+    }
+  }
+
+  async function copyNotes() {
+    try {
+      await navigator.clipboard.writeText(notes);
+      setCopied(true);
+    } catch {
+      setCopied(false);
     }
   }
 
@@ -434,7 +533,7 @@ export function Meetings({ onClose }: { onClose: () => void }) {
     >
       {room && me && onStage ? (
         <div className={`room ${panelOpen ? "" : "room--panel-hidden"}`}>
-          <section className="room-meeting">
+          <section className={`room-meeting${view === "notes" ? " is-notes" : ""}`}>
             <header className="room-header">
               <div className="room-title">
                 <h2>{name.trim()}</h2>
@@ -445,10 +544,18 @@ export function Meetings({ onClose }: { onClose: () => void }) {
               </div>
               <div className="room-header-tools">
                 <div className="room-tabs" role="group" aria-label={t("View")}>
-                  <button disabled title={t("Coming soon")}>
+                  <button
+                    className={view === "notes" ? "selected" : ""}
+                    aria-pressed={view === "notes"}
+                    onClick={() => setView("notes")}
+                  >
                     {t("Notes")}
                   </button>
-                  <button className="selected" aria-pressed="true">
+                  <button
+                    className={view === "meeting" ? "selected" : ""}
+                    aria-pressed={view === "meeting"}
+                    onClick={() => setView("meeting")}
+                  >
                     {t("Meeting")}
                   </button>
                 </div>
@@ -472,6 +579,22 @@ export function Meetings({ onClose }: { onClose: () => void }) {
               </div>
             </header>
 
+            {view === "notes" && (
+              <div className="meeting-notes">
+                <p>{t("Only you can see your notes. They stay on this device.")}</p>
+                <textarea
+                  autoFocus
+                  value={notes}
+                  maxLength={NOTES_MAX}
+                  placeholder={t("Write your notes here")}
+                  aria-label={t("Notes")}
+                  onChange={(event) => writeNotes(event.target.value)}
+                />
+                <button disabled={!notes} onClick={() => void copyNotes()}>
+                  {t(copied ? "Copied" : "Copy notes")}
+                </button>
+              </div>
+            )}
             <div className="room-stage">
               {sharing && (
                 <p className="room-media-error meeting-sharing" role="status">
@@ -505,10 +628,10 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                 ) : cameraTrack(onStage) ? (
                   <CameraView who={onStage} mirror={onStage === me} />
                 ) : (
-                  <Avatar who={onStage} className="room-speaker__avatar" />
+                  <Avatar who={onStage} name={nameOf(onStage)} className="room-speaker__avatar" />
                 )}
                 <span className="room-speaker__name">
-                  {baseName(onStage.name || "") || t("Guest")}
+                  {nameOf(onStage) || t("Guest")}
                   {onStage === me && ` (${t("You")})`}
                   {hands.has(onStage.identity) && " ✋"}
                 </span>
@@ -523,7 +646,7 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                   style={
                     { "--participant-color": colorOf(who.identity) } as CSSProperties
                   }
-                  aria-label={`${t("Show on stage")}: ${baseName(who.name || "") || t("Guest")}`}
+                  aria-label={`${t("Show on stage")}: ${nameOf(who) || t("Guest")}`}
                   aria-pressed={who === onStage}
                   onClick={() =>
                     setPinned(pinned === who.identity ? null : who.identity)
@@ -532,10 +655,14 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                   {cameraTrack(who) ? (
                     <CameraView who={who} mirror={who === me} />
                   ) : (
-                    <Avatar who={who} className="room-tile__avatar" />
+                    <Avatar who={who} name={nameOf(who)} className="room-tile__avatar" />
                   )}
                   <span className="room-tile__name">
-                    {who === me ? t("You") : baseName(who.name || "") || t("Guest")}
+                    {who === me
+                      ? myAnnounced
+                        ? `${nameOf(who)} (${t("You")})`
+                        : t("You")
+                      : nameOf(who) || t("Guest")}
                   </span>
                   <span className="room-tile__badges">
                     {screenTrack(who) && (
@@ -690,10 +817,10 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                   <ul className="room-roster">
                     {people.map((who) => (
                       <li key={who.identity}>
-                        <Avatar who={who} className="room-roster__avatar" />
+                        <Avatar who={who} name={nameOf(who)} className="room-roster__avatar" />
                         <div>
                           <strong>
-                            {baseName(who.name || "") || t("Guest")}
+                            {nameOf(who) || t("Guest")}
                             {who === me && ` (${t("You")})`}
                           </strong>
                           <small>

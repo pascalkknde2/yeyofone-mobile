@@ -3527,6 +3527,21 @@ export const translations: Record<
     es: "No se pudo compartir la pantalla.",
     de: "Der Bildschirm konnte nicht geteilt werden.",
   },
+  "Only you can see your notes. They stay on this device.": {
+    fr: "Vous seul voyez vos notes. Elles restent sur cet appareil.",
+    es: "Solo tú ves tus notas. Se quedan en este dispositivo.",
+    de: "Nur Sie sehen Ihre Notizen. Sie bleiben auf diesem Gerät.",
+  },
+  "Write your notes here": {
+    fr: "Écrivez vos notes ici",
+    es: "Escribe tus notas aquí",
+    de: "Notizen hier schreiben",
+  },
+  "Copy notes": {
+    fr: "Copier les notes",
+    es: "Copiar notas",
+    de: "Notizen kopieren",
+  },
   "Call duration": {
     fr: "Durée de l’appel",
     es: "Duración de la llamada",

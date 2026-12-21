@@ -190,6 +190,26 @@ enum PbxParse {
         String(data: data, encoding: .utf8).flatMap(chatText)
     }
 
+    /// The longest announced name, in characters.
+    static let nameMax = 60
+
+    /// A name ready to announce: trimmed and cut to the limit, or nil when it is empty.
+    static func nameText(_ raw: String) -> String? {
+        let text = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(nameMax))
+        return text.isEmpty ? nil : text
+    }
+
+    /// What arrived on the name channel, or nil when it is empty or not text.
+    static func nameReceived(_ data: Data) -> String? {
+        String(data: data, encoding: .utf8).flatMap(nameText)
+    }
+
+    /// The name to show: the announced one, else the participant's own, without its extension.
+    static func shownName(_ announced: String?, own: String) -> String {
+        let base = meetingBaseName(announced ?? "")
+        return base.isEmpty ? meetingBaseName(own) : base
+    }
+
     /// What arrived on the hand channel: true for a raised hand, false for a lowered one, nil for anything else.
     static func handReceived(_ data: Data) -> Bool? {
         guard data.count == 1 else { return nil }
@@ -199,6 +219,17 @@ enum PbxParse {
         default: return nil
         }
     }
+
+    /// The longest private note, in characters.
+    static let notesMax = 20000
+
+    /// Where a room's private notes are kept: the same name rule the PBX uses for the room.
+    static func notesKey(_ room: String) -> String {
+        "yeyofone.meeting.notes." + room.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    /// Notes cut to the limit.
+    static func clipNotes(_ text: String) -> String { String(text.prefix(notesMax)) }
 
     /// 04:25 for 265 seconds, 1:02:03 after an hour.
     static func meetingClock(_ seconds: Int) -> String {
