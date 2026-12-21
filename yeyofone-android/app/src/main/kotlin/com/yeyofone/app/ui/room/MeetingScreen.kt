@@ -233,7 +233,12 @@ fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
                 is RoomEvent.DataReceived -> if (event.topic == "name") {
                     val announced = meetingNameReceived(event.data)
                     val who = event.participant
-                    if (announced != null && who != null) names = names + (who.key to announced)
+                    if (announced != null && who != null) {
+                        // A name from someone new gets ours back, in case our first one arrived before they knew us.
+                        val firstTime = who.key !in names
+                        names = names + (who.key to announced)
+                        if (firstTime && myAnnounced != null) launch { current.localParticipant.publishData(myAnnounced.toByteArray(), DataPublishReliability.RELIABLE, "name") }
+                    }
                 } else if (event.topic == "hand") {
                     val up = meetingHandReceived(event.data)
                     val who = event.participant

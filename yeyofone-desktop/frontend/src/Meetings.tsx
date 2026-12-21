@@ -163,6 +163,8 @@ export function Meetings({
   // Who has a hand up, by identity. Hands travel over the data channel like chat.
   const [hands, setHands] = useState<Set<string>>(new Set());
   const myHand = useRef(false);
+  // Who we have already heard a name from; a new one gets our own name back, so a late joiner whose first announcement arrived too early is still seen.
+  const heardFrom = useRef(new Set<string>());
   // Names people announced over the data channel, by identity; the PBX name is the fallback.
   const [names, setNames] = useState<Record<string, string>>({});
   const namesNow = useRef(names);
@@ -239,6 +241,7 @@ export function Meetings({
     if (!validRoom(name) || joining) return;
     setJoining(true);
     setError("");
+    heardFrom.current = new Set();
     const next = new Room({ adaptiveStream: true, dynacast: true });
     current.current = next;
     const changed = () => setVersion((v) => v + 1);
@@ -294,8 +297,19 @@ export function Meetings({
     next.on(RoomEvent.DataReceived, (payload, from, _kind, topic) => {
       if (topic === "name") {
         const announced = nameReceived(payload);
-        if (announced && from)
+        if (announced && from) {
           setNames((all) => ({ ...all, [from.identity]: announced }));
+          if (!heardFrom.current.has(from.identity)) {
+            heardFrom.current.add(from.identity);
+            if (myAnnouncedNow.current)
+              void next.localParticipant
+                .publishData(new TextEncoder().encode(myAnnouncedNow.current), {
+                  reliable: true,
+                  topic: "name",
+                })
+                .catch(() => {});
+          }
+        }
         return;
       }
       if (topic === "hand") {

@@ -458,7 +458,12 @@ final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
     nonisolated func room(_ room: Room, participant: RemoteParticipant?, didReceiveData data: Data, forTopic topic: String, encryptionType: EncryptionType) {
         if topic == "name" {
             guard let announced = PbxParse.nameReceived(data), let who = participant?.identity?.stringValue else { return }
-            Task { @MainActor in names[who] = announced }
+            Task { @MainActor in
+                // A name from someone new gets ours back, in case our first one arrived before they knew us.
+                let firstTime = names[who] == nil
+                names[who] = announced
+                if firstTime, let myName { try? await room.localParticipant.publish(data: Data(myName.utf8), options: DataPublishOptions(topic: "name", reliable: true)) }
+            }
             return
         }
         if topic == "hand" {
