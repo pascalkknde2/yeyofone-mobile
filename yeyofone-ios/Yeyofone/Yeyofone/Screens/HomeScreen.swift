@@ -14,7 +14,7 @@ struct HomeScreen: View {
         let account = store.primaryAccount
         let dnd = account.map { store.preferences(for: $0.id).doNotDisturb } ?? false
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 14) {
                 header(name: account?.displayName ?? "YeyoFone", extensionNumber: account?.username, online: store.isPrimaryRegistered, doNotDisturb: dnd)
 
                 if let account, let state = store.forwardingState(for: account.id), state.enabled, let destination = state.destination {
@@ -39,7 +39,7 @@ struct HomeScreen: View {
                 SearchBar { store.select(.keypad) }
                     .padding(.horizontal, 20)
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
                     SectionHeader(title: "Favorites", action: "Edit") { store.select(.contacts) }
                     favoritesStrip
                 }
@@ -56,7 +56,7 @@ struct HomeScreen: View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(name)
-                    .appFont(size: 26, weight: .bold)
+                    .appFont(size: 24, weight: .bold)
                     .tracking(-0.5)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
@@ -72,7 +72,7 @@ struct HomeScreen: View {
                 }
             }
             Spacer(minLength: 16)
-            InitialsAvatar(name: name, size: 52, fontSize: 16, background: Palette.glass, foreground: Palette.accentBlue)
+            InitialsAvatar(name: name, size: 46, fontSize: 15, background: Palette.glass, foreground: Palette.accentBlue)
                 .overlay(Circle().stroke(Palette.borderLight, lineWidth: 2))
                 .overlay(alignment: .bottomTrailing) {
                     Circle()
@@ -82,7 +82,7 @@ struct HomeScreen: View {
                 }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 16)
+        .padding(.top, 4)
     }
 
     private static let favoriteTints: [(foreground: Color, background: Color)] = [
@@ -93,19 +93,23 @@ struct HomeScreen: View {
     ]
 
     private var favoritesStrip: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 16) {
+        // Four and a half people fit across, so the edge of the next one says "scroll".
+        let pitch = (UIScreen.main.bounds.width - 20) / 4.5
+        let itemWidth = pitch - 12
+        let circle = min(64, itemWidth)
+        return ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 12) {
                 ForEach(Array(store.contacts.filter(\.favorite).enumerated()), id: \.element.id) { index, contact in
                     let tint = Self.favoriteTints[index % Self.favoriteTints.count]
                     Button { store.startCall(to: contact.number) } label: {
                         VStack(spacing: 7) {
-                            InitialsAvatar(name: contact.displayName, size: 64, fontSize: 18, background: tint.background, foreground: tint.foreground)
+                            InitialsAvatar(name: contact.displayName, size: circle, fontSize: 18, background: tint.background, foreground: tint.foreground)
                             Text(contact.displayName)
                                 .appFont(size: 12, weight: .semibold)
                                 .foregroundStyle(Palette.textPrimary)
                                 .lineLimit(1)
                         }
-                        .frame(width: 72)
+                        .frame(width: itemWidth)
                     }
                     .buttonStyle(PressScaleStyle())
                 }
@@ -114,12 +118,13 @@ struct HomeScreen: View {
                         Image(systemName: "plus")
                             .appFont(size: 18)
                             .foregroundStyle(Palette.textSecondary)
-                            .frame(width: 64, height: 64)
+                            .frame(width: circle, height: circle)
                             .overlay(Circle().stroke(Palette.borderLight, lineWidth: 1.5))
                         Text("Add")
                             .appFont(size: 12)
                             .foregroundStyle(Palette.textSecondary)
                     }
+                    .frame(width: itemWidth)
                 }
                 .buttonStyle(PressScaleStyle())
             }
@@ -130,18 +135,24 @@ struct HomeScreen: View {
 
     @ViewBuilder
     private var recentCalls: some View {
-        let calls = Array(store.history.prefix(3))
+        let calls = Array(store.history.prefix(6))
         if calls.isEmpty {
             Text("No recent calls")
                 .foregroundStyle(Palette.textSecondary)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
         } else {
-            VStack(spacing: 10) {
-                ForEach(calls) { call in
+            VStack(spacing: 0) {
+                ForEach(Array(calls.enumerated()), id: \.element.id) { index, call in
                     RecentCallRow(call: call) { store.startCall(to: call.number) }
+                    if index < calls.count - 1 {
+                        Divider().padding(.leading, 70)
+                    }
                 }
             }
+            .background(RoundedRectangle(cornerRadius: 20).fill(Palette.glass))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Palette.borderLight.opacity(0.6), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
             .padding(.horizontal, 20)
         }
     }
@@ -179,7 +190,7 @@ private struct AccountStatusCard: View {
             Image("PremiumBird")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 44, height: 44)
+                .frame(width: 36, height: 36)
                 .padding(.trailing, 14)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
@@ -189,7 +200,7 @@ private struct AccountStatusCard: View {
                     .textCase(.uppercase)
                     .foregroundStyle(.white.opacity(0.75))
                 (account.map { Text("Extension \($0.username)") } ?? Text("Add account"))
-                    .appFont(size: 18, weight: .bold)
+                    .appFont(size: 17, weight: .bold)
                     .foregroundStyle(.white)
                     .lineLimit(1)
             }
@@ -209,8 +220,8 @@ private struct AccountStatusCard: View {
                 .buttonStyle(PressScaleStyle())
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 18)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [Color(hex: 0x3B82F6), Color(hex: 0x1D4ED8)], startPoint: .topLeading, endPoint: .bottomTrailing))
         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -235,10 +246,9 @@ private struct SearchBar: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 16)
+            .padding(.vertical, 14)
             .background(RoundedRectangle(cornerRadius: 20).fill(Palette.glass))
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(Palette.borderLight, lineWidth: 1))
-            .shadow(color: .black.opacity(0.08), radius: 6, y: 3)
         }
         .buttonStyle(PressScaleStyle())
     }
@@ -260,7 +270,7 @@ private struct SectionHeader: View {
                     .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(Palette.accentBlue)
                     // At least 44 pt to tap, though the word itself is small.
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: 44, minHeight: 36)
                     .contentShape(Rectangle())
             }
         }
@@ -278,11 +288,11 @@ private struct RecentCallRow: View {
         Button(action: onCall) {
             HStack(spacing: 14) {
                 Image(systemName: call.callType.arrowIcon)
-                    .appFont(size: 18, weight: .bold)
+                    .appFont(size: 17, weight: .bold)
                     .foregroundStyle(tint)
-                    .frame(width: 46, height: 46)
+                    .frame(width: 42, height: 42)
                     .background(Circle().fill(missed ? Palette.dangerLight : Palette.successLight))
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(call.contactName)
                         .appFont(size: 15, weight: .bold)
                         .foregroundStyle(Palette.textPrimary)
@@ -293,15 +303,12 @@ private struct RecentCallRow: View {
                 }
                 Spacer(minLength: 0)
                 Text(verbatim: call.timestamp.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
-                    .appFont(size: 12, weight: .semibold)
+                    .appFont(size: 13, weight: .semibold)
                     .foregroundStyle(Palette.textSecondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Palette.backgroundGray))
             }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Palette.glass))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Palette.borderLight.opacity(0.6), lineWidth: 1))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Call back")

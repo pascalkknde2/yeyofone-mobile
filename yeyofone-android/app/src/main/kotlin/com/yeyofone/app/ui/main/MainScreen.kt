@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.CallMissed
 import androidx.compose.material.icons.filled.PhoneForwarded
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +97,7 @@ fun MainScreen(
         LazyColumn(
             Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
             contentPadding = PaddingValues(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { MainHeader(primaryAccount?.displayName ?: stringResource(R.string.app_name), primaryAccount?.username, isRegistered, doNotDisturb) }
             // FWD-04: a persistent reminder on the main screen, not only in Settings, so a user
@@ -120,7 +122,7 @@ fun MainScreen(
                 SearchBar(onKeypad, Modifier.padding(horizontal = 20.dp))
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SectionHeader(stringResource(R.string.dashboard_accounts), stringResource(R.string.dashboard_edit), onContacts)
                     ContactStrip(favoriteContacts, onCallContact, onAddContact)
                 }
@@ -136,8 +138,13 @@ fun MainScreen(
                 }
             } else {
                 item {
-                    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        recentCalls.take(3).forEach { call -> RecentCallRow(call, { onCallBack(call) }) }
+                    val shape = RoundedCornerShape(20.dp)
+                    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(shape).background(GlassCard).border(1.dp, BorderLight.copy(alpha = 0.6f), shape)) {
+                        val shown = recentCalls.take(6)
+                        shown.forEachIndexed { index, call ->
+                            RecentCallRow(call, { onCallBack(call) })
+                            if (index < shown.lastIndex) HorizontalDivider(Modifier.padding(start = 70.dp), color = BorderLight.copy(alpha = 0.6f))
+                        }
                     }
                 }
             }
@@ -148,14 +155,14 @@ fun MainScreen(
 @Composable
 private fun MainHeader(name: String, extension: String?, online: Boolean, doNotDisturb: Boolean) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
             Text(
                 name,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = TextPrimary,
@@ -170,7 +177,7 @@ private fun MainHeader(name: String, extension: String?, online: Boolean, doNotD
                 )
             }
         }
-        Box(Modifier.size(52.dp).background(GlassCard, CircleShape).border(2.dp, BorderLight, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(46.dp).background(GlassCard, CircleShape).border(2.dp, BorderLight, CircleShape), contentAlignment = Alignment.Center) {
             Text(name.initials(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
             Box(
                 Modifier.align(Alignment.BottomEnd).size(12.dp).clip(CircleShape)
@@ -208,17 +215,17 @@ private fun AccountStatusCard(account: SipAccount?, doNotDisturb: Boolean, onTog
     Row(
         Modifier.fillMaxWidth().shadow(12.dp, shape, ambientColor = AccentBlue.copy(alpha = 0.3f), spotColor = AccentBlue.copy(alpha = 0.4f))
             .clip(shape).background(Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))))
-            .clickable(onClick = onManage).padding(horizontal = 22.dp, vertical = 18.dp),
+            .clickable(onClick = onManage).padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Decorative: the same bird as the Settings banner, so the two blue cards read as one family.
-        Image(painterResource(R.drawable.premium_bird), null, Modifier.padding(end = 14.dp).size(44.dp))
+        Image(painterResource(R.drawable.premium_bird), null, Modifier.padding(end = 14.dp).size(36.dp))
         Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.primary_account).uppercase(), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.75f))
             Text(
                 account?.let { stringResource(R.string.dashboard_extension, it.username) } ?: stringResource(R.string.add_account),
-                fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         if (account != null) {
@@ -241,9 +248,9 @@ private fun AccountStatusCard(account: SipAccount?, doNotDisturb: Boolean, onTog
 @Composable
 private fun SearchBar(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
+        modifier.fillMaxWidth()
             .clip(RoundedCornerShape(20.dp)).background(GlassCard).border(1.dp, BorderLight, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 16.dp),
+            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -260,30 +267,38 @@ private fun SectionHeader(title: String, action: String, onAction: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-        TextButton(onClick = onAction, contentPadding = PaddingValues(0.dp)) { Text(action, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue) }
+        // Padding, not a 48dp button, keeps the header close to what it introduces and still easy to tap.
+        Text(
+            action, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAction).padding(horizontal = 8.dp, vertical = 10.dp),
+        )
     }
 }
 
 @Composable
 private fun ContactStrip(contacts: List<Contact>, onClick: (Contact) -> Unit, onAdd: () -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Four and a half people fit across, so the edge of the next one says "scroll".
+    val pitch = (LocalConfiguration.current.screenWidthDp.dp - 20.dp) / 4.5f
+    val itemWidth = pitch - 12.dp
+    val circle = minOf(64.dp, itemWidth)
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(contacts, key = { _, c -> c.id.value }) { index, contact ->
             val (tint, bg) = FAVORITE_TINTS[index % FAVORITE_TINTS.size]
             Column(
-                Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable { onClick(contact) },
+                Modifier.width(itemWidth).clip(RoundedCornerShape(12.dp)).clickable { onClick(contact) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Box(
-                    Modifier.size(64.dp).clip(CircleShape).background(bg()),
+                    Modifier.size(circle).clip(CircleShape).background(bg()),
                     contentAlignment = Alignment.Center,
                 ) { Text(contact.displayName.initials(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = tint()) }
                 Text(contact.displayName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         item {
-            Column(Modifier.clickable(onClick = onAdd), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Box(Modifier.size(64.dp).clip(CircleShape).border(1.5.dp, BorderLight, CircleShape), contentAlignment = Alignment.Center) {
+            Column(Modifier.width(itemWidth).clickable(onClick = onAdd), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(Modifier.size(circle).clip(CircleShape).border(1.5.dp, BorderLight, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Add, stringResource(R.string.add_account), tint = TextSecondary, modifier = Modifier.size(20.dp))
                 }
                 Text(stringResource(R.string.dashboard_add), fontSize = 12.sp, color = TextSecondary)
@@ -297,20 +312,18 @@ private fun RecentCallRow(call: CallLog, onCall: () -> Unit, modifier: Modifier 
     val missed = call.callType == CallType.MISSED
     val tint = if (missed) AccentRed else AccentGreen
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(GlassCard)
-            .border(1.dp, BorderLight.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onCall).padding(14.dp),
+        modifier.fillMaxWidth().clickable(onClick = onCall).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(46.dp).clip(CircleShape).background(if (missed) DangerLight else SuccessLight), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(if (missed) DangerLight else SuccessLight), contentAlignment = Alignment.Center) {
             Icon(when (call.callType) {
                 CallType.INCOMING -> Icons.AutoMirrored.Filled.CallReceived
                 CallType.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
                 CallType.MISSED -> Icons.AutoMirrored.Filled.CallMissed
-            }, null, tint = tint, modifier = Modifier.size(20.dp))
+            }, null, tint = tint, modifier = Modifier.size(19.dp))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(call.contactName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 stringResource(
@@ -325,8 +338,7 @@ private fun RecentCallRow(call: CallLog, onCall: () -> Unit, modifier: Modifier 
         }
         Text(
             call.timestamp.atZone(ZoneId.systemDefault()).format(TIME_FORMAT),
-            Modifier.clip(RoundedCornerShape(10.dp)).background(BackgroundGray).padding(horizontal = 10.dp, vertical = 6.dp),
-            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary,
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary,
         )
     }
 }
