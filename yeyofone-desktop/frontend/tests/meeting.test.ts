@@ -106,3 +106,23 @@ test("notes are kept per room, whatever the capital letters, and are cut to a li
   expect(clipNotes("a".repeat(NOTES_MAX + 10)).length).toBe(NOTES_MAX);
   expect(clipNotes("short")).toBe("short");
 });
+
+describe("reactions and recording names", () => {
+  test("only the offered reactions are accepted", async () => {
+    const { REACTIONS, reactionReceived } = await import("../src/meeting");
+    const bytes = (text: string) => new TextEncoder().encode(text);
+    for (const emoji of REACTIONS) expect(reactionReceived(bytes(emoji))).toBe(emoji);
+    expect(reactionReceived(bytes("hello"))).toBeNull();
+    expect(reactionReceived(bytes("👍👍"))).toBeNull();
+    expect(reactionReceived(new Uint8Array([0xff, 0xfe]))).toBeNull();
+    expect(reactionReceived(new Uint8Array())).toBeNull();
+  });
+  test("a recording is named after the room and the start time", async () => {
+    const { recordingName } = await import("../src/meeting");
+    const at = new Date(2026, 11, 20, 15, 4, 5);
+    expect(recordingName("Test", at)).toBe("test-20261220-150405");
+    expect(recordingName("Weekly sync / team!", at)).toBe("weekly-sync-team-20261220-150405");
+    expect(recordingName("../..", at)).toBe("meeting-20261220-150405");
+    expect(recordingName("é".repeat(5), at)).toBe("meeting-20261220-150405");
+  });
+});

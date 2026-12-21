@@ -2860,6 +2860,46 @@ export const translations: Record<
     es: "Notas privadas de muestra · Se borran al salir",
     de: "Private Vorschaunotizen · Beim Verlassen gelöscht",
   },
+  "Reactions": {
+    fr: "Réactions",
+    es: "Reacciones",
+    de: "Reaktionen",
+  },
+  "AI assistant (coming soon)": {
+    fr: "Assistant IA (bientôt disponible)",
+    es: "Asistente de IA (próximamente)",
+    de: "KI-Assistent (bald verfügbar)",
+  },
+  "Record": {
+    fr: "Enregistrer",
+    es: "Grabar",
+    de: "Aufnehmen",
+  },
+  "Recording time": {
+    fr: "Durée de l’enregistrement",
+    es: "Tiempo de grabación",
+    de: "Aufnahmedauer",
+  },
+  "Someone is recording this meeting": {
+    fr: "Quelqu’un enregistre cette réunion",
+    es: "Alguien está grabando esta reunión",
+    de: "Jemand nimmt dieses Meeting auf",
+  },
+  "Couldn't record this meeting.": {
+    fr: "Impossible d’enregistrer cette réunion.",
+    es: "No se pudo grabar esta reunión.",
+    de: "Das Meeting konnte nicht aufgenommen werden.",
+  },
+  "Couldn't save the recording.": {
+    fr: "Impossible d’enregistrer le fichier.",
+    es: "No se pudo guardar la grabación.",
+    de: "Die Aufnahme konnte nicht gespeichert werden.",
+  },
+  "Recording saved in your Downloads folder.": {
+    fr: "Enregistrement sauvegardé dans votre dossier Téléchargements.",
+    es: "Grabación guardada en tu carpeta de Descargas.",
+    de: "Aufnahme im Ordner „Downloads“ gespeichert.",
+  },
   "Raise hand": {
     fr: "Lever la main",
     es: "Levantar la mano",

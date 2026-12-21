@@ -2,6 +2,7 @@
 use tauri::{Emitter, Manager};
 mod ai;
 mod lifecycle;
+mod meeting_recording;
 mod pbx;
 mod recording_cloud;
 mod screen_share;
@@ -208,7 +209,10 @@ fn main() {
             launch_at_login_status,
             launch_at_login_set,
             screen_share::screen_capture_access,
-            screen_share::screen_capture_frame
+            screen_share::screen_capture_frame,
+            meeting_recording::meeting_recording_open,
+            meeting_recording::meeting_recording_chunk,
+            meeting_recording::meeting_recording_close
         ])
         .build(tauri::generate_context!())
         .expect("Desktop runtime failed");

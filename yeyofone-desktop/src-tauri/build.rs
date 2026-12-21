@@ -20,6 +20,9 @@ fn main() {
             "launch_at_login_set",
             "screen_capture_access",
             "screen_capture_frame",
+            "meeting_recording_open",
+            "meeting_recording_chunk",
+            "meeting_recording_close",
         ]),
     ))
     .expect("Tauri build configuration failed");
