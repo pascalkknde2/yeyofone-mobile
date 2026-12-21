@@ -64,3 +64,21 @@ export function clock(seconds: number) {
     ? `${hours}:${two(minutes)}:${two(s % 60)}`
     : `${two(minutes)}:${two(s % 60)}`;
 }
+
+/** The longest chat message, in characters. */
+export const CHAT_MAX = 500;
+
+/** A message ready to send: trimmed and cut to the limit, or null when there is nothing to say. */
+export function chatText(raw: string): string | null {
+  const text = Array.from(raw.trim()).slice(0, CHAT_MAX).join("");
+  return text.length > 0 ? text : null;
+}
+
+/** What arrived on the chat channel, or null when it is empty or not text. */
+export function chatReceived(bytes: Uint8Array): string | null {
+  try {
+    return chatText(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+}

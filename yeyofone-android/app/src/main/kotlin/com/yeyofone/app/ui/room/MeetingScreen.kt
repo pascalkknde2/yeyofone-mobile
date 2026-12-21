@@ -32,10 +32,23 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
-import androidx.compose.material.icons.outlined.RadioButtonChecked
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import io.livekit.android.room.track.DataPublishReliability
+import com.yeyofone.app.MEETING_CHAT_MAX
+import com.yeyofone.app.meetingChatReceived
+import com.yeyofone.app.meetingChatText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -152,6 +165,10 @@ fun MeetingScreen(onClose: () -> Unit) {
     var pinned by remember { mutableStateOf<String?>(null) }
     var lastSpeaker by remember { mutableStateOf<String?>(null) }
     var seconds by remember { mutableIntStateOf(0) }
+    val messages = remember { mutableStateListOf<ChatLine>() }
+    var chatOpen by remember { mutableStateOf(false) }
+    var unread by remember { mutableIntStateOf(0) }
+    var chatFailed by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onClose)
     // Leaving the screen, for any reason, releases the camera and microphone.
@@ -172,6 +189,13 @@ fun MeetingScreen(onClose: () -> Unit) {
                 // The stage follows the last other person who spoke.
                 is RoomEvent.ActiveSpeakersChanged ->
                     event.speakers.firstOrNull { it !== current.localParticipant }?.let { lastSpeaker = it.key }
+                is RoomEvent.DataReceived -> if (event.topic == "chat") {
+                    meetingChatReceived(event.data)?.let { text ->
+                        messages += ChatLine(event.participant?.name?.let(::meetingBaseName)?.takeIf { it.isNotBlank() } ?: "", text, false)
+                        if (messages.size > 200) messages.removeAt(0)
+                        if (!chatOpen) unread++
+                    }
+                }
                 else -> Unit
             }
         }
@@ -271,6 +295,8 @@ fun MeetingScreen(onClose: () -> Unit) {
                     onCamera = {
                         scope.launch { runCatching { me.setCameraEnabled(!me.isCameraEnabled) }; changes++ }
                     },
+                    unread = unread,
+                    onChat = { chatOpen = true; unread = 0 },
                     onSwitchCamera = {
                         val track = me.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
                         if (track != null) {
@@ -280,6 +306,28 @@ fun MeetingScreen(onClose: () -> Unit) {
                     },
                     onLeave = onClose,
                 )
+                if (chatOpen) {
+                    ChatSheet(
+                        messages = messages,
+                        failed = chatFailed,
+                        onSend = { raw ->
+                            val text = meetingChatText(raw)
+                            if (text != null) {
+                                scope.launch {
+                                    val sent = me.publishData(text.toByteArray(), DataPublishReliability.RELIABLE, "chat")
+                                    if (sent.isSuccess) {
+                                        chatFailed = false
+                                        messages += ChatLine("", text, true)
+                                        if (messages.size > 200) messages.removeAt(0)
+                                    } else {
+                                        chatFailed = true
+                                    }
+                                }
+                            }
+                        },
+                        onClose = { chatOpen = false },
+                    )
+                }
             } else {
                 TopBar(title = stringResource(R.string.meeting_title), subtitle = null, onBack = onClose)
                 error?.let { Text(stringResource(it), color = AccentRed, fontSize = 13.sp) }
@@ -390,6 +438,8 @@ private fun ControlBar(
     cameraOn: Boolean,
     onMicrophone: () -> Unit,
     onCamera: () -> Unit,
+    unread: Int,
+    onChat: () -> Unit,
     onSwitchCamera: () -> Unit,
     onLeave: () -> Unit,
 ) {
@@ -408,7 +458,15 @@ private fun ControlBar(
                 tint = if (cameraOn) TextPrimary else AccentRed,
                 onClick = onCamera,
             )
-            RoundButton(Icons.Outlined.RadioButtonChecked, stringResource(R.string.meeting_record) + " · " + stringResource(R.string.meeting_soon), enabled = false) {}
+            Box {
+                RoundButton(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.meeting_chat), onClick = onChat)
+                if (unread > 0) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(HangUp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(if (unread > 9) "9+" else unread.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
             Box {
                 Box(
                     Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF0F172A)).clickable { menu = true },
@@ -442,5 +500,55 @@ private fun VideoView(room: Room, track: VideoTrack, mirrored: Boolean) {
         val renderer = shown
         renderer?.let(track::addRenderer)
         onDispose { renderer?.let(track::removeRenderer) }
+    }
+}
+
+private data class ChatLine(val from: String, val text: String, val mine: Boolean)
+
+/** The chat: what people wrote so far, and a box to write more. Messages last only as long as the meeting. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatSheet(messages: List<ChatLine>, failed: Boolean, onSend: (String) -> Unit, onClose: () -> Unit) {
+    var draft by remember { mutableStateOf("") }
+    val list = rememberLazyListState()
+    LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex) }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = CardWhite) {
+        Column(Modifier.fillMaxWidth().height(520.dp).padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+            Text(stringResource(R.string.meeting_chat), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            if (messages.isEmpty()) {
+                Text(
+                    stringResource(R.string.meeting_chat_empty),
+                    Modifier.weight(1f).fillMaxWidth().padding(top = 32.dp),
+                    color = TextSecondary, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            } else {
+                LazyColumn(Modifier.weight(1f).padding(top = 10.dp), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(messages.size) { index ->
+                        val line = messages[index]
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (line.mine) Alignment.End else Alignment.Start) {
+                            Text(if (line.mine) stringResource(R.string.meeting_you) else line.from.ifEmpty { stringResource(R.string.meeting_guest) }, fontSize = 11.sp, color = TextSecondary)
+                            Text(
+                                line.text,
+                                Modifier.clip(RoundedCornerShape(16.dp)).background(if (line.mine) Color(0xFF2563EB) else BackgroundGray).padding(horizontal = 12.dp, vertical = 8.dp),
+                                color = if (line.mine) Color.White else TextPrimary, fontSize = 15.sp,
+                            )
+                        }
+                    }
+                }
+            }
+            if (failed) Text(stringResource(R.string.meeting_chat_failed), color = AccentRed, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(MEETING_CHAT_MAX) },
+                    placeholder = { Text(stringResource(R.string.meeting_chat_hint)) },
+                    modifier = Modifier.weight(1f),
+                    maxLines = 3,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (meetingChatText(draft) != null) { onSend(draft); draft = "" } }),
+                )
+                Button(onClick = { onSend(draft); draft = "" }, enabled = meetingChatText(draft) != null) { Text(stringResource(R.string.meeting_send)) }
+            }
+        }
     }
 }

@@ -17,6 +17,9 @@ import { useCalls } from "./useCalls";
 import { RoomGlyph } from "./ConferenceRoom";
 import {
   baseName,
+  chatReceived,
+  chatText,
+  CHAT_MAX,
   clock,
   colorOf,
   initialsOf,
@@ -97,7 +100,18 @@ export function Meetings({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const [, setVersion] = useState(0);
   const [pinned, setPinned] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
+  // The side panel: the people in the room, or the chat.
+  const [panel, setPanel] = useState<"people" | "chat" | null>(null);
+  const panelOpen = panel !== null;
+  const panelNow = useRef<"people" | "chat" | null>(null);
+  panelNow.current = panel;
+  const [messages, setMessages] = useState<
+    { id: number; from: string; text: string; mine: boolean }[]
+  >([]);
+  const [unread, setUnread] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [chatError, setChatError] = useState(false);
+  const chatEnd = useRef<HTMLLIElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const current = useRef<Room | null>(null);
@@ -182,6 +196,23 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       if (other) lastSpeaker.current = other.identity;
       changed();
     });
+    next.on(RoomEvent.DataReceived, (payload, from, _kind, topic) => {
+      if (topic !== "chat") return;
+      const text = chatReceived(payload);
+      if (!text) return;
+      setMessages((all) =>
+        [
+          ...all,
+          {
+            id: Date.now() + Math.random(),
+            from: baseName(from?.name || "") || "Guest",
+            text,
+            mine: false,
+          },
+        ].slice(-200),
+      );
+      if (panelNow.current !== "chat") setUnread((n) => n + 1);
+    });
     next.on(RoomEvent.Disconnected, () => {
       if (current.current !== next) return;
       current.current = null;
@@ -217,6 +248,39 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       setJoining(false);
     }
   }
+
+  async function sendChat(event: FormEvent) {
+    event.preventDefault();
+    const text = chatText(draft);
+    const me = room?.localParticipant;
+    if (!text || !me) return;
+    setChatError(false);
+    try {
+      await me.publishData(new TextEncoder().encode(text), {
+        reliable: true,
+        topic: "chat",
+      });
+      setMessages((all) =>
+        [
+          ...all,
+          { id: Date.now() + Math.random(), from: "", text, mine: true },
+        ].slice(-200),
+      );
+      setDraft("");
+    } catch {
+      setChatError(true);
+    }
+  }
+
+  function showPanel(which: "people" | "chat") {
+    setPanel(panel === which ? null : which);
+    if (which === "chat" && panel !== "chat") setUnread(0);
+  }
+
+  // Keep the newest message in view.
+  useEffect(() => {
+    chatEnd.current?.scrollIntoView?.({ block: "end" });
+  }, [messages, panel]);
 
   async function toggle(device: "camera" | "microphone") {
     const me = room?.localParticipant;
@@ -391,18 +455,26 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                 </button>
                 <span className="room-control-sep" aria-hidden="true" />
                 <button
-                  aria-pressed={panelOpen}
-                  className={`has-count${panelOpen ? " is-on" : ""}`}
+                  aria-pressed={panel === "people"}
+                  className={`has-count${panel === "people" ? " is-on" : ""}`}
                   aria-label={t("Participants")}
                   title={t("Participants")}
-                  aria-expanded={panelOpen}
-                  onClick={() => setPanelOpen(!panelOpen)}
+                  aria-expanded={panel === "people"}
+                  onClick={() => showPanel("people")}
                 >
                   <RoomGlyph name="people" />
                   <b>{people.length}</b>
                 </button>
-                <button disabled aria-label={t("Chat")} title={t("Coming soon")}>
+                <button
+                  aria-pressed={panel === "chat"}
+                  className={`${unread > 0 ? "has-count " : ""}${panel === "chat" ? "is-on" : ""}`}
+                  aria-label={t("Chat")}
+                  title={t("Chat")}
+                  aria-expanded={panel === "chat"}
+                  onClick={() => showPanel("chat")}
+                >
                   <RoomGlyph name="chat" />
+                  {unread > 0 && <b>{unread}</b>}
                 </button>
                 <button disabled aria-label={t("Share")} title={t("Coming soon")}>
                   <RoomGlyph name="share" />
@@ -447,35 +519,93 @@ export function Meetings({ onClose }: { onClose: () => void }) {
           {panelOpen && (
             <aside className="room-panel">
               <div className="room-panel__tabs">
-                <button className="selected" aria-pressed="true">
+                <button
+                  className={panel === "people" ? "selected" : ""}
+                  aria-pressed={panel === "people"}
+                  onClick={() => setPanel("people")}
+                >
                   {t("Participants")}
                   <span>{people.length}</span>
                 </button>
+                <button
+                  className={panel === "chat" ? "selected" : ""}
+                  aria-pressed={panel === "chat"}
+                  onClick={() => {
+                    setPanel("chat");
+                    setUnread(0);
+                  }}
+                >
+                  {t("Chat")}
+                </button>
               </div>
-              <div className="room-panel__body">
-                <ul className="room-roster">
-                  {people.map((who) => (
-                    <li key={who.identity}>
-                      <Avatar who={who} className="room-roster__avatar" />
-                      <div>
-                        <strong>
-                          {baseName(who.name || "") || t("Guest")}
-                          {who === me && ` (${t("You")})`}
-                        </strong>
-                        <small>{isMuted(who) ? t("Muted") : ""}</small>
-                      </div>
-                      {who.isSpeaking && (
-                        <span
-                          className="room-roster__action is-speaking"
-                          title={t("Speaking")}
-                        >
-                          <RoomGlyph name="speaking" size={16} />
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              {panel === "people" ? (
+                <div className="room-panel__body">
+                  <ul className="room-roster">
+                    {people.map((who) => (
+                      <li key={who.identity}>
+                        <Avatar who={who} className="room-roster__avatar" />
+                        <div>
+                          <strong>
+                            {baseName(who.name || "") || t("Guest")}
+                            {who === me && ` (${t("You")})`}
+                          </strong>
+                          <small>{isMuted(who) ? t("Muted") : ""}</small>
+                        </div>
+                        {who.isSpeaking && (
+                          <span
+                            className="room-roster__action is-speaking"
+                            title={t("Speaking")}
+                          >
+                            <RoomGlyph name="speaking" size={16} />
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <div className="meeting-chat">
+                  <ul className="meeting-chat__list" aria-live="polite">
+                    {messages.length === 0 && (
+                      <li className="meeting-chat__empty">
+                        {t(
+                          "Nobody has written yet. Messages last only as long as the meeting.",
+                        )}
+                      </li>
+                    )}
+                    {messages.map((message) => (
+                      <li
+                        key={message.id}
+                        className={message.mine ? "is-mine" : ""}
+                      >
+                        <small>{message.mine ? t("You") : message.from}</small>
+                        <p>{message.text}</p>
+                      </li>
+                    ))}
+                    <li ref={chatEnd} aria-hidden="true" />
+                  </ul>
+                  {chatError && (
+                    <p className="meeting-error" role="alert">
+                      {t("Couldn't send the message.")}
+                    </p>
+                  )}
+                  <form
+                    className="meeting-chat__form"
+                    onSubmit={(event) => void sendChat(event)}
+                  >
+                    <input
+                      value={draft}
+                      maxLength={CHAT_MAX}
+                      placeholder={t("Write a message")}
+                      aria-label={t("Write a message")}
+                      onChange={(event) => setDraft(event.target.value)}
+                    />
+                    <button type="submit" disabled={!chatText(draft)}>
+                      {t("Send")}
+                    </button>
+                  </form>
+                </div>
+              )}
             </aside>
           )}
         </div>

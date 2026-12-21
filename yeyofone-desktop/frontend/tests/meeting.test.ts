@@ -1,6 +1,9 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   baseName,
+  CHAT_MAX,
+  chatReceived,
+  chatText,
   clock,
   colorOf,
   deviceId,
@@ -44,4 +47,21 @@ test("the meeting clock", () => {
   expect(clock(265)).toBe("04:25");
   expect(clock(3723)).toBe("1:02:03");
   expect(clock(-5)).toBe("00:00");
+});
+
+describe("chat", () => {
+  test("trims, and refuses an empty message", () => {
+    expect(chatText("  hello  ")).toBe("hello");
+    expect(chatText("   ")).toBeNull();
+    expect(chatText("")).toBeNull();
+  });
+  test("cuts a long message to the limit", () => {
+    expect(chatText("a".repeat(CHAT_MAX + 50))?.length).toBe(CHAT_MAX);
+    expect(chatText("é".repeat(CHAT_MAX + 1))?.length).toBe(CHAT_MAX);
+  });
+  test("reads what arrives, and ignores bytes that are not text", () => {
+    expect(chatReceived(new TextEncoder().encode(" hi "))).toBe("hi");
+    expect(chatReceived(new Uint8Array([0xff, 0xfe, 0xfd]))).toBeNull();
+    expect(chatReceived(new Uint8Array())).toBeNull();
+  });
 });

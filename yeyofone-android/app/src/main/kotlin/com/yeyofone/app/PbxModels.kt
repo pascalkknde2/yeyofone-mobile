@@ -155,3 +155,23 @@ internal fun parseHotDesk(data: Any?): List<PbxHotDesk> = data.array().objects(5
         e.optJSONArray("destinations").array().objects(10).map { it.text("number", 40) }.filter { it.isNotEmpty() },
     )
 }
+
+/** The longest chat message, in characters. */
+internal const val MEETING_CHAT_MAX = 500
+
+/** A message ready to send: trimmed and cut to the limit, or null when there is nothing to say. */
+internal fun meetingChatText(raw: String): String? {
+    val text = raw.trim()
+    val cut = if (text.codePointCount(0, text.length) > MEETING_CHAT_MAX) text.substring(0, text.offsetByCodePoints(0, MEETING_CHAT_MAX)) else text
+    return cut.ifEmpty { null }
+}
+
+/** What arrived on the chat channel, or null when it is empty or not text. */
+internal fun meetingChatReceived(bytes: ByteArray): String? = try {
+    meetingChatText(
+        Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString(),
+    )
+} catch (_: java.nio.charset.CharacterCodingException) {
+    null
+}
