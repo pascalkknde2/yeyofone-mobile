@@ -89,6 +89,28 @@ export function handReceived(bytes: Uint8Array): boolean | null {
   return bytes[0] === 0x31 ? true : bytes[0] === 0x30 ? false : null;
 }
 
+/** The longest announced name, in characters. */
+export const NAME_MAX = 60;
+
+/** A name ready to announce: trimmed and cut to the limit, or null when it is empty. */
+export function nameText(raw: string): string | null {
+  const text = Array.from(raw.trim()).slice(0, NAME_MAX).join("");
+  return text.length > 0 ? text : null;
+}
+
+/** What arrived on the name channel, or null when it is empty or not text. */
+export function nameReceived(bytes: Uint8Array): string | null {
+  try {
+    return nameText(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+/** The name to show: the announced one, else the participant's own, without its extension. */
+export function shownName(announced: string | undefined, own: string) {
+  return baseName(announced ?? "") || baseName(own);
+}
 /** The longest private note, in characters. */
 export const NOTES_MAX = 20000;
 

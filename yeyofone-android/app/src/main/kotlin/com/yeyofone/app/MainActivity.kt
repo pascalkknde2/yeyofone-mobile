@@ -692,7 +692,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
     }
     }
     if (teamRoomOpen && nonTerminal.isEmpty()) {
-        com.yeyofone.app.ui.room.MeetingScreen(onClose = viewModel::closeTeamRoom)
+        com.yeyofone.app.ui.room.MeetingScreen(myName = state.accounts.firstOrNull()?.displayName.orEmpty(), onClose = viewModel::closeTeamRoom)
     }
     val handoffOffer = handoffOffers.lastOrNull()
     if (handoffOffer != null && nonTerminal.isEmpty() && !teamRoomOpen) {

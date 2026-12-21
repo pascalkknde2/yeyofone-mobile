@@ -52,6 +52,9 @@ import com.yeyofone.app.meetingChatReceived
 import com.yeyofone.app.meetingClipNotes
 import com.yeyofone.app.meetingNotesKey
 import com.yeyofone.app.meetingHandReceived
+import com.yeyofone.app.meetingNameReceived
+import com.yeyofone.app.meetingNameText
+import com.yeyofone.app.meetingShownName
 import com.yeyofone.app.meetingChatText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -147,20 +150,23 @@ private data class Person(
     val muted: Boolean,
     val speaking: Boolean,
     val hand: Boolean,
+    /** True when this person announced a name, so the label can show it. */
+    val named: Boolean,
     val video: VideoTrack?,
     /** What this person shares from their screen, if anything. */
     val screen: VideoTrack?,
 )
 
-private fun Participant.toPerson(self: Boolean, guest: String, hand: Boolean): Person {
+private fun Participant.toPerson(self: Boolean, guest: String, hand: Boolean, announced: String?): Person {
     val camera = getTrackPublication(Track.Source.CAMERA)
     return Person(
         key = key,
-        name = name?.takeIf { it.isNotBlank() } ?: guest,
+        name = meetingShownName(announced, name.orEmpty()).ifEmpty { guest },
         self = self,
         muted = !isMicrophoneEnabled,
         speaking = isSpeaking,
         hand = hand,
+        named = announced != null,
         video = if (camera?.muted == false) camera.track as? VideoTrack else null,
         screen = getTrackPublication(Track.Source.SCREEN_SHARE)?.takeIf { !it.muted }?.track as? VideoTrack,
     )
@@ -168,7 +174,7 @@ private fun Participant.toPerson(self: Boolean, guest: String, hand: Boolean): P
 
 /** A video meeting room: the pass comes from the PBX add-on, the media goes through LiveKit. */
 @Composable
-fun MeetingScreen(onClose: () -> Unit) {
+fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
@@ -190,6 +196,9 @@ fun MeetingScreen(onClose: () -> Unit) {
     var notesOpen by remember { mutableStateOf(false) }
     // Who has a hand up, by identity. Hands travel over the data channel, like chat.
     var hands by remember { mutableStateOf(setOf<String>()) }
+    // Names people announced over the data channel, by identity; the PBX name is the fallback.
+    var names by remember { mutableStateOf(mapOf<String, String>()) }
+    val myAnnounced = meetingNameText(myName)
 
     BackHandler(onBack = onClose)
     // Leaving the screen, for any reason, releases the camera and microphone.
@@ -210,18 +219,33 @@ fun MeetingScreen(onClose: () -> Unit) {
                 // The stage follows the last other person who spoke.
                 is RoomEvent.ActiveSpeakersChanged ->
                     event.speakers.firstOrNull { it !== current.localParticipant }?.let { lastSpeaker = it.key }
-                is RoomEvent.ParticipantDisconnected -> hands = hands - event.participant.key
-                // Someone who joins late learns about a hand that is already up.
-                is RoomEvent.ParticipantConnected -> if (current.localParticipant.key in hands) {
-                    launch { current.localParticipant.publishData("1".toByteArray(), DataPublishReliability.RELIABLE, "hand") }
+                is RoomEvent.ParticipantDisconnected -> {
+                    hands = hands - event.participant.key
+                    names = names - event.participant.key
                 }
-                is RoomEvent.DataReceived -> if (event.topic == "hand") {
+                // Someone who joins late learns about a hand that is already up.
+                is RoomEvent.ParticipantConnected -> {
+                    if (myAnnounced != null) launch { current.localParticipant.publishData(myAnnounced.toByteArray(), DataPublishReliability.RELIABLE, "name") }
+                    if (current.localParticipant.key in hands) {
+                        launch { current.localParticipant.publishData("1".toByteArray(), DataPublishReliability.RELIABLE, "hand") }
+                    }
+                }
+                is RoomEvent.DataReceived -> if (event.topic == "name") {
+                    val announced = meetingNameReceived(event.data)
+                    val who = event.participant
+                    if (announced != null && who != null) {
+                        // A name from someone new gets ours back, in case our first one arrived before they knew us.
+                        val firstTime = who.key !in names
+                        names = names + (who.key to announced)
+                        if (firstTime && myAnnounced != null) launch { current.localParticipant.publishData(myAnnounced.toByteArray(), DataPublishReliability.RELIABLE, "name") }
+                    }
+                } else if (event.topic == "hand") {
                     val up = meetingHandReceived(event.data)
                     val who = event.participant
                     if (up != null && who != null) hands = if (up) hands + who.key else hands - who.key
                 } else if (event.topic == "chat") {
                     meetingChatReceived(event.data)?.let { text ->
-                        messages += ChatLine(event.participant?.name?.let(::meetingBaseName)?.takeIf { it.isNotBlank() } ?: "", text, false)
+                        messages += ChatLine(event.participant?.let { meetingShownName(names[it.key], it.name.orEmpty()) }.orEmpty(), text, false)
                         if (messages.size > 200) messages.removeAt(0)
                         if (!chatOpen) unread++
                     }
@@ -262,6 +286,7 @@ fun MeetingScreen(onClose: () -> Unit) {
                 room = next
                 next.connect(pass.url, pass.token)
                 joined = true
+                if (myAnnounced != null) next.localParticipant.publishData(myAnnounced.toByteArray(), DataPublishReliability.RELIABLE, "name")
                 notes = meetingClipNotes(context.getSharedPreferences("yeyofone_meeting", Context.MODE_PRIVATE).getString(meetingNotesKey(name), "").orEmpty())
                 // Join even without a camera or microphone.
                 if (context.has(Manifest.permission.RECORD_AUDIO)) next.localParticipant.setMicrophoneEnabled(true)
@@ -312,7 +337,7 @@ fun MeetingScreen(onClose: () -> Unit) {
             if (joined && current != null && tick >= 0) {
                 val guest = stringResource(R.string.meeting_guest)
                 val me = current.localParticipant
-                val people = listOf(me.toPerson(true, guest, me.key in hands)) + current.remoteParticipants.values.map { it.toPerson(false, guest, it.key in hands) }
+                val people = listOf(me.toPerson(true, guest, me.key in hands, myAnnounced)) + current.remoteParticipants.values.map { it.toPerson(false, guest, it.key in hands, names[it.key]) }
                 val others = people.filter { !it.self }
                 // On the stage: the person you picked, else whoever spoke last, else the first other person.
                 val onStage = people.firstOrNull { it.key == pinned }
@@ -473,7 +498,7 @@ private fun Stage(room: Room, person: Person, modifier: Modifier) {
                 Text(meetingInitials(person.name).take(1), color = Color(0xFF0F172A), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(
-                if (person.self) stringResource(R.string.meeting_you) else meetingBaseName(person.name),
+                if (person.self) { if (person.named) "${person.name} (${stringResource(R.string.meeting_you)})" else stringResource(R.string.meeting_you) } else person.name,
                 color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
             )
         }
@@ -511,7 +536,7 @@ private fun Thumb(room: Room, person: Person, width: androidx.compose.ui.unit.Dp
         if (person.muted) MutedBadge(Modifier.align(Alignment.TopEnd).padding(6.dp), 24)
         if (person.hand) HandBadge(Modifier.align(Alignment.TopStart).padding(6.dp), 24)
         Text(
-            if (person.self) stringResource(R.string.meeting_you) else meetingBaseName(person.name),
+            if (person.self) { if (person.named) "${person.name} (${stringResource(R.string.meeting_you)})" else stringResource(R.string.meeting_you) } else person.name,
             Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(CircleShape).background(Color(0xCCFFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp),
             color = Color(0xFF0F172A), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )

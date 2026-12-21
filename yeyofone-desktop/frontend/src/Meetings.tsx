@@ -16,13 +16,15 @@ import { useLanguage } from "./i18n";
 import { useCalls } from "./useCalls";
 import { RoomGlyph } from "./ConferenceRoom";
 import {
-  baseName,
   chatReceived,
   chatText,
   clipNotes,
   NOTES_MAX,
   notesKey,
   handReceived,
+  nameReceived,
+  nameText,
+  shownName,
   CHAT_MAX,
   clock,
   colorOf,
@@ -103,13 +105,21 @@ function Sound({ who }: { who: Participant }) {
   return <audio ref={element} autoPlay />;
 }
 
-function Avatar({ who, className }: { who: Participant; className: string }) {
+function Avatar({
+  who,
+  name,
+  className,
+}: {
+  who: Participant;
+  name: string;
+  className: string;
+}) {
   return (
     <span
       className={className}
       style={{ "--participant-color": colorOf(who.identity) } as CSSProperties}
     >
-      {initialsOf(who.name || "")}
+      {initialsOf(name)}
     </span>
   );
 }
@@ -121,7 +131,13 @@ const QUALITY: Record<string, { text: string; tone: string }> = {
   [ConnectionQuality.Lost]: { text: "Connection: lost", tone: "lost" },
 };
 
-export function Meetings({ onClose }: { onClose: () => void }) {
+export function Meetings({
+  onClose,
+  myName = "",
+}: {
+  onClose: () => void;
+  myName?: string;
+}) {
   const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
@@ -147,6 +163,20 @@ export function Meetings({ onClose }: { onClose: () => void }) {
   // Who has a hand up, by identity. Hands travel over the data channel like chat.
   const [hands, setHands] = useState<Set<string>>(new Set());
   const myHand = useRef(false);
+  // Who we have already heard a name from; a new one gets our own name back, so a late joiner whose first announcement arrived too early is still seen.
+  const heardFrom = useRef(new Set<string>());
+  // Names people announced over the data channel, by identity; the PBX name is the fallback.
+  const [names, setNames] = useState<Record<string, string>>({});
+  const namesNow = useRef(names);
+  namesNow.current = names;
+  const myAnnounced = nameText(myName);
+  const myAnnouncedNow = useRef<string | null>(null);
+  myAnnouncedNow.current = myAnnounced;
+  const nameOf = (who: Participant) =>
+    shownName(
+      who === room?.localParticipant ? (myAnnounced ?? undefined) : names[who.identity],
+      who.name || "",
+    );
   const [chatError, setChatError] = useState(false);
   const chatEnd = useRef<HTMLLIElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -211,6 +241,7 @@ export function Meetings({ onClose }: { onClose: () => void }) {
     if (!validRoom(name) || joining) return;
     setJoining(true);
     setError("");
+    heardFrom.current = new Set();
     const next = new Room({ adaptiveStream: true, dynacast: true });
     current.current = next;
     const changed = () => setVersion((v) => v + 1);
@@ -229,6 +260,13 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       next.on(kind, changed);
     // Someone who joins late learns about a hand that is already up.
     next.on(RoomEvent.ParticipantConnected, () => {
+      if (myAnnouncedNow.current)
+        void next.localParticipant
+          .publishData(new TextEncoder().encode(myAnnouncedNow.current), {
+            reliable: true,
+            topic: "name",
+          })
+          .catch(() => {});
       if (myHand.current)
         void next.localParticipant
           .publishData(new TextEncoder().encode("1"), {
@@ -238,6 +276,11 @@ export function Meetings({ onClose }: { onClose: () => void }) {
           .catch(() => {});
     });
     next.on(RoomEvent.ParticipantDisconnected, (who) => {
+      setNames((all) => {
+        if (!(who.identity in all)) return all;
+        const { [who.identity]: _gone, ...rest } = all;
+        return rest;
+      });
       setHands((all) => {
         if (!all.has(who.identity)) return all;
         const next = new Set(all);
@@ -252,6 +295,23 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       changed();
     });
     next.on(RoomEvent.DataReceived, (payload, from, _kind, topic) => {
+      if (topic === "name") {
+        const announced = nameReceived(payload);
+        if (announced && from) {
+          setNames((all) => ({ ...all, [from.identity]: announced }));
+          if (!heardFrom.current.has(from.identity)) {
+            heardFrom.current.add(from.identity);
+            if (myAnnouncedNow.current)
+              void next.localParticipant
+                .publishData(new TextEncoder().encode(myAnnouncedNow.current), {
+                  reliable: true,
+                  topic: "name",
+                })
+                .catch(() => {});
+          }
+        }
+        return;
+      }
       if (topic === "hand") {
         const up = handReceived(payload);
         if (up === null || !from) return;
@@ -271,7 +331,7 @@ export function Meetings({ onClose }: { onClose: () => void }) {
           ...all,
           {
             id: Date.now() + Math.random(),
-            from: baseName(from?.name || "") || "Guest",
+            from: shownName(from ? namesNow.current[from.identity] : undefined, from?.name || "") || "Guest",
             text,
             mine: false,
           },
@@ -292,6 +352,13 @@ export function Meetings({ onClose }: { onClose: () => void }) {
       await next.connect(pass.url, pass.token);
       if (closed.current) return void next.disconnect();
       setRoom(next);
+      if (myAnnouncedNow.current)
+        void next.localParticipant
+          .publishData(new TextEncoder().encode(myAnnouncedNow.current), {
+            reliable: true,
+            topic: "name",
+          })
+          .catch(() => {});
       try {
         setNotes(clipNotes(localStorage.getItem(notesKey(name)) ?? ""));
       } catch {
@@ -540,10 +607,10 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                 ) : cameraTrack(onStage) ? (
                   <CameraView who={onStage} mirror={onStage === me} />
                 ) : (
-                  <Avatar who={onStage} className="room-speaker__avatar" />
+                  <Avatar who={onStage} name={nameOf(onStage)} className="room-speaker__avatar" />
                 )}
                 <span className="room-speaker__name">
-                  {baseName(onStage.name || "") || t("Guest")}
+                  {nameOf(onStage) || t("Guest")}
                   {onStage === me && ` (${t("You")})`}
                   {hands.has(onStage.identity) && " ✋"}
                 </span>
@@ -558,7 +625,7 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                   style={
                     { "--participant-color": colorOf(who.identity) } as CSSProperties
                   }
-                  aria-label={`${t("Show on stage")}: ${baseName(who.name || "") || t("Guest")}`}
+                  aria-label={`${t("Show on stage")}: ${nameOf(who) || t("Guest")}`}
                   aria-pressed={who === onStage}
                   onClick={() =>
                     setPinned(pinned === who.identity ? null : who.identity)
@@ -567,10 +634,14 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                   {cameraTrack(who) ? (
                     <CameraView who={who} mirror={who === me} />
                   ) : (
-                    <Avatar who={who} className="room-tile__avatar" />
+                    <Avatar who={who} name={nameOf(who)} className="room-tile__avatar" />
                   )}
                   <span className="room-tile__name">
-                    {who === me ? t("You") : baseName(who.name || "") || t("Guest")}
+                    {who === me
+                      ? myAnnounced
+                        ? `${nameOf(who)} (${t("You")})`
+                        : t("You")
+                      : nameOf(who) || t("Guest")}
                   </span>
                   <span className="room-tile__badges">
                     {screenTrack(who) && (
@@ -725,10 +796,10 @@ export function Meetings({ onClose }: { onClose: () => void }) {
                   <ul className="room-roster">
                     {people.map((who) => (
                       <li key={who.identity}>
-                        <Avatar who={who} className="room-roster__avatar" />
+                        <Avatar who={who} name={nameOf(who)} className="room-roster__avatar" />
                         <div>
                           <strong>
-                            {baseName(who.name || "") || t("Guest")}
+                            {nameOf(who) || t("Guest")}
                             {who === me && ` (${t("You")})`}
                           </strong>
                           <small>

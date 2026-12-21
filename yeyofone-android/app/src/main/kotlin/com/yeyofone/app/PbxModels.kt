@@ -184,6 +184,29 @@ internal fun meetingHandReceived(bytes: ByteArray): Boolean? = when {
     else -> null
 }
 
+/** The longest announced name, in characters. */
+internal const val MEETING_NAME_MAX = 60
+
+/** A name ready to announce: trimmed and cut to the limit, or null when it is empty. */
+internal fun meetingNameText(raw: String): String? {
+    val text = raw.trim()
+    val cut = if (text.codePointCount(0, text.length) > MEETING_NAME_MAX) text.substring(0, text.offsetByCodePoints(0, MEETING_NAME_MAX)) else text
+    return cut.ifEmpty { null }
+}
+
+/** What arrived on the name channel, or null when it is empty or not text. */
+internal fun meetingNameReceived(bytes: ByteArray): String? = try {
+    meetingNameText(
+        Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString(),
+    )
+} catch (_: java.nio.charset.CharacterCodingException) {
+    null
+}
+
+/** The name to show: the announced one, else the participant's own, without its extension. */
+internal fun meetingShownName(announced: String?, own: String): String =
+    meetingBaseName(announced.orEmpty()).ifEmpty { meetingBaseName(own) }
 /** The longest private note, in characters. */
 internal const val MEETING_NOTES_MAX = 20000
 

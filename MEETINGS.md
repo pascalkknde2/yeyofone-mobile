@@ -21,6 +21,17 @@ The server needs these ports open, including at the hosting provider's firewall:
 TCP 7881 and UDP 7882. Install and remove it with `yeyofone-desktop/pbx/install-livekit.sh`
 (dry run by default, `--apply`, `--rollback`).
 
+## Names without a server change
+
+While every device shares one meeting user (for example `meet1005`), LiveKit shows that user's
+name for everybody. The apps work around it: after joining, and again whenever someone joins, each
+app sends the account name it already has (for example "Sarah Ndion") over the LiveKit data channel
+with the topic `name` (UTF-8 text, trimmed, at most 60 characters). Every app shows the announced
+name on tiles, the stage, the participants list, chat and raised-hand badges, and falls back to the
+participant's own LiveKit name when none arrived (an older app, or a web guest). Nothing on the PBX
+changes. The name is self-declared, so it is a label, not proof of identity; separate meeting users
+(below) are the way to get names the server vouches for.
+
 ## One meeting user for each person
 
 Do not share one key between people: everyone would show the same name, and a lost phone would
