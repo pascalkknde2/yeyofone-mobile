@@ -28,6 +28,11 @@ struct MeetingScreen: View {
             if joined { topBar(title: Text(verbatim: name), subtitle: Text("\(room.remoteParticipants.count + 1) participants") + Text(verbatim: " · " + PbxParse.meetingClock(seconds))) }
             else { topBar(title: Text("Video meeting"), subtitle: nil) }
             if let error { Text(error).font(.footnote).foregroundStyle(Palette.accentRed) }
+            if joined && !chat.recorders.isEmpty {
+                Label("Someone is recording this meeting", systemImage: "record.circle")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.accentRed)
+            }
             if joined { stage } else { form }
         }
         .padding(12)
@@ -145,6 +150,7 @@ struct MeetingScreen: View {
             }
             return
         }
+        chat.recorders = []
         do {
             try await room.connect(url: pass.url, token: pass.token)
         } catch {
@@ -418,6 +424,8 @@ final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
     @Published var failed = false
     /// Who has a hand up, by identity. Hands travel over the data channel, like chat.
     @Published var hands: Set<String> = []
+    /// Who is recording the meeting, by identity; desktops say so over the data channel.
+    @Published var recorders: Set<String> = []
     /// Names people announced over the data channel, by identity; the PBX name is the fallback.
     @Published var names: [String: String] = [:]
     /// This person's own announced name, kept to re-send when someone joins.
@@ -431,7 +439,7 @@ final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
 
     nonisolated func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {
         let who = participant.identity?.stringValue
-        Task { @MainActor in if let who { hands.remove(who); names[who] = nil } }
+        Task { @MainActor in if let who { hands.remove(who); names[who] = nil; recorders.remove(who) } }
     }
 
     // Someone who joins late learns about a hand that is already up.
@@ -469,6 +477,12 @@ final class MeetingChat: NSObject, ObservableObject, RoomDelegate {
         if topic == "hand" {
             guard let up = PbxParse.handReceived(data), let who = participant?.identity?.stringValue else { return }
             Task { @MainActor in if up { hands.insert(who) } else { hands.remove(who) } }
+            return
+        }
+        if topic == "rec" {
+            // The same "1" or "0" as a raised hand.
+            guard let on = PbxParse.handReceived(data), let who = participant?.identity?.stringValue else { return }
+            Task { @MainActor in if on { recorders.insert(who) } else { recorders.remove(who) } }
             return
         }
         guard topic == "chat", let text = PbxParse.chatReceived(data) else { return }
