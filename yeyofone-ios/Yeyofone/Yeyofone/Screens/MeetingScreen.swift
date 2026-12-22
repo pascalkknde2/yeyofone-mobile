@@ -6,6 +6,8 @@ import SwiftUI
 struct MeetingScreen: View {
     /// This person's own name (the account name), announced to the others in the room.
     var myName = ""
+    /// Which tab to show first.
+    var start = MeetingStart()
     @Environment(\.dismiss) private var dismiss
     @StateObject private var room = Room()
     @StateObject private var chat = MeetingChat()
@@ -14,6 +16,9 @@ struct MeetingScreen: View {
     @State private var notes = ""
     @State private var notesOpen = false
     @State private var name = ""
+    // Whether the camera and microphone start on, as chosen before joining.
+    @State private var startCamera = true
+    @State private var startMic = true
     @State private var joining = false
     @State private var error: LocalizedStringKey?
     @State private var pinned: ObjectIdentifier?
@@ -77,17 +82,11 @@ struct MeetingScreen: View {
     }
 
     private var form: some View {
-        VStack(spacing: 12) {
-            TextField("Room name", text: $name)
-                .textFieldStyle(.roundedBorder)
-                .foregroundStyle(.primary)
-                .autocorrectionDisabled()
-            Text("Everyone on your phone system who types the same name joins the same room.")
-                .font(.footnote)
-                .foregroundStyle(Palette.textSecondary)
-            Button("Join") { Task { await join() } }
-                .buttonStyle(.borderedProminent)
-                .disabled(!PbxParse.validRoom(name) || joining)
+        MeetingSetupView(myName: myName, start: start, joining: joining, error: error) { room, camera, mic in
+            name = room
+            startCamera = camera
+            startMic = mic
+            Task { await join() }
         }
     }
 
@@ -160,8 +159,8 @@ struct MeetingScreen: View {
         notes = PbxParse.clipNotes(UserDefaults.standard.string(forKey: PbxParse.notesKey(name)) ?? "")
         // Join even without a camera or microphone, and say so.
         do {
-            try await room.localParticipant.setMicrophone(enabled: true)
-            try await room.localParticipant.setCamera(enabled: true)
+            if startMic { try await room.localParticipant.setMicrophone(enabled: true) }
+            if startCamera { try await room.localParticipant.setCamera(enabled: true) }
         } catch {
             self.error = "Allow camera and microphone access to be seen and heard."
         }

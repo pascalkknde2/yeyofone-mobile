@@ -46,6 +46,16 @@ struct PbxHotDesk: Identifiable, Equatable { var id: String { extension_ }; let 
 struct PbxFaxFile: Identifiable, Equatable { let id: String; let sent: Bool; let type: String; let remote: String; let epoch: Double; let read: Bool }
 struct PbxFaxBox: Identifiable, Equatable { let id: String; let name: String; let ext: String; let files: [PbxFaxFile] }
 
+/// A colleague to invite to a meeting.
+struct PbxColleague: Identifiable, Equatable { var id: String { extension_ }; let extension_: String; let name: String }
+/// A scheduled meeting. `start` is Unix seconds, or 0 for one that started right away.
+struct PbxScheduledMeeting: Identifiable, Equatable {
+    let id: String; let title: String; let room: String; let start: Double; let created: Double
+    let invited: [String]; let guests: [String]; let host: String; let hostExtension: String; let mine: Bool
+}
+/// How the meeting screen should open: on the new-meeting or upcoming tab, with Later chosen or not.
+struct MeetingStart: Equatable { var upcoming = false; var later = false }
+
 let pbxAgentStatuses = ["Available", "On Break", "Logged Out"]
 
 enum PbxError: Error, Equatable {
@@ -244,6 +254,94 @@ enum PbxParse {
               let parsed = URL(string: url), parsed.scheme == "wss", parsed.host != nil,
               token.count <= 4096, token.filter({ $0 == "." }).count == 2 else { return nil }
         return (url, token)
+    }
+
+    // MARK: Setting up, scheduling and inviting
+
+    /// What an invitation link starts with. The room name follows it.
+    static let meetingLinkPrefix = "yeyofone://meeting/"
+
+    /// The link that takes a person into a room.
+    static func meetingLink(_ room: String) -> String {
+        let name = room.trimmingCharacters(in: .whitespaces).lowercased()
+        return meetingLinkPrefix + (name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#"))) ?? name)
+    }
+
+    /// The room in a pasted link or typed name, or nil when it is not a usable room.
+    static func roomFromLink(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var room = trimmed
+        if trimmed.lowercased().hasPrefix(meetingLinkPrefix) {
+            let rest = String(trimmed.dropFirst(meetingLinkPrefix.count))
+            let name = rest.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? ""
+            guard let decoded = name.removingPercentEncoding else { return nil }
+            room = decoded
+        }
+        room = room.trimmingCharacters(in: .whitespaces).lowercased()
+        return validRoom(room) ? room : nil
+    }
+
+    /// A fresh room name: the title's letters and digits, then four random characters.
+    static func newRoom(_ title: String, random: () -> Double = { Double.random(in: 0..<1) }) -> String {
+        var slug = ""
+        var lastDash = true
+        for ch in title.lowercased() {
+            if ch.isLetter || ch.isNumber { slug.append(ch); lastDash = false } else if !lastDash { slug.append("-"); lastDash = true }
+        }
+        slug = String(slug.prefix(30))
+        while slug.hasSuffix("-") { slug.removeLast() }
+        if slug.isEmpty { slug = "meeting" }
+        let chars = Array("abcdefghijkmnpqrstuvwxyz23456789")
+        let tail = (0..<4).map { _ in chars[min(Int(random() * Double(chars.count)), chars.count - 1)] }
+        return slug + "-" + String(tail)
+    }
+
+    /// A plain email address, the same rule the other apps send to the PBX.
+    static func validEmail(_ email: String) -> Bool {
+        guard email.count <= 80, !email.hasSuffix(".") else { return false }
+        let bad = "[^\\s@,;<>()\\\\\"]"
+        return email.range(of: "^\(bad)+@\(bad)+\\.[^\\s@,;<>()\\\\\".]\(bad)*$", options: .regularExpression) != nil
+    }
+
+    static func colleagues(_ v: Any?) -> [PbxColleague] {
+        list(v, 300).compactMap { e in
+            let ext = text(e, "extension", 32)
+            guard ext.range(of: "^[0-9A-Za-z*#+._-]{1,32}$", options: .regularExpression) != nil else { return nil }
+            return PbxColleague(extension_: ext, name: meetingBaseName(text(e, "name", 60)))
+        }
+    }
+
+    static func meetings(_ v: Any?) -> [PbxScheduledMeeting] {
+        func strings(_ x: Any?, _ max: Int, _ each: Int) -> [String] {
+            ((x as? [Any]) ?? []).prefix(max).compactMap { $0 as? String }.filter { !$0.isEmpty && $0.count <= each }
+        }
+        return list(v, 300).compactMap { e in
+            let id = text(e, "id", 16)
+            let room = text(e, "room", 40)
+            guard id.range(of: "^[0-9a-f]{16}$", options: .regularExpression) != nil, validRoom(room) else { return nil }
+            let title = text(e, "title", 60)
+            return PbxScheduledMeeting(
+                id: id, title: title.isEmpty ? room : title, room: room,
+                start: max(0, (e["start"] as? NSNumber)?.doubleValue ?? 0), created: (e["created"] as? NSNumber)?.doubleValue ?? 0,
+                invited: strings(e["invited"], 30, 32), guests: strings(e["guests"], 20, 80),
+                host: meetingBaseName(text(e, "host", 60)), hostExtension: text(e, "hostExtension", 32), mine: bool(e, "mine"))
+        }
+    }
+
+    /// Meetings worth showing now, soonest first: live ones (an instant meeting stays 3 hours), then those that start later (kept an hour past their start).
+    static func upcoming(_ list: [PbxScheduledMeeting], now: Double) -> [PbxScheduledMeeting] {
+        list.filter { ($0.start == 0 && now - $0.created < 3 * 3600) || ($0.start > 0 && $0.start > now - 3600) }
+            .sorted { ($0.start != 0 ? $0.start : $0.created) < ($1.start != 0 ? $1.start : $1.created) }
+    }
+
+    /// The message to share or paste to invite people.
+    static func invitationText(title: String, room: String, start: Double, host: String, when: String) -> String {
+        var lines = ["\(host.isEmpty ? "You are invited to" : host + " invites you to"): \(title)"]
+        if start > 0 { lines.append(when) }
+        lines.append("")
+        lines.append("Join with YeyoFone: \(meetingLink(room))")
+        lines.append("Or open Video meeting and type the room: \(room)")
+        return lines.joined(separator: "\n")
     }
 
     static func validDesk(_ desk: String, own: String = "") -> Bool {

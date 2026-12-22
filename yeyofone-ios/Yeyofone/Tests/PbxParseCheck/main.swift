@@ -32,4 +32,19 @@ check(PbxParse.nameText("  Sarah Ndion · 1005 ") == "Sarah Ndion · 1005" && Pb
 check(PbxParse.nameReceived(Data(" Sam ".utf8)) == "Sam" && PbxParse.nameReceived(Data([0xff, 0xfe])) == nil && PbxParse.nameReceived(Data()) == nil, "name received")
 check(PbxParse.shownName("Sarah Ndion · 1005", own: "meet1005") == "Sarah Ndion" && PbxParse.shownName(nil, own: "meet1005") == "meet1005" && PbxParse.shownName("  ", own: "Sam · 1002") == "Sam", "shown name")
 check(PbxParse.notesKey(" Weekly Sync ") == PbxParse.notesKey("weekly sync") && PbxParse.notesKey("a") != PbxParse.notesKey("b") && PbxParse.clipNotes(String(repeating: "a", count: PbxParse.notesMax + 10)).count == PbxParse.notesMax && PbxParse.clipNotes("short") == "short", "notes")
+check(PbxParse.meetingLink(" Sales Team ") == "yeyofone://meeting/sales%20team" && PbxParse.roomFromLink(PbxParse.meetingLink("Sales Team")) == "sales team" && PbxParse.roomFromLink("  Standup-1 ") == "standup-1" && PbxParse.roomFromLink("yeyofone://meeting/ok?x=1") == "ok", "meeting link")
+for bad in ["", "yeyofone://meeting/", "yeyofone://meeting/%E0%A4%A", "a/b", "https://x.test/y"] { check(PbxParse.roomFromLink(bad) == nil, "link " + bad) }
+let room = PbxParse.newRoom("Weekly sync — Q1!", random: { 0.5 })
+check(room.range(of: "^weekly-sync-q1-[a-z2-9]{4}$", options: .regularExpression) != nil && PbxParse.validRoom(room) && PbxParse.newRoom("", random: { 0 }).hasPrefix("meeting-") && PbxParse.validRoom(PbxParse.newRoom(String(repeating: "é", count: 80))), "new room")
+for ok in ["a@b.co", "tim.martin+x@mail.example.org"] { check(PbxParse.validEmail(ok), "email " + ok) }
+for bad in ["", "a@b", "@b.co", "a b@c.co", "a@b.co,c@d.co", "<a@b.co>", "a@b."] { check(!PbxParse.validEmail(bad), "email " + bad) }
+let people = PbxParse.colleagues(try! JSONSerialization.jsonObject(with: Data(#"[{"extension":"1001","name":"Sam · 1001"},{"extension":"bad one"},"junk"]"#.utf8)))
+check(people.count == 1 && people[0].extension_ == "1001" && people[0].name == "Sam" && PbxParse.colleagues("nope").isEmpty, "colleagues")
+let ok = #"{"id":"0123456789abcdef","title":"Sync","room":"sync-ab12","start":5,"created":1,"invited":["1001",7],"guests":[],"host":"Pat · 1002","hostExtension":"1002","mine":true}"#
+let ms = PbxParse.meetings(try! JSONSerialization.jsonObject(with: Data("[\(ok),\(ok.replacingOccurrences(of: "0123456789abcdef", with: "short")),\(ok.replacingOccurrences(of: "sync-ab12", with: "-x"))]".utf8)))
+check(ms.count == 1 && ms[0].host == "Pat" && ms[0].mine && ms[0].invited == ["1001"], "meetings")
+func meeting(_ id: String, _ start: Double, _ created: Double = 0) -> PbxScheduledMeeting { PbxScheduledMeeting(id: id, title: "t", room: "r", start: start, created: created, invited: [], guests: [], host: "", hostExtension: "", mine: false) }
+check(PbxParse.upcoming([meeting("a", 1_007_200), meeting("b", 1_000_060), meeting("c", 0, 999_400), meeting("d", 0, 985_600), meeting("e", 992_800)], now: 1_000_000).map(\.id) == ["c", "b", "a"], "upcoming")
+let invite = PbxParse.invitationText(title: "Sync", room: "sync-ab12", start: 0, host: "Pat", when: "")
+check(invite.contains("Pat invites you to: Sync") && invite.contains("yeyofone://meeting/sync-ab12") && PbxParse.invitationText(title: "Sync", room: "r", start: 5, host: "", when: "Mon 22 Dec, 15:30").contains("Mon 22 Dec, 15:30"), "invitation")
 print("ok")

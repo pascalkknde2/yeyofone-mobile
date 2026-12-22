@@ -135,6 +135,8 @@ final class AppStore {
     var notice: String?
     /// The Team room video conference preview, shown over everything except calls.
     var teamRoomOpen = false
+    /// Which tab of the meeting screen opens first.
+    var meetingStart = MeetingStart()
 
     var availableRoutes: [AudioRoute] = [.earpiece, .speaker]
     var selectedRoute: AudioRoute = .earpiece {

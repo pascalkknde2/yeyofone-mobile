@@ -36,8 +36,22 @@ struct HomeScreen: View {
                 }
                 .padding(.horizontal, 20)
 
-                SearchBar { store.select(.keypad) }
-                    .padding(.horizontal, 20)
+                HStack(spacing: 10) {
+                    SearchBar { store.select(.keypad) }
+                    Button {
+                        store.meetingStart = MeetingStart()
+                        store.teamRoomOpen = true
+                    } label: {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 52, height: 52)
+                            .background(Palette.accentBlue, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel(Text("Video meeting"))
+                }
+                .padding(.horizontal, 20)
 
                 VStack(alignment: .leading, spacing: 0) {
                     SectionHeader(title: "Favorites", action: "Edit") { store.select(.contacts) }

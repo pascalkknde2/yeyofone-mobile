@@ -95,7 +95,7 @@ struct ChatScreen: View {
                 Image(systemName: "phone.fill").frame(width: 40, height: 40)
             }
             .accessibilityLabel("Voice call")
-            Button { store.teamRoomOpen = true } label: {
+            Button { store.meetingStart = MeetingStart(); store.teamRoomOpen = true } label: {
                 Image(systemName: "video.fill").frame(width: 40, height: 40)
             }
             .accessibilityLabel("Video meeting")
