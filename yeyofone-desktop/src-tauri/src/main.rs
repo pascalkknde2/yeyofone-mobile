@@ -205,6 +205,7 @@ fn main() {
             ai::ai_transcribe,
             ai::ai_export,
             pbx_command,
+            take_pending_meeting,
             quit_app,
             launch_at_login_status,
             launch_at_login_set,
@@ -232,6 +233,20 @@ fn main() {
             }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => lifecycle::show_main(_handle),
+            // A tapped yeyofone://meeting/<room> link: bring the app forward and join that room.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                if let Some(room) = urls
+                    .iter()
+                    .find_map(|u| pbx::meeting_room_from_url(u.as_str()))
+                {
+                    if let Ok(mut slot) = _handle.state::<PendingMeeting>().0.lock() {
+                        *slot = Some(room.clone());
+                    }
+                    lifecycle::show_main(_handle);
+                    let _ = tauri::Emitter::emit(_handle, "meeting-link", room);
+                }
+            }
             _ => {}
         }
         #[cfg(feature = "native-voip")]
@@ -991,6 +1006,16 @@ struct PbxRequest {
 /// The PBX add-on: connection settings, the eavesdrop PIN, live calls and voicemail. `sendPin`
 /// keys the stored eavesdrop PIN into a Listen / Whisper / Barge call, so the PIN never reaches
 /// the WebView.
+/// A meeting room from a tapped link that the window has not picked up yet.
+#[derive(Default)]
+struct PendingMeeting(std::sync::Mutex<Option<String>>);
+
+/// The room the app was opened on by a meeting link, once.
+#[tauri::command]
+fn take_pending_meeting(pending: tauri::State<'_, PendingMeeting>) -> Option<String> {
+    pending.0.lock().ok()?.take()
+}
+
 #[tauri::command]
 async fn pbx_command(
     request: serde_json::Value,
@@ -1088,9 +1113,7 @@ async fn pbx_command(
                     invited: req.invited.clone().unwrap_or_default(),
                     guests: req.guests.clone().unwrap_or_default(),
                 }),
-                "meetingDelete" => {
-                    lock()?.meeting_delete(req.id.as_deref().unwrap_or_default())
-                }
+                "meetingDelete" => lock()?.meeting_delete(req.id.as_deref().unwrap_or_default()),
                 "ringGroupSave" => lock()?.ring_group_save(
                     req.uuid.as_deref().unwrap_or_default(),
                     req.strategy.as_deref().unwrap_or_default(),

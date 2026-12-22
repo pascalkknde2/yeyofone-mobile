@@ -134,7 +134,9 @@ import {
   nextHour,
   parseColleagues,
   parseMeetings,
+  meetingPageFrom,
   roomFromLink,
+  setMeetingPage,
   startEpoch,
   upcoming,
   validEmail,
@@ -201,4 +203,37 @@ test("the invitation names the link and the room", () => {
   expect(text).toContain("yeyofone://meeting/sync-ab12");
   expect(text).not.toContain("undefined");
   expect(invitationText({ title: "Sync", room: "r", start: 5 }, "", "Mon 22 Dec, 15:30")).toContain("Mon 22 Dec, 15:30");
+});
+
+test("the link is a web page on the PBX once its address is known, and plain until then", () => {
+  expect(meetingPageFrom("https://pbx.example.com/app/yeyofone/api.php")).toBe("https://pbx.example.com/app/yeyofone/meet.php");
+  expect(meetingPageFrom("https://pbx.example.com:8443/x/api.php")).toBe("https://pbx.example.com:8443/x/meet.php");
+  for (const bad of ["", "not a url", "http://pbx.example.com/app/yeyofone/api.php", "https://pbx.example.com/app/yeyofone/other.php"])
+    expect(meetingPageFrom(bad)).toBe("");
+  try {
+    setMeetingPage("https://pbx.example.com/app/yeyofone/api.php");
+    const link = meetingLink(" Sales Team ");
+    expect(link).toBe("https://pbx.example.com/app/yeyofone/meet.php?room=sales%20team");
+    expect(roomFromLink(link)).toBe("sales team");
+    expect(invitationText({ title: "Sync", room: "sync-ab12", start: 0 }, "Pat", "")).toContain(
+      "https://pbx.example.com/app/yeyofone/meet.php?room=sync-ab12",
+    );
+    // The old yeyofone:// link still works when pasted.
+    expect(roomFromLink("yeyofone://meeting/sales%20team")).toBe("sales team");
+  } finally {
+    setMeetingPage("");
+  }
+  expect(meetingLink("Sync-ab12")).toBe("yeyofone://meeting/sync-ab12");
+});
+
+test("a pasted page link must be the meeting page and carry a usable room", () => {
+  for (const bad of [
+    "https://pbx.example.com/app/yeyofone/meet.php",
+    "https://pbx.example.com/app/yeyofone/meet.php?room=",
+    "https://pbx.example.com/app/yeyofone/meet.php?room=-x",
+    "https://pbx.example.com/app/yeyofone/api.php?room=ok",
+    "https://",
+  ])
+    expect(roomFromLink(bad)).toBeNull();
+  expect(roomFromLink("HTTPS://pbx.example.com/a/meet.php?room=Sync-1&x=2")).toBe("sync-1");
 });

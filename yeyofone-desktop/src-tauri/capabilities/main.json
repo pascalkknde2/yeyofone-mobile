@@ -20,6 +20,7 @@
     "allow-ai-export",
     "allow-pbx-command",
     "allow-quit-app",
+    "allow-take-pending-meeting",
     "allow-launch-at-login-status",
     "allow-launch-at-login-set",
     "allow-screen-capture-access",

@@ -45,7 +45,14 @@ export function initialsOf(name: string) {
   return letters.toUpperCase() || "?";
 }
 
-const COLORS = ["#567a9d", "#6b709d", "#946e78", "#5a847e", "#8d8064", "#697d9a"];
+const COLORS = [
+  "#567a9d",
+  "#6b709d",
+  "#946e78",
+  "#5a847e",
+  "#8d8064",
+  "#697d9a",
+];
 
 /** The same person always gets the same avatar colour. */
 export function colorOf(identity: string) {
@@ -153,9 +160,47 @@ export function recordingName(room: string, at: Date) {
 /** What an invitation link starts with. The room name follows it. */
 export const LINK_PREFIX = "yeyofone://meeting/";
 
-/** The link that takes a person into a room. */
-export const meetingLink = (room: string) =>
-  LINK_PREFIX + encodeURIComponent(room.trim().toLowerCase());
+let linkPage = "";
+
+/** The meeting page on the user's PBX, from the add-on address (…/api.php), or "" when it is not usable. */
+export function meetingPageFrom(addOnUrl: string): string {
+  try {
+    const url = new URL(addOnUrl);
+    if (url.protocol !== "https:" || !url.pathname.endsWith("/api.php"))
+      return "";
+    return `${url.origin}${url.pathname.slice(0, -"api.php".length)}meet.php`;
+  } catch {
+    return "";
+  }
+}
+
+/** Tells the links where the PBX's meeting page is. Without it a link is the yeyofone:// form. */
+export function setMeetingPage(addOnUrl: string) {
+  linkPage = meetingPageFrom(addOnUrl);
+}
+
+let loading: Promise<void> | null = null;
+
+/** Reads the PBX address once, so invitation links can be a tappable web address. */
+export function loadMeetingPage(): Promise<void> {
+  loading ??= pbxCommand("status")
+    .then((value) => {
+      const url = (value as { url?: unknown } | null)?.url;
+      if (typeof url === "string") setMeetingPage(url);
+    })
+    .catch(() => {
+      loading = null;
+    });
+  return loading;
+}
+
+/** The link that takes a person into a room: a web page on the PBX that opens the app, or yeyofone:// if none is known. */
+export const meetingLink = (room: string) => {
+  const name = room.trim().toLowerCase();
+  return linkPage
+    ? `${linkPage}?room=${encodeURIComponent(name)}`
+    : LINK_PREFIX + encodeURIComponent(name);
+};
 
 /** The room in a pasted link or typed name, or null when it is not a usable room. */
 export function roomFromLink(text: string): string | null {
@@ -163,7 +208,18 @@ export function roomFromLink(text: string): string | null {
   let room = trimmed;
   if (trimmed.toLowerCase().startsWith(LINK_PREFIX)) {
     try {
-      room = decodeURIComponent(trimmed.slice(LINK_PREFIX.length).split(/[?#]/)[0]);
+      room = decodeURIComponent(
+        trimmed.slice(LINK_PREFIX.length).split(/[?#]/)[0],
+      );
+    } catch {
+      return null;
+    }
+  } else if (/^https:\/\//i.test(trimmed)) {
+    // The page link on a PBX: https://<pbx>/app/yeyofone/meet.php?room=…
+    try {
+      const url = new URL(trimmed);
+      if (!url.pathname.endsWith("/meet.php")) return null;
+      room = url.searchParams.get("room") ?? "";
     } catch {
       return null;
     }
@@ -183,13 +239,18 @@ export function newRoom(title: string, random: () => number = Math.random) {
       .replace(/-+$/g, "") || "meeting";
   const chars = "abcdefghijkmnpqrstuvwxyz23456789";
   let tail = "";
-  for (let i = 0; i < 4; i++) tail += chars[Math.floor(random() * chars.length)];
+  for (let i = 0; i < 4; i++)
+    tail += chars[Math.floor(random() * chars.length)];
   return `${slug}-${tail}`;
 }
 
 /** A plain email address, the same rule the app sends to the PBX. */
 export const validEmail = (email: string) =>
-  email.length <= 80 && /^[^\s@,;<>()\\"]+@[^\s@,;<>()\\"]+\.[^\s@,;<>()\\".][^\s@,;<>()\\"]*$/.test(email) && !email.endsWith(".");
+  email.length <= 80 &&
+  /^[^\s@,;<>()\\"]+@[^\s@,;<>()\\"]+\.[^\s@,;<>()\\".][^\s@,;<>()\\"]*$/.test(
+    email,
+  ) &&
+  !email.endsWith(".");
 
 export type Colleague = { extension: string; name: string };
 
@@ -211,7 +272,9 @@ const text = (v: unknown, max: number) =>
   typeof v === "string" ? Array.from(v).slice(0, max).join("") : "";
 const strings = (v: unknown, max: number, each: number) =>
   Array.isArray(v)
-    ? v.filter((x): x is string => typeof x === "string" && x.length <= each).slice(0, max)
+    ? v
+        .filter((x): x is string => typeof x === "string" && x.length <= each)
+        .slice(0, max)
     : [];
 
 /** The colleagues the PBX listed; anything malformed is dropped. */
@@ -259,8 +322,10 @@ const LATE_SECONDS = 3600;
 
 /** Meetings worth showing now, soonest first: live ones, then those that start later. */
 export function upcoming(list: ScheduledMeeting[], nowSeconds: number) {
-  const live = (m: ScheduledMeeting) => m.start === 0 && nowSeconds - m.created < LIVE_SECONDS;
-  const later = (m: ScheduledMeeting) => m.start > 0 && m.start > nowSeconds - LATE_SECONDS;
+  const live = (m: ScheduledMeeting) =>
+    m.start === 0 && nowSeconds - m.created < LIVE_SECONDS;
+  const later = (m: ScheduledMeeting) =>
+    m.start > 0 && m.start > nowSeconds - LATE_SECONDS;
   return list
     .filter((m) => live(m) || later(m))
     .sort((a, b) => (a.start || a.created) - (b.start || b.created));
@@ -299,7 +364,9 @@ export function invitationText(
   host: string,
   when: string,
 ) {
-  const lines = [`${host ? host + " invites you to" : "You are invited to"}: ${meeting.title}`];
+  const lines = [
+    `${host ? host + " invites you to" : "You are invited to"}: ${meeting.title}`,
+  ];
   if (meeting.start > 0) lines.push(when);
   lines.push("", `Join with YeyoFone: ${meetingLink(meeting.room)}`);
   lines.push(`Or open Video meeting and type the room: ${meeting.room}`);
