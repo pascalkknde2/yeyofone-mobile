@@ -980,6 +980,10 @@ struct PbxRequest {
     ring_seconds: Option<u32>,
     room: Option<String>,
     device: Option<String>,
+    title: Option<String>,
+    start: Option<i64>,
+    invited: Option<Vec<String>>,
+    guests: Option<Vec<String>>,
 }
 
 /// The PBX add-on: connection settings, the eavesdrop PIN, live calls and voicemail. `sendPin`
@@ -991,7 +995,7 @@ async fn pbx_command(
     app: tauri::AppHandle,
     pbx: tauri::State<'_, pbx::PbxState>,
 ) -> Result<yeyofone_ipc::Response<serde_json::Value>, String> {
-    if request.to_string().len() > 2048 {
+    if request.to_string().len() > 4096 {
         return Err("Invalid PBX request.".into());
     }
     let mut req: PbxRequest =
@@ -1072,6 +1076,19 @@ async fn pbx_command(
                     req.room.as_deref().unwrap_or_default(),
                     req.device.as_deref().unwrap_or_default(),
                 ),
+                "colleagues" => lock()?.colleagues(),
+                "meetings" => lock()?.meetings(),
+                "meetingSave" => lock()?.meeting_save(&pbx::MeetingDraft {
+                    id: req.id.clone(),
+                    title: req.title.clone().unwrap_or_default(),
+                    room: req.room.clone().unwrap_or_default(),
+                    start: req.start.unwrap_or(0),
+                    invited: req.invited.clone().unwrap_or_default(),
+                    guests: req.guests.clone().unwrap_or_default(),
+                }),
+                "meetingDelete" => {
+                    lock()?.meeting_delete(req.id.as_deref().unwrap_or_default())
+                }
                 "forwardingSet" => lock()?.forwarding_set(
                     req.extension.as_deref().unwrap_or_default(),
                     req.kind.as_deref().unwrap_or_default(),

@@ -126,3 +126,79 @@ describe("reactions and recording names", () => {
     expect(recordingName("é".repeat(5), at)).toBe("meeting-20261220-150405");
   });
 });
+
+import {
+  invitationText,
+  meetingLink,
+  newRoom,
+  nextHour,
+  parseColleagues,
+  parseMeetings,
+  roomFromLink,
+  startEpoch,
+  upcoming,
+  validEmail,
+} from "../src/meeting";
+
+test("a link round-trips to its room, and a plain name works too", () => {
+  expect(meetingLink(" Sales Team ")).toBe("yeyofone://meeting/sales%20team");
+  expect(roomFromLink(meetingLink("Sales Team"))).toBe("sales team");
+  expect(roomFromLink("  Standup-1 ")).toBe("standup-1");
+  expect(roomFromLink("yeyofone://meeting/ok?x=1")).toBe("ok");
+  for (const bad of ["", "yeyofone://meeting/", "yeyofone://meeting/%E0%A4%A", "a/b", "https://x.test/y"])
+    expect(roomFromLink(bad)).toBeNull();
+});
+
+test("a new room is valid, readable and different each time", () => {
+  const room = newRoom("Weekly sync — Q1!", () => 0.5);
+  expect(room).toMatch(/^weekly-sync-q1-[a-z2-9]{4}$/);
+  expect(validRoom(room)).toBe(true);
+  expect(newRoom("", () => 0)).toMatch(/^meeting-/);
+  expect(validRoom(newRoom("é".repeat(80)))).toBe(true);
+  expect(newRoom("x", () => 0.1)).not.toBe(newRoom("x", () => 0.9));
+});
+
+test("email addresses are checked simply", () => {
+  for (const ok of ["a@b.co", "tim.martin+x@mail.example.org"]) expect(validEmail(ok)).toBe(true);
+  for (const bad of ["", "a@b", "@b.co", "a b@c.co", "a@b.co,c@d.co", "<a@b.co>", "a@b."])
+    expect(validEmail(bad)).toBe(false);
+});
+
+test("colleagues and meetings from the PBX drop anything malformed", () => {
+  expect(
+    parseColleagues([{ extension: "1001", name: "Sam · 1001" }, { extension: "bad one" }, 5, null]),
+  ).toEqual([{ extension: "1001", name: "Sam" }]);
+  expect(parseColleagues("nope")).toEqual([]);
+  const ok = { id: "0123456789abcdef", title: "Sync", room: "sync-ab12", start: 5, created: 1, invited: ["1001", 7], guests: [], host: "Pat · 1002", hostExtension: "1002", mine: true };
+  const list = parseMeetings([ok, { ...ok, id: "short" }, { ...ok, room: "-x" }]);
+  expect(list).toHaveLength(1);
+  expect(list[0]).toMatchObject({ invited: ["1001"], host: "Pat", mine: true });
+});
+
+test("the list shows live and coming meetings, soonest first", () => {
+  const now = 1_000_000;
+  const base = { id: "0123456789abcdef", title: "t", room: "r", invited: [], guests: [], host: "", hostExtension: "", mine: false };
+  const list = [
+    { ...base, id: "a".repeat(16), start: now + 7200, created: 0 },
+    { ...base, id: "b".repeat(16), start: now + 60, created: 0 },
+    { ...base, id: "c".repeat(16), start: 0, created: now - 600 },
+    { ...base, id: "d".repeat(16), start: 0, created: now - 4 * 3600 },
+    { ...base, id: "e".repeat(16), start: now - 2 * 3600, created: 0 },
+  ];
+  expect(upcoming(list, now).map((m) => m.id[0])).toEqual(["c", "b", "a"]);
+});
+
+test("a date input value becomes a time, and the default is the next full hour", () => {
+  expect(startEpoch("nonsense")).toBeNull();
+  expect(startEpoch("2026-12-22T15:30")).toBe(Math.floor(new Date("2026-12-22T15:30").getTime() / 1000));
+  expect(nextHour(new Date(2026, 11, 22, 15, 30))).toBe("2026-12-22T16:00");
+  expect(nextHour(new Date(2026, 11, 31, 23, 59))).toBe("2027-01-01T00:00");
+});
+
+test("the invitation names the link and the room", () => {
+  const text = invitationText({ title: "Sync", room: "sync-ab12", start: 0 }, "Pat", "");
+  expect(text).toContain("Pat invites you to: Sync");
+  expect(text).toContain("yeyofone://meeting/sync-ab12");
+  expect(text).not.toContain("undefined");
+  expect(invitationText({ title: "Sync", room: "r", start: 5 }, "", "Mon 22 Dec, 15:30")).toContain("Mon 22 Dec, 15:30");
+});
