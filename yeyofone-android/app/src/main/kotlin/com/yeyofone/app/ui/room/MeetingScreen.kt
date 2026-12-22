@@ -319,6 +319,17 @@ fun MeetingScreen(myName: String = "", start: com.yeyofone.app.MeetingStart = co
     }
 
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { join() }
+
+    // A tapped invitation link: enter that room at once, camera and microphone on, unless already in one.
+    val linkRoom = start.join
+    LaunchedEffect(linkRoom) {
+        if (linkRoom != null && room == null && !joining) {
+            name = linkRoom
+            startCamera = true
+            startMic = true
+            permissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+        }
+    }
     // Sharing the screen needs the system's own "start recording or casting" approval each time.
     val sharePermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data

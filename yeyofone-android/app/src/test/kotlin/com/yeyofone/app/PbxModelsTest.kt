@@ -150,6 +150,41 @@ class MeetingSetupTest {
     }
 
     @Test
+    fun `the link is a web page on the PBX once its address is known, and plain until then`() {
+        org.junit.Assert.assertEquals("https://pbx.example.com/app/yeyofone/meet.php", meetingPageFrom("https://pbx.example.com/app/yeyofone/api.php"))
+        org.junit.Assert.assertEquals("https://pbx.example.com:8443/x/meet.php", meetingPageFrom("https://pbx.example.com:8443/x/api.php"))
+        for (bad in listOf("", "not a url", "http://pbx.example.com/app/yeyofone/api.php", "https://pbx.example.com/app/yeyofone/other.php")) {
+            org.junit.Assert.assertEquals(bad, "", meetingPageFrom(bad))
+        }
+        try {
+            MeetingPage.set("https://pbx.example.com/app/yeyofone/api.php")
+            val link = meetingLink(" Sales Team ")
+            org.junit.Assert.assertEquals("https://pbx.example.com/app/yeyofone/meet.php?room=sales%20team", link)
+            org.junit.Assert.assertEquals("sales team", meetingRoomFromLink(link))
+            org.junit.Assert.assertTrue(meetingInvitationText("Sync", "sync-ab12", 0, "Pat", "").contains("https://pbx.example.com/app/yeyofone/meet.php?room=sync-ab12"))
+            // The old yeyofone:// link still works when pasted or tapped.
+            org.junit.Assert.assertEquals("sales team", meetingRoomFromLink("yeyofone://meeting/sales%20team"))
+        } finally {
+            MeetingPage.set("")
+        }
+        org.junit.Assert.assertEquals("yeyofone://meeting/sync-ab12", meetingLink("Sync-ab12"))
+    }
+
+    @Test
+    fun `a pasted page link must be the meeting page and carry a usable room`() {
+        for (bad in listOf(
+            "https://pbx.example.com/app/yeyofone/meet.php",
+            "https://pbx.example.com/app/yeyofone/meet.php?room=",
+            "https://pbx.example.com/app/yeyofone/meet.php?room=-x",
+            "https://pbx.example.com/app/yeyofone/api.php?room=ok",
+            "https://",
+        )) {
+            org.junit.Assert.assertNull(bad, meetingRoomFromLink(bad))
+        }
+        org.junit.Assert.assertEquals("sync-1", meetingRoomFromLink("HTTPS://pbx.example.com/a/meet.php?room=Sync-1&x=2"))
+    }
+
+    @Test
     fun `a new room is valid and readable`() {
         val room = newMeetingRoom("Weekly sync — Q1!", java.util.Random(1))
         org.junit.Assert.assertTrue(room, Regex("^weekly-sync-q1-[a-z2-9]{4}$").matches(room))

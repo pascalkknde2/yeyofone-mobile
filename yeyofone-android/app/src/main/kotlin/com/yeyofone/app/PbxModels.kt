@@ -220,13 +220,32 @@ internal fun meetingClipNotes(text: String): String =
 // ---- Setting up, scheduling and inviting -------------------------------------------------
 
 /** How the meeting screen should open: on the new-meeting (0) or upcoming (1) tab, with Later chosen or not. */
-data class MeetingStart(val tab: Int = 0, val later: Boolean = false)
+data class MeetingStart(val tab: Int = 0, val later: Boolean = false, val join: String? = null)
 
 /** What an invitation link starts with. The room name follows it. */
 internal const val MEETING_LINK_PREFIX = "yeyofone://meeting/"
 
-/** The link that takes a person into a room. */
-internal fun meetingLink(room: String) = MEETING_LINK_PREFIX + java.net.URLEncoder.encode(room.trim().lowercase(), "UTF-8").replace("+", "%20")
+/** The meeting page on the user's PBX, from the add-on address (…/api.php), or "" when it is not usable. */
+internal fun meetingPageFrom(addOnUrl: String): String {
+    val uri = try { java.net.URI(addOnUrl.trim()) } catch (_: java.net.URISyntaxException) { return "" }
+    val path = uri.rawPath ?: return ""
+    if (uri.scheme != "https" || uri.host.isNullOrEmpty() || !path.endsWith("/api.php")) return ""
+    val port = if (uri.port != -1) ":${uri.port}" else ""
+    return "https://${uri.host}$port${path.removeSuffix("api.php")}meet.php"
+}
+
+/** Where the PBX's meeting page is, once known; invitation links use it so they can be tapped. */
+internal object MeetingPage {
+    @Volatile var page: String = ""
+    fun set(addOnUrl: String) { page = meetingPageFrom(addOnUrl) }
+}
+
+/** The link that takes a person into a room: a web page on the PBX that opens the app, or yeyofone:// if none is known. */
+internal fun meetingLink(room: String): String {
+    val name = java.net.URLEncoder.encode(room.trim().lowercase(), "UTF-8").replace("+", "%20")
+    val page = MeetingPage.page
+    return if (page.isNotEmpty()) "$page?room=$name" else MEETING_LINK_PREFIX + name
+}
 
 /** The room in a pasted link or typed name, or null when it is not a usable room. */
 internal fun meetingRoomFromLink(text: String): String? {
@@ -235,6 +254,16 @@ internal fun meetingRoomFromLink(text: String): String? {
     if (trimmed.lowercase().startsWith(MEETING_LINK_PREFIX)) {
         room = try {
             java.net.URLDecoder.decode(trimmed.substring(MEETING_LINK_PREFIX.length).split('?', '#')[0].replace("+", "%2B"), "UTF-8")
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+    } else if (trimmed.lowercase().startsWith("https://")) {
+        // The page link on a PBX: https://<pbx>/app/yeyofone/meet.php?room=…
+        val uri = try { java.net.URI(trimmed) } catch (_: java.net.URISyntaxException) { return null }
+        if (uri.rawPath?.endsWith("/meet.php") != true) return null
+        val value = (uri.rawQuery ?: "").split('&').firstOrNull { it.startsWith("room=") }?.removePrefix("room=") ?: return null
+        room = try {
+            java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
         } catch (_: IllegalArgumentException) {
             return null
         }

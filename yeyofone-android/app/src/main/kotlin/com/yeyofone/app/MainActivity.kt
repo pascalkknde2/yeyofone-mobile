@@ -160,6 +160,8 @@ class MainActivity : ComponentActivity() {
     private val acceptRequest = MutableStateFlow<CallId?>(null)
     /** The extension of a chat the person opened from a message notification. */
     private val chatRequest = MutableStateFlow<String?>(null)
+    // A room from a tapped meeting link, until the app has opened it.
+    private val meetingRequest = MutableStateFlow<String?>(null)
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(LanguagePreferences.wrap(newBase))
@@ -170,7 +172,12 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         NotificationAccept.callIdFrom(intent)?.let { acceptRequest.value = it }
         com.yeyofone.app.chat.ChatNotifications.peerFrom(intent)?.let { chatRequest.value = it }
+        meetingRoomFrom(intent)?.let { meetingRequest.value = it }
     }
+
+    /** The room in a tapped yeyofone://meeting/<room> link, or null. */
+    private fun meetingRoomFrom(intent: Intent?): String? =
+        intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.toString()?.let(::meetingRoomFromLink)
 
     override fun onStart() {
         super.onStart()
@@ -236,8 +243,10 @@ class MainActivity : ComponentActivity() {
                 .collect(::showOverLockScreen)
         }
         IncomingCallService.start(this)
+        MeetingPage.set(PbxClient.savedUrl(this))
         NotificationAccept.callIdFrom(intent)?.let { acceptRequest.value = it }
         com.yeyofone.app.chat.ChatNotifications.peerFrom(intent)?.let { chatRequest.value = it }
+        meetingRoomFrom(intent)?.let { meetingRequest.value = it }
         val startWithSplash = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN &&
             NotificationAccept.callIdFrom(intent) == null
         setContent {
@@ -255,6 +264,7 @@ class MainActivity : ComponentActivity() {
                 val chatViewModel: ChatViewModel = viewModel(factory = ChatViewModel.Factory(app.chat))
                 val pendingAccept by acceptRequest.collectAsStateWithLifecycle()
                 val pendingChat by chatRequest.collectAsStateWithLifecycle()
+                val pendingMeeting by meetingRequest.collectAsStateWithLifecycle()
                 AppBackdrop {
                     AccountsApp(
                         viewModel, callHistoryViewModel, dialPadViewModel, chatViewModel,
@@ -262,6 +272,8 @@ class MainActivity : ComponentActivity() {
                         onAcceptHandled = { acceptRequest.value = null },
                         pendingChat = pendingChat,
                         onChatHandled = { chatRequest.value = null },
+                        pendingMeeting = pendingMeeting,
+                        onMeetingHandled = { meetingRequest.value = null },
                     )
                 }
                 if (showSplash) AnimatedSplash(onFinished = { showSplash = false })
@@ -320,6 +332,8 @@ private fun AccountsApp(
     onAcceptHandled: () -> Unit,
     pendingChat: String? = null,
     onChatHandled: () -> Unit = {},
+    pendingMeeting: String? = null,
+    onMeetingHandled: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // A tap on a message notification opens that conversation.
@@ -329,6 +343,13 @@ private fun AccountsApp(
             chatViewModel.openConversation(pendingChat, known.firstOrNull { it.number.trim() == pendingChat }?.displayName.orEmpty())
             viewModel.showChat()
             onChatHandled()
+        }
+    }
+    // A tapped meeting link opens the meeting screen and joins that room.
+    if (pendingMeeting != null) {
+        LaunchedEffect(pendingMeeting) {
+            viewModel.openMeetings(com.yeyofone.app.MeetingStart(join = pendingMeeting))
+            onMeetingHandled()
         }
     }
     val callErrorContext = LocalContext.current
