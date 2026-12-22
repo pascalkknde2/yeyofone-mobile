@@ -2,8 +2,8 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
   type FormEvent,
+  type CSSProperties,
 } from "react";
 import {
   ConnectionQuality,
@@ -37,6 +37,7 @@ import {
 } from "./meeting";
 import { needsNativeShare, startNativeShare, type NativeShare } from "./nativeShare";
 import { startRecorder, type MeetingRecorder } from "./meetingRecorder";
+import { MeetingSetup, type JoinOptions } from "./MeetingSetup";
 import "./meetings.css";
 
 const cameraTrack = (who: Participant) => {
@@ -269,9 +270,9 @@ export function Meetings({
     }
   }
 
-  async function join(event: FormEvent) {
-    event.preventDefault();
-    if (!validRoom(name) || joining) return;
+  async function join(roomName: string, options: JoinOptions) {
+    if (!validRoom(roomName) || joining) return;
+    setName(roomName);
     setJoining(true);
     setError("");
     heardFrom.current = new Set();
@@ -431,7 +432,7 @@ export function Meetings({
       setError("You left the meeting.");
     });
     try {
-      const pass = await requestPass(name);
+      const pass = await requestPass(roomName);
       if (closed.current) return;
       await next.connect(pass.url, pass.token);
       if (closed.current) return void next.disconnect();
@@ -444,14 +445,14 @@ export function Meetings({
           })
           .catch(() => {});
       try {
-        setNotes(clipNotes(localStorage.getItem(notesKey(name)) ?? ""));
+        setNotes(clipNotes(localStorage.getItem(notesKey(roomName)) ?? ""));
       } catch {
         setNotes("");
       }
       // Join even without a camera or microphone, and say which one failed.
       try {
-        await next.localParticipant.setMicrophoneEnabled(true);
-        await next.localParticipant.setCameraEnabled(true);
+        if (options.mic) await next.localParticipant.setMicrophoneEnabled(true);
+        if (options.camera) await next.localParticipant.setCameraEnabled(true);
       } catch {
         setError("Allow camera and microphone access to be seen and heard.");
       }
@@ -1162,42 +1163,14 @@ export function Meetings({
           )}
         </div>
       ) : (
-        <div className="meeting-join">
-          <button
-            type="button"
-            className="meeting-join__close"
-            aria-label={t("Close")}
-            title={t("Close")}
-            onClick={leave}
-          >
-            <RoomGlyph name="close" size={20} />
-          </button>
-          <form onSubmit={(event) => void join(event)}>
-            <h2>{t("Video meeting")}</h2>
-            <label>
-              {t("Room name")}
-              <input
-                autoFocus
-                value={name}
-                maxLength={40}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <p>
-              {t(
-                "Everyone on your phone system who types the same name joins the same room.",
-              )}
-            </p>
-            {error && (
-              <p className="meeting-error" role="alert">
-                {t(error)}
-              </p>
-            )}
-            <button type="submit" disabled={!validRoom(name) || joining}>
-              {t(joining ? "Joining…" : "Join")}
-            </button>
-          </form>
-        </div>
+        <MeetingSetup
+          myName={myName}
+          error={error}
+          joining={joining}
+          onClose={leave}
+          onFullscreen={() => void toggleFullscreen()}
+          onJoin={(room, options) => void join(room, options)}
+        />
       )}
     </dialog>
   );

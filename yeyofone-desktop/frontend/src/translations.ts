@@ -3632,4 +3632,234 @@ export const translations: Record<
     es: "El complemento del PBX está desactualizado; reinstálelo.",
     de: "Das PBX-Add-on ist veraltet; bitte neu installieren.",
   },
+  "Set up your meeting room": {
+    fr: "Préparez votre salle de réunion",
+    es: "Prepare su sala de reunión",
+    de: "Richten Sie Ihren Besprechungsraum ein",
+  },
+  "Turn your camera and microphone on or off before you join.": {
+    fr: "Activez ou coupez votre caméra et votre micro avant de rejoindre.",
+    es: "Active o desactive la cámara y el micrófono antes de unirse.",
+    de: "Schalten Sie Kamera und Mikrofon vor dem Beitritt ein oder aus.",
+  },
+  "Camera preview": {
+    fr: "Aperçu de la caméra",
+    es: "Vista previa de la cámara",
+    de: "Kameravorschau",
+  },
+  "Allow camera access to see yourself here.": {
+    fr: "Autorisez l’accès à la caméra pour vous voir ici.",
+    es: "Permita el acceso a la cámara para verse aquí.",
+    de: "Erlauben Sie den Kamerazugriff, um sich hier zu sehen.",
+  },
+  "Starting the camera…": {
+    fr: "Démarrage de la caméra…",
+    es: "Iniciando la cámara…",
+    de: "Kamera wird gestartet …",
+  },
+  "Camera is off": {
+    fr: "La caméra est coupée",
+    es: "La cámara está apagada",
+    de: "Die Kamera ist aus",
+  },
+  "Copy invitation link": {
+    fr: "Copier le lien d’invitation",
+    es: "Copiar el enlace de invitación",
+    de: "Einladungslink kopieren",
+  },
+  "New meeting": {
+    fr: "Nouvelle réunion",
+    es: "Nueva reunión",
+    de: "Neue Besprechung",
+  },
+  "Upcoming": {
+    fr: "À venir",
+    es: "Próximas",
+    de: "Anstehend",
+  },
+  "Meeting title": {
+    fr: "Titre de la réunion",
+    es: "Título de la reunión",
+    de: "Titel der Besprechung",
+  },
+  "Weekly sync": {
+    fr: "Point hebdomadaire",
+    es: "Sincronización semanal",
+    de: "Wöchentliche Abstimmung",
+  },
+  "When": {
+    fr: "Quand",
+    es: "Cuándo",
+    de: "Wann",
+  },
+  "Now": {
+    fr: "Maintenant",
+    es: "Ahora",
+    de: "Jetzt",
+  },
+  "Later": {
+    fr: "Plus tard",
+    es: "Más tarde",
+    de: "Später",
+  },
+  "Date and time": {
+    fr: "Date et heure",
+    es: "Fecha y hora",
+    de: "Datum und Uhrzeit",
+  },
+  "Pick a time that has not passed.": {
+    fr: "Choisissez une heure qui n’est pas passée.",
+    es: "Elija una hora que no haya pasado.",
+    de: "Wählen Sie eine Zeit, die noch nicht vorbei ist.",
+  },
+  "Invite your colleagues": {
+    fr: "Invitez vos collègues",
+    es: "Invite a sus compañeros",
+    de: "Laden Sie Ihre Kollegen ein",
+  },
+  "Your colleagues appear here once the phone system's add-on is updated.": {
+    fr: "Vos collègues apparaîtront ici une fois le module du système téléphonique mis à jour.",
+    es: "Sus compañeros aparecerán aquí cuando se actualice el complemento del sistema telefónico.",
+    de: "Ihre Kollegen erscheinen hier, sobald das Add-on der Telefonanlage aktualisiert ist.",
+  },
+  "No other extensions on your phone system yet.": {
+    fr: "Aucun autre poste sur votre système téléphonique pour l’instant.",
+    es: "Aún no hay otras extensiones en su sistema telefónico.",
+    de: "Noch keine weiteren Nebenstellen in Ihrer Telefonanlage.",
+  },
+  "Search colleagues": {
+    fr: "Rechercher des collègues",
+    es: "Buscar compañeros",
+    de: "Kollegen suchen",
+  },
+  "OR": {
+    fr: "OU",
+    es: "O",
+    de: "ODER",
+  },
+  "Invite by email": {
+    fr: "Inviter par e-mail",
+    es: "Invitar por correo",
+    de: "Per E-Mail einladen",
+  },
+  "teammate's email": {
+    fr: "e-mail du collègue",
+    es: "correo del compañero",
+    de: "E-Mail des Kollegen",
+  },
+  "Add": {
+    fr: "Ajouter",
+    es: "Añadir",
+    de: "Hinzufügen",
+  },
+  "That does not look like an email address.": {
+    fr: "Cela ne ressemble pas à une adresse e-mail.",
+    es: "Eso no parece una dirección de correo.",
+    de: "Das sieht nicht nach einer E-Mail-Adresse aus.",
+  },
+  "Remove": {
+    fr: "Retirer",
+    es: "Quitar",
+    de: "Entfernen",
+  },
+  "Nobody invited yet.": {
+    fr: "Personne n’est encore invité.",
+    es: "Aún no hay invitados.",
+    de: "Noch niemand eingeladen.",
+  },
+  "Join with a link or room name": {
+    fr: "Rejoindre avec un lien ou un nom de salle",
+    es: "Unirse con un enlace o nombre de sala",
+    de: "Mit Link oder Raumname beitreten",
+  },
+  "Upcoming meetings": {
+    fr: "Réunions à venir",
+    es: "Próximas reuniones",
+    de: "Anstehende Besprechungen",
+  },
+  "Couldn't load meetings. Your phone system's add-on may need to be updated.": {
+    fr: "Impossible de charger les réunions. Le module de votre système téléphonique doit peut-être être mis à jour.",
+    es: "No se pudieron cargar las reuniones. Puede que haya que actualizar el complemento de su sistema telefónico.",
+    de: "Besprechungen konnten nicht geladen werden. Das Add-on Ihrer Telefonanlage muss eventuell aktualisiert werden.",
+  },
+  "Try again": {
+    fr: "Réessayer",
+    es: "Reintentar",
+    de: "Erneut versuchen",
+  },
+  "No meetings coming up.": {
+    fr: "Aucune réunion à venir.",
+    es: "No hay reuniones próximas.",
+    de: "Keine anstehenden Besprechungen.",
+  },
+  "Happening now": {
+    fr: "En cours",
+    es: "En curso",
+    de: "Läuft gerade",
+  },
+  "You host": {
+    fr: "Vous animez",
+    es: "Usted organiza",
+    de: "Sie sind Gastgeber",
+  },
+  "people": {
+    fr: "personnes",
+    es: "personas",
+    de: "Personen",
+  },
+  "Copy link": {
+    fr: "Copier le lien",
+    es: "Copiar enlace",
+    de: "Link kopieren",
+  },
+  "Discard": {
+    fr: "Annuler",
+    es: "Descartar",
+    de: "Verwerfen",
+  },
+  "Schedule and invite": {
+    fr: "Planifier et inviter",
+    es: "Programar e invitar",
+    de: "Planen und einladen",
+  },
+  "Send invites": {
+    fr: "Envoyer les invitations",
+    es: "Enviar invitaciones",
+    de: "Einladungen senden",
+  },
+  "Start a meeting": {
+    fr: "Démarrer une réunion",
+    es: "Iniciar una reunión",
+    de: "Besprechung starten",
+  },
+  "Saved. Colleagues see it under Upcoming.": {
+    fr: "Enregistré. Vos collègues le voient sous « À venir ».",
+    es: "Guardado. Sus compañeros lo ven en «Próximas».",
+    de: "Gespeichert. Kollegen sehen sie unter „Anstehend“.",
+  },
+  "Saved. Colleagues see it under Upcoming. The invitation is copied: paste it into an email to the others.": {
+    fr: "Enregistré. Vos collègues le voient sous « À venir ». L’invitation est copiée : collez-la dans un e-mail aux autres.",
+    es: "Guardado. Sus compañeros lo ven en «Próximas». La invitación está copiada: péguela en un correo a los demás.",
+    de: "Gespeichert. Kollegen sehen sie unter „Anstehend“. Die Einladung ist kopiert: Fügen Sie sie in eine E-Mail an die anderen ein.",
+  },
+  "Invitation link copied.": {
+    fr: "Lien d’invitation copié.",
+    es: "Enlace de invitación copiado.",
+    de: "Einladungslink kopiert.",
+  },
+  "Couldn't copy the link.": {
+    fr: "Impossible de copier le lien.",
+    es: "No se pudo copiar el enlace.",
+    de: "Der Link konnte nicht kopiert werden.",
+  },
+  "Couldn't save the meeting. Your phone system's add-on may need to be updated.": {
+    fr: "Impossible d’enregistrer la réunion. Le module de votre système téléphonique doit peut-être être mis à jour.",
+    es: "No se pudo guardar la reunión. Puede que haya que actualizar el complemento de su sistema telefónico.",
+    de: "Die Besprechung konnte nicht gespeichert werden. Das Add-on Ihrer Telefonanlage muss eventuell aktualisiert werden.",
+  },
+  "Couldn't delete the meeting.": {
+    fr: "Impossible de supprimer la réunion.",
+    es: "No se pudo eliminar la reunión.",
+    de: "Die Besprechung konnte nicht gelöscht werden.",
+  },
 };

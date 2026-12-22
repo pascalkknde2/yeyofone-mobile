@@ -23,6 +23,10 @@
 	  forwarding_set   call_forward (change one of those for one of the user's own extensions)
 	  meeting_token    an extension assigned to the user (a short-lived pass into a video meeting room
 	                   of the user's own domain; needs /etc/yeyofone/livekit.conf)
+	  colleagues       an extension assigned to the user (the domain's other extensions, with names, to invite)
+	  meetings         an extension assigned to the user (scheduled meetings the user hosts or is invited to)
+	  meeting_save     an extension assigned to the user (create, or change one's own, scheduled meeting)
+	  meeting_delete   an extension assigned to the user (delete one's own scheduled meeting)
 	Only POST is accepted so the key never appears in web server logs.
 */
 
@@ -143,6 +147,47 @@
 		$settings = new settings(['domain_uuid' => $domain_uuid, 'user_uuid' => $user_uuid]);
 		$storage = (string)$settings->get('switch', 'storage', '/var/lib/freeswitch/storage');
 		return rtrim($storage, '/');
+	}
+
+//scheduled meetings: one small JSON file per domain in the switch's storage folder
+	function yeyofone_meetings_file(string $domain_uuid, string $domain_name, string $user_uuid): ?string {
+		$dir = yeyofone_storage($domain_uuid, $user_uuid) . '/yeyofone-meetings';
+		if (!is_dir($dir) && !@mkdir($dir, 0750, true)) {
+			return null;
+		}
+		return $dir . '/' . preg_replace('/[^0-9A-Za-z.-]/', '_', $domain_name) . '.json';
+	}
+
+//changes the list under a lock; $change gets the list and returns the new one
+	function yeyofone_meetings_update(string $file, callable $change): ?array {
+		$handle = @fopen($file, 'c+');
+		if (!$handle || !flock($handle, LOCK_EX)) {
+			return null;
+		}
+		$list = json_decode((string)stream_get_contents($handle), true);
+		$list = is_array($list) ? $list : [];
+		$now = time();
+		//meetings that ended more than a day ago are dropped
+		$list = array_values(array_filter($list, fn($m) => ((int)($m['start'] ?? 0) ?: (int)($m['created'] ?? 0)) > $now - 86400));
+		$list = $change($list);
+		ftruncate($handle, 0);
+		rewind($handle);
+		fwrite($handle, json_encode($list, JSON_UNESCAPED_UNICODE));
+		fflush($handle);
+		flock($handle, LOCK_UN);
+		fclose($handle);
+		return $list;
+	}
+
+	function yeyofone_clean_list(string $raw, callable $valid, int $max): array {
+		$out = [];
+		foreach (explode(',', $raw) as $item) {
+			$item = trim($item);
+			if ($item !== '' && $valid($item) && !in_array($item, $out, true)) {
+				$out[] = $item;
+			}
+		}
+		return array_slice($out, 0, $max);
 	}
 
 //the fax boxes the signed-in user is linked to (or every box in the domain with fax_extension_view_domain)
@@ -726,6 +771,125 @@
 			//rooms are private to the domain
 			$token = yeyofone_meeting_jwt($config, $domain_uuid . '/' . $room, $user_uuid . '/' . $device, $name, time());
 			yeyofone_reply(200, ['url' => $config['url'], 'token' => $token, 'room' => $room, 'name' => $name]);
+
+		case 'colleagues':
+			$extensions = yeyofone_extensions($domain_uuid, $user_uuid);
+			if (empty($extensions)) {
+				yeyofone_reply(403, ['error' => 'permission']);
+			}
+			$database = database::new();
+			$sql = "select extension, effective_caller_id_name, description from v_extensions ";
+			$sql .= "where domain_uuid = :domain_uuid and enabled = 'true' order by extension asc limit 300 ";
+			$rows = $database->select($sql, ['domain_uuid' => $domain_uuid], 'all');
+			$people = [];
+			foreach (is_array($rows) ? $rows : [] as $row) {
+				$number = (string)$row['extension'];
+				if (in_array($number, $extensions, true) || !preg_match('/^[0-9A-Za-z*#+._-]{1,32}$/', $number)) {
+					continue;
+				}
+				$label = trim((string)($row['effective_caller_id_name'] ?? ''));
+				if ($label === '') {
+					$label = trim((string)($row['description'] ?? ''));
+				}
+				$people[] = ['extension' => $number, 'name' => mb_substr($label, 0, 60)];
+			}
+			yeyofone_reply(200, $people);
+
+		case 'meetings':
+		case 'meeting_save':
+		case 'meeting_delete':
+			$extensions = yeyofone_extensions($domain_uuid, $user_uuid);
+			if (empty($extensions)) {
+				yeyofone_reply(403, ['error' => 'permission']);
+			}
+			$file = yeyofone_meetings_file($domain_uuid, $domain_name, $user_uuid);
+			if ($file === null) {
+				yeyofone_reply(500, ['error' => 'storage']);
+			}
+			$host_name = (string)($_SESSION['username'] ?? $extensions[0]);
+			$id = (string)($_POST['id'] ?? '');
+			if ($action === 'meeting_save') {
+				$title = trim(mb_substr(trim((string)($_POST['title'] ?? '')), 0, 60));
+				$room = strtolower(trim((string)($_POST['room'] ?? '')));
+				$start = (int)($_POST['start'] ?? 0);
+				if ($title === '' || !preg_match('/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$/u', $room) || $start < 0 || $start > time() + 366 * 86400) {
+					yeyofone_reply(400, ['error' => 'invalid_meeting']);
+				}
+				$invited = yeyofone_clean_list((string)($_POST['invited'] ?? ''), fn($e) => (bool)preg_match('/^[0-9A-Za-z*#+._-]{1,32}$/', $e), 30);
+				$guests = yeyofone_clean_list((string)($_POST['guests'] ?? ''), fn($e) => strlen($e) <= 80 && filter_var($e, FILTER_VALIDATE_EMAIL) !== false, 20);
+				if ($id !== '' && !preg_match('/^[0-9a-f]{16}$/', $id)) {
+					yeyofone_reply(400, ['error' => 'invalid_meeting']);
+				}
+				$saved = null;
+				$list = yeyofone_meetings_update($file, function ($list) use ($id, $title, $room, $start, $invited, $guests, $user_uuid, $host_name, $extensions, &$saved) {
+					$entry = [
+						'id' => $id !== '' ? $id : bin2hex(random_bytes(8)),
+						'title' => $title, 'room' => $room, 'start' => $start,
+						'invited' => $invited, 'guests' => $guests,
+						'host' => $host_name, 'hostExtension' => $extensions[0], 'hostUser' => $user_uuid,
+						'created' => time(),
+					];
+					if ($id !== '') {
+						foreach ($list as $i => $m) {
+							if (($m['id'] ?? '') === $id) {
+								if (($m['hostUser'] ?? '') !== $user_uuid) {
+									return $list;
+								}
+								$entry['created'] = (int)($m['created'] ?? time());
+								$list[$i] = $entry;
+								$saved = $entry;
+								return $list;
+							}
+						}
+						return $list;
+					}
+					$list[] = $entry;
+					$saved = $entry;
+					return array_slice($list, -300);
+				});
+				if ($list === null) {
+					yeyofone_reply(500, ['error' => 'storage']);
+				}
+				if ($saved === null) {
+					yeyofone_reply(403, ['error' => 'permission']);
+				}
+				unset($saved['hostUser']);
+				yeyofone_reply(200, $saved);
+			}
+			if ($action === 'meeting_delete') {
+				if (!preg_match('/^[0-9a-f]{16}$/', $id)) {
+					yeyofone_reply(400, ['error' => 'invalid_meeting']);
+				}
+				$removed = false;
+				$list = yeyofone_meetings_update($file, function ($list) use ($id, $user_uuid, &$removed) {
+					return array_values(array_filter($list, function ($m) use ($id, $user_uuid, &$removed) {
+						if (($m['id'] ?? '') === $id && ($m['hostUser'] ?? '') === $user_uuid) {
+							$removed = true;
+							return false;
+						}
+						return true;
+					}));
+				});
+				if ($list === null) {
+					yeyofone_reply(500, ['error' => 'storage']);
+				}
+				yeyofone_reply($removed ? 200 : 403, $removed ? ['deleted' => $id] : ['error' => 'permission']);
+			}
+			//the list: meetings the user hosts, or is invited to by extension
+			$list = yeyofone_meetings_update($file, fn($list) => $list);
+			if ($list === null) {
+				yeyofone_reply(500, ['error' => 'storage']);
+			}
+			$mine = [];
+			foreach ($list as $m) {
+				$hosting = ($m['hostUser'] ?? '') === $user_uuid;
+				if ($hosting || array_intersect($extensions, (array)($m['invited'] ?? []))) {
+					unset($m['hostUser']);
+					$m['mine'] = $hosting;
+					$mine[] = $m;
+				}
+			}
+			yeyofone_reply(200, $mine);
 
 		default:
 			yeyofone_reply(400, ['error' => 'unknown_action']);

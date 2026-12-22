@@ -160,6 +160,36 @@ fn valid_uuid(value: &str) -> bool {
         })
 }
 
+/// What a scheduled meeting is made of, as sent to the PBX.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeetingDraft {
+    pub id: Option<String>,
+    pub title: String,
+    pub room: String,
+    pub start: i64,
+    #[serde(default)]
+    pub invited: Vec<String>,
+    #[serde(default)]
+    pub guests: Vec<String>,
+}
+
+/// A plain email address: one `@`, a dot in the domain, no spaces or separators.
+fn valid_email(value: &str) -> bool {
+    let Some((local, domain)) = value.split_once('@') else {
+        return false;
+    };
+    value.len() <= 80
+        && !local.is_empty()
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !domain.contains('@')
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !b",;<>()\\\"".contains(&b))
+}
+
 /// A desk to ring: an extension or phone number, with `*` for feature codes.
 /// The file type of a voicemail's audio, from its first bytes: `wav` (RIFF) or `mp3` (an ID3 tag
 /// or an MPEG audio frame).
@@ -614,6 +644,59 @@ impl Pbx {
         ])?)
     }
 
+    /// The domain's other extensions, with names, to invite to a meeting.
+    pub fn colleagues(&self) -> Result<Value, String> {
+        self.request(&[("action", "colleagues")])
+    }
+
+    /// The scheduled meetings this user hosts or is invited to.
+    pub fn meetings(&self) -> Result<Value, String> {
+        self.request(&[("action", "meetings")])
+    }
+
+    /// Creates a scheduled meeting, or changes one's own when `id` is given. `start` is a Unix
+    /// time, or 0 for a meeting that starts right away.
+    pub fn meeting_save(&self, meeting: &MeetingDraft) -> Result<Value, String> {
+        let room = valid_room(&meeting.room)?;
+        let title = meeting.title.trim();
+        if title.is_empty() || title.chars().count() > 60 {
+            return Err("Give the meeting a title of up to 60 characters.".into());
+        }
+        if !(0..=4_102_444_800).contains(&meeting.start) {
+            return Err("Invalid meeting time.".into());
+        }
+        let id = meeting.id.as_deref().unwrap_or_default();
+        if !id.is_empty() && !(id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())) {
+            return Err("Invalid meeting.".into());
+        }
+        if meeting.invited.len() > 30 || !meeting.invited.iter().all(|e| valid_extension(e)) {
+            return Err("Invalid colleague.".into());
+        }
+        if meeting.guests.len() > 20 || !meeting.guests.iter().all(|e| valid_email(e)) {
+            return Err("Invalid email address.".into());
+        }
+        let start = meeting.start.to_string();
+        let invited = meeting.invited.join(",");
+        let guests = meeting.guests.join(",");
+        self.request(&[
+            ("action", "meeting_save"),
+            ("id", id),
+            ("title", title),
+            ("room", room),
+            ("start", &start),
+            ("invited", &invited),
+            ("guests", &guests),
+        ])
+    }
+
+    /// Deletes one of one's own scheduled meetings.
+    pub fn meeting_delete(&self, id: &str) -> Result<Value, String> {
+        if !(id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())) {
+            return Err("Invalid meeting.".into());
+        }
+        self.request(&[("action", "meeting_delete"), ("id", id)])
+    }
+
     /// One of the management actions (ring groups, queues, agents, fax, voicemail changes).
     pub fn feature(
         &self,
@@ -739,6 +822,26 @@ pub fn eavesdrop_pin() -> Result<Zeroizing<String>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn meeting_emails_are_plain_addresses() {
+        for ok in ["a@b.co", "tim.martin+x@mail.example.org"] {
+            assert!(valid_email(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "a@b",
+            "@b.co",
+            "a@@b.co",
+            "a b@c.co",
+            "a@b.co,c@d.co",
+            "a@.co",
+            "a@b.",
+            "<a@b.co>",
+        ] {
+            assert!(!valid_email(bad), "{bad}");
+        }
+    }
+
     #[test]
     fn a_meeting_pass_is_checked_before_it_reaches_the_app() {
         let pass = |url: &str, token: &str| {

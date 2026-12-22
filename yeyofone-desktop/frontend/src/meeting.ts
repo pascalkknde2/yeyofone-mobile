@@ -147,3 +147,161 @@ export function recordingName(room: string, at: Date) {
       .slice(0, 40) || "meeting";
   return `${slug}-${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}`;
 }
+
+// ---- Setting up, scheduling and inviting -------------------------------------------------
+
+/** What an invitation link starts with. The room name follows it. */
+export const LINK_PREFIX = "yeyofone://meeting/";
+
+/** The link that takes a person into a room. */
+export const meetingLink = (room: string) =>
+  LINK_PREFIX + encodeURIComponent(room.trim().toLowerCase());
+
+/** The room in a pasted link or typed name, or null when it is not a usable room. */
+export function roomFromLink(text: string): string | null {
+  const trimmed = text.trim();
+  let room = trimmed;
+  if (trimmed.toLowerCase().startsWith(LINK_PREFIX)) {
+    try {
+      room = decodeURIComponent(trimmed.slice(LINK_PREFIX.length).split(/[?#]/)[0]);
+    } catch {
+      return null;
+    }
+  }
+  room = room.trim().toLowerCase();
+  return validRoom(room) ? room : null;
+}
+
+/** A fresh room name for a meeting: the title's letters and digits, then four random characters. */
+export function newRoom(title: string, random: () => number = Math.random) {
+  const slug =
+    title
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 30)
+      .replace(/-+$/g, "") || "meeting";
+  const chars = "abcdefghijkmnpqrstuvwxyz23456789";
+  let tail = "";
+  for (let i = 0; i < 4; i++) tail += chars[Math.floor(random() * chars.length)];
+  return `${slug}-${tail}`;
+}
+
+/** A plain email address, the same rule the app sends to the PBX. */
+export const validEmail = (email: string) =>
+  email.length <= 80 && /^[^\s@,;<>()\\"]+@[^\s@,;<>()\\"]+\.[^\s@,;<>()\\".][^\s@,;<>()\\"]*$/.test(email) && !email.endsWith(".");
+
+export type Colleague = { extension: string; name: string };
+
+export type ScheduledMeeting = {
+  id: string;
+  title: string;
+  room: string;
+  /** Unix seconds, or 0 for a meeting that started right away. */
+  start: number;
+  created: number;
+  invited: string[];
+  guests: string[];
+  host: string;
+  hostExtension: string;
+  mine: boolean;
+};
+
+const text = (v: unknown, max: number) =>
+  typeof v === "string" ? Array.from(v).slice(0, max).join("") : "";
+const strings = (v: unknown, max: number, each: number) =>
+  Array.isArray(v)
+    ? v.filter((x): x is string => typeof x === "string" && x.length <= each).slice(0, max)
+    : [];
+
+/** The colleagues the PBX listed; anything malformed is dropped. */
+export function parseColleagues(v: unknown): Colleague[] {
+  if (!Array.isArray(v)) return [];
+  const out: Colleague[] = [];
+  for (const item of v.slice(0, 300)) {
+    const row = item as Partial<Colleague> | null;
+    const extension = text(row?.extension, 32);
+    if (!/^[0-9A-Za-z*#+._-]{1,32}$/.test(extension)) continue;
+    out.push({ extension, name: baseName(text(row?.name, 60)) });
+  }
+  return out;
+}
+
+/** The scheduled meetings the PBX listed; anything malformed is dropped. */
+export function parseMeetings(v: unknown): ScheduledMeeting[] {
+  if (!Array.isArray(v)) return [];
+  const out: ScheduledMeeting[] = [];
+  for (const item of v.slice(0, 300)) {
+    const m = item as Record<string, unknown> | null;
+    const id = text(m?.id, 16);
+    const room = text(m?.room, 40);
+    if (!/^[0-9a-f]{16}$/.test(id) || !validRoom(room)) continue;
+    out.push({
+      id,
+      title: text(m?.title, 60) || room,
+      room,
+      start: Number.isFinite(m?.start) ? Math.max(0, Number(m?.start)) : 0,
+      created: Number.isFinite(m?.created) ? Number(m?.created) : 0,
+      invited: strings(m?.invited, 30, 32),
+      guests: strings(m?.guests, 20, 80),
+      host: baseName(text(m?.host, 60)),
+      hostExtension: text(m?.hostExtension, 32),
+      mine: m?.mine === true,
+    });
+  }
+  return out;
+}
+
+/** An instant meeting stays "live" in the list for this long after it was made. */
+const LIVE_SECONDS = 3 * 3600;
+/** A scheduled meeting stays in the list for this long after its start time. */
+const LATE_SECONDS = 3600;
+
+/** Meetings worth showing now, soonest first: live ones, then those that start later. */
+export function upcoming(list: ScheduledMeeting[], nowSeconds: number) {
+  const live = (m: ScheduledMeeting) => m.start === 0 && nowSeconds - m.created < LIVE_SECONDS;
+  const later = (m: ScheduledMeeting) => m.start > 0 && m.start > nowSeconds - LATE_SECONDS;
+  return list
+    .filter((m) => live(m) || later(m))
+    .sort((a, b) => (a.start || a.created) - (b.start || b.created));
+}
+
+/** Unix seconds for a value from a date-and-time input ("2026-12-22T15:30"), or null if it is not one. */
+export function startEpoch(value: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const ms = new Date(value).getTime();
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+}
+
+/** The value for a date-and-time input: the next full hour after `now`. */
+export function nextHour(now: Date) {
+  const at = new Date(now);
+  at.setMinutes(0, 0, 0);
+  at.setHours(at.getHours() + 1);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
+/** "Mon 22 Dec, 15:30" for a start time in this person's language. */
+export function whenText(start: number, locale?: string) {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(start * 1000));
+}
+
+/** The message to paste into an email or chat to invite people. */
+export function invitationText(
+  meeting: { title: string; room: string; start: number },
+  host: string,
+  when: string,
+) {
+  const lines = [`${host ? host + " invites you to" : "You are invited to"}: ${meeting.title}`];
+  if (meeting.start > 0) lines.push(when);
+  lines.push("", `Join with YeyoFone: ${meetingLink(meeting.room)}`);
+  lines.push(`Or open Video meeting and type the room: ${meeting.room}`);
+  return lines.join("\n");
+}
