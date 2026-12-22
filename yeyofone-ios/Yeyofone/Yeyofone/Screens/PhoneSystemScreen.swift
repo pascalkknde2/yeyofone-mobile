@@ -39,13 +39,15 @@ struct PhoneSystemScreen: View {
     @State private var desks: [PbxHotDesk] = []
     @State private var deskInput: [String: String] = [:]
     @State private var playing: String?
+    @State private var paused = false
+    @State private var copied = false
     @State private var player: AVAudioPlayer?
     @State private var deleting: PbxVoicemail?
     @State private var sharing: URL?
     @State private var reload = 0
 
     var body: some View {
-        SettingsPageLayout(title: "Phone system", onBack: { stop(); store.screen = .settings }) {
+        SettingsPageLayout(title: "Phone system", glassBack: true, onBack: { stop(); store.screen = .settings }) {
             if let error { PageNote(text: LocalizedStringKey(String(localized: error.message))) }
             if connected { connectedBody } else { connectBody }
         }
@@ -117,44 +119,17 @@ struct PhoneSystemScreen: View {
 
     private var connectedBody: some View {
         VStack(spacing: 16) {
-            GroupSection(title: "PBX connection") {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Circle().fill(Palette.accentGreen).frame(width: 8, height: 8)
-                            Text("Connected to \(me.domain.isEmpty ? PbxClient.savedURL : me.domain)")
-                                .appFont(size: 16, weight: .bold).foregroundStyle(Palette.textPrimary).lineLimit(2)
-                        }
-                        Text(verbatim: PbxClient.savedURL).appFont(size: 13).foregroundStyle(Palette.textSecondary).lineLimit(1).truncationMode(.middle)
-                    }
-                    Spacer(minLength: 0)
-                    Button {
-                        stop(); PbxClient.disconnect()
-                        connected = false; me = PbxMe(); voicemails = []; groups = []; queues = []; faxes = []; desks = []
-                    } label: {
-                        Text("Disconnect").appFont(size: 14, weight: .semibold).foregroundStyle(Palette.accentBlue)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(Palette.accentBlue.opacity(0.1), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 18).padding(.vertical, 16)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("PBX connection").appFont(size: 11.5, weight: .bold).textCase(.uppercase).kerning(0.9)
+                    .foregroundStyle(Palette.textSecondary).padding(.leading, 6)
+                connectionCard
             }
             // A scrolling row, not a segmented control: five labels do not fit one line on a phone.
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(PhoneSystemTab.allCases) { t in
-                        Button { tab = t } label: {
-                            Text(t.title).appFont(size: 15, weight: .semibold).lineLimit(1)
-                                .foregroundStyle(t == tab ? Palette.accentBlue : Palette.textSecondary)
-                                .padding(.horizontal, 16).padding(.vertical, 9)
-                                .background(t == tab ? Palette.accentBlue.opacity(0.12) : Color.clear, in: Capsule())
-                                .overlay(Capsule().stroke(t == tab ? Palette.accentBlue.opacity(0.15) : Color.clear, lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(t == tab ? .isSelected : [])
-                    }
+                    ForEach(PhoneSystemTab.allCases) { t in tabPill(t) }
                 }
+                .padding(.vertical, 4)
             }
             .onChange(of: tab) { _, _ in stop() }
 
@@ -170,6 +145,92 @@ struct PhoneSystemScreen: View {
                 }
             }
         }
+    }
+
+    private var connectionCard: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Circle().fill(Palette.accentGreen).frame(width: 9, height: 9)
+                    Text("Connected to \(me.domain.isEmpty ? PbxClient.savedURL : me.domain)")
+                        .appFont(size: 15.5, weight: .bold).foregroundStyle(Palette.textPrimary).lineLimit(2)
+                }
+                HStack(spacing: 4) {
+                    Text(verbatim: PbxClient.savedURL).font(.system(size: 12.5, design: .monospaced))
+                        .foregroundStyle(Palette.textSecondary).lineLimit(1).truncationMode(.middle)
+                    Button {
+                        UIPasteboard.general.string = PbxClient.savedURL
+                        copied = true
+                        Task { try? await Task.sleep(for: .milliseconds(1400)); copied = false }
+                    } label: {
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(copied ? Palette.accentGreen : Palette.textSecondary)
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Copy PBX address"))
+                }
+            }
+            Spacer(minLength: 0)
+            pill("Disconnect") {
+                stop(); PbxClient.disconnect()
+                connected = false; me = PbxMe(); voicemails = []; groups = []; queues = []; faxes = []; desks = []
+            }
+        }
+        .padding(.leading, 18).padding(.trailing, 16).padding(.vertical, 16)
+        .background(Palette.glass, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
+    }
+
+    private func tabPill(_ t: PhoneSystemTab) -> some View {
+        let on = t == tab
+        return Button { tab = t } label: {
+            HStack(spacing: 7) {
+                Text(t.title).appFont(size: 14.5, weight: .semibold).lineLimit(1)
+                if t == .voicemail && !voicemails.isEmpty {
+                    Text(verbatim: "\(voicemails.count)").appFont(size: 11.5, weight: .bold)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(on ? Color.white.opacity(0.24) : Palette.textPrimary.opacity(0.08), in: Capsule())
+                }
+            }
+            .foregroundStyle(on ? Color.white : Palette.textPrimary)
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            .background(on ? Palette.accentBlue : Palette.glass.opacity(0.45), in: Capsule())
+            .overlay(Capsule().stroke(on ? Palette.accentBlue : Color.white.opacity(0.4), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// A small rounded button, outlined unless given other colors.
+    private func pill(_ title: LocalizedStringKey, icon: String? = nil, fill: Color = Palette.keypadBackground,
+                      text: Color = Palette.textPrimary, outline: Color = Palette.borderLight, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).font(.system(size: 11)).accessibilityHidden(true) }
+                Text(title).appFont(size: 13.5, weight: .semibold).lineLimit(1)
+            }
+            .foregroundStyle(text)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(fill, in: Capsule())
+            .overlay(Capsule().stroke(outline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func emptyCard(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "phone").font(.system(size: 18)).foregroundStyle(Palette.textSecondary)
+                .frame(width: 44, height: 44)
+                .background(Palette.backgroundGray, in: Circle())
+                .overlay(Circle().stroke(Palette.borderLight, lineWidth: 1))
+            Text(title).appFont(size: 15, weight: .bold).foregroundStyle(Palette.textPrimary)
+            Text(detail).appFont(size: 13.5).foregroundStyle(Palette.textSecondary)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24).padding(.vertical, 40)
+        .background(Palette.glass, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private var allowed: Bool {
@@ -205,47 +266,78 @@ struct PhoneSystemScreen: View {
     // MARK: Voicemail
 
     @ViewBuilder private var voicemailList: some View {
-        if voicemails.isEmpty { PageNote(text: "No voicemail messages.") } else {
+        if voicemails.isEmpty { emptyCard("All caught up", "No voicemail messages.") } else {
             VStack(spacing: 0) {
                 ForEach(Array(voicemails.enumerated()), id: \.element.id) { index, m in
                     if index > 0 { RowDivider(leading: 18) }
                     voicemailRow(m)
                 }
             }
-            .background(Palette.glass, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Palette.glass)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
     private func voicemailRow(_ m: PbxVoicemail) -> some View {
         let who = m.callerName.isEmpty ? (m.callerNumber.isEmpty ? String(localized: "Unknown caller") : m.callerNumber) : m.callerName
-        return VStack(alignment: .leading, spacing: 6) {
+        let current = playing == m.id
+        let sounding = current && !paused
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 if !m.heard { Circle().fill(Palette.accentBlue).frame(width: 8, height: 8).accessibilityHidden(true) }
-                Text(verbatim: who).appFont(size: 16, weight: .bold).foregroundStyle(Palette.textPrimary)
+                Text(verbatim: who).appFont(size: 16, weight: .bold).foregroundStyle(Palette.textPrimary).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(m.heard ? "Heard" : "New").appFont(size: 11.5, weight: .semibold)
+                    .foregroundStyle(m.heard ? Palette.textSecondary : Palette.accentBlue)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(m.heard ? Palette.backgroundGray : Palette.accentBlue.opacity(0.1), in: Capsule())
             }
-            Text(verbatim: "\(when(m.epoch)) · \(m.seconds / 60):\(String(format: "%02d", m.seconds % 60)) · \(m.mailbox)")
+            (Text(verbatim: "\(when(m.epoch)) · \(clock(m.seconds)) · ") + Text("Ext. \(m.mailbox)"))
                 .appFont(size: 13.5).foregroundStyle(Palette.textSecondary)
-            HStack(spacing: 18) {
-                Button(playing == m.id ? "Stop" : "Play") { Task { await play(m) } }
-                Button(m.heard ? "Mark unheard" : "Mark heard") { act("voicemail_mark", ["uuid": m.id, "status": m.heard ? "new" : "saved"]) }
-                if me.voicemailDelete { Button("Delete", role: .destructive) { deleting = m } }
-            }
-            .appFont(size: 14.5, weight: .semibold)
-            .buttonStyle(.borderless)
-            .padding(.top, 4)
-            .disabled(busy)
-            if playing == m.id, let player {
-                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                    ProgressView(value: player.duration > 0 ? min(player.currentTime / player.duration, 1) : 0)
+            HStack(spacing: 8) {
+                pill(sounding ? "Pause" : "Play", icon: sounding ? "pause.fill" : "play.fill",
+                     fill: sounding ? Palette.accentBlue : Palette.accentBlue.opacity(0.1),
+                     text: sounding ? .white : Palette.accentBlue,
+                     outline: sounding ? Palette.accentBlue : Palette.accentBlue.opacity(0.2)) { Task { await play(m) } }
+                pill(m.heard ? "Mark unheard" : "Mark heard") { act("voicemail_mark", ["uuid": m.id, "status": m.heard ? "new" : "saved"]) }
+                Spacer(minLength: 0)
+                if me.voicemailDelete {
+                    // Icon only, so the row fits in the longer languages; the label is read aloud.
+                    Button { deleting = m } label: {
+                        Image(systemName: "trash").foregroundStyle(Palette.accentRed).frame(width: 36, height: 36).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Delete"))
                 }
             }
+            .disabled(busy)
+            if current, let player {
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    HStack(spacing: 10) {
+                        ProgressView(value: player.duration > 0 ? min(player.currentTime / player.duration, 1) : 0)
+                        Text(verbatim: clock(Int(player.currentTime))).appFont(size: 12, weight: .semibold).monospacedDigit()
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(Palette.keypadBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Palette.borderLight, lineWidth: 1))
+            }
         }
-        .padding(.horizontal, 18).padding(.vertical, 14)
+        .padding(.horizontal, 18).padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // A new message is tinted from its leading edge.
+        .background(LinearGradient(colors: [m.heard ? .clear : Palette.accentBlue.opacity(0.08), .clear], startPoint: .leading, endPoint: .center))
     }
 
+    private func clock(_ seconds: Int) -> String { "\(seconds / 60):\(String(format: "%02d", seconds % 60))" }
+
     private func play(_ m: PbxVoicemail) async {
-        if playing == m.id { stop(); return }
+        if playing == m.id, let player {
+            if paused { player.play() } else { player.pause() }
+            paused.toggle()
+            return
+        }
         stop(); busy = true
         let file = await PbxClient.voicemailAudio(m.id)
         busy = false
@@ -257,19 +349,19 @@ struct PhoneSystemScreen: View {
         if !m.heard { act("voicemail_mark", ["uuid": m.id, "status": "saved"]) }
         // Stop the button state when the message ends.
         Task {
-            while player === audio, audio.isPlaying { try? await Task.sleep(for: .milliseconds(300)) }
+            while player === audio, audio.isPlaying || paused { try? await Task.sleep(for: .milliseconds(300)) }
             if player === audio { stop() }
         }
     }
 
     private func stop() {
-        player?.stop(); player = nil; playing = nil
+        player?.stop(); player = nil; playing = nil; paused = false
     }
 
     // MARK: Ring groups, queues, fax
 
     @ViewBuilder private var ringGroupList: some View {
-        if groups.isEmpty { PageNote(text: "No ring groups on this PBX.") } else {
+        if groups.isEmpty { emptyCard("No ring groups", "No ring groups on this PBX.") } else {
             card {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, g in
                     if index > 0 { RowDivider(leading: 16) }
@@ -286,7 +378,7 @@ struct PhoneSystemScreen: View {
     }
 
     @ViewBuilder private var queueList: some View {
-        if queues.isEmpty { PageNote(text: "No call queues on this PBX.") } else {
+        if queues.isEmpty { emptyCard("No call queues", "No call queues on this PBX.") } else {
             ForEach(queues) { q in
                 GroupSection(title: LocalizedStringKey("\(q.name) · \(q.ext)")) {
                     row(String(localized: "Waiting: \(q.waiting.map(String.init) ?? "—")"), q.strategy) { EmptyView() }
@@ -310,7 +402,7 @@ struct PhoneSystemScreen: View {
     }
 
     @ViewBuilder private var faxList: some View {
-        if faxes.isEmpty { PageNote(text: "No fax boxes are linked to your user.") } else {
+        if faxes.isEmpty { emptyCard("No faxes", "No fax boxes are linked to your user.") } else {
             ForEach(faxes) { f in
                 GroupSection(title: LocalizedStringKey("\(f.name) · \(f.ext)")) {
                     ForEach(Array(f.files.enumerated()), id: \.element.id) { index, file in
@@ -334,7 +426,7 @@ struct PhoneSystemScreen: View {
     }
 
     @ViewBuilder private var hotDeskList: some View {
-        if desks.isEmpty { PageNote(text: "No extensions are linked to your user.") } else {
+        if desks.isEmpty { emptyCard("No extensions", "No extensions are linked to your user.") } else {
             PageNote(text: "Sign in at a desk to ring it as well as your extension. Sign out to stop.")
             card {
                 ForEach(Array(desks.enumerated()), id: \.element.id) { index, d in

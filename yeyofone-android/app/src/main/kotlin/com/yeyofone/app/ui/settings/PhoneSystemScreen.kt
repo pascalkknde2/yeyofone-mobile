@@ -1,5 +1,7 @@
 package com.yeyofone.app.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.media.MediaPlayer
 import android.text.format.DateUtils
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,9 +24,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -39,12 +50,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,12 +132,13 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
     var desks by remember { mutableStateOf<List<PbxHotDesk>>(emptyList()) }
     var deskInput by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var playing by remember { mutableStateOf<String?>(null) }
+    var paused by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<PbxVoicemail?>(null) }
     var reload by remember { mutableStateOf(0) }
     val player = remember { arrayOfNulls<MediaPlayer>(1) }
 
     fun stopPlayback() {
-        player[0]?.release(); player[0] = null; playing = null
+        player[0]?.release(); player[0] = null; playing = null; paused = false
     }
     DisposableEffect(Unit) { onDispose { stopPlayback() } }
     var progress by remember { mutableStateOf(0f) }
@@ -197,7 +214,7 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
         )
     }
 
-    SettingsPage(stringResource(R.string.phone_system_title), onBack = onBack) {
+    SettingsPage(stringResource(R.string.phone_system_title), onBack = onBack, glassBack = true) {
         error?.let { item { PageNote(it.message(), Modifier.padding(bottom = 4.dp)) } }
         if (!connected) {
             item {
@@ -225,10 +242,16 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
         }
 
         item {
-            MoreSection(stringResource(R.string.ps_connection)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(R.string.ps_connection).uppercase(), Modifier.padding(start = 6.dp),
+                    fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp, color = TextSecondary,
+                )
+                Column(Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(20.dp)).background(GlassCard, RoundedCornerShape(20.dp))) {
                 ConnectionRow(stringResource(R.string.ps_connected, me.domain.ifEmpty { PbxClient.savedUrl(context) }), PbxClient.savedUrl(context)) {
                     stopPlayback(); PbxClient.disconnect(context); PbxClient.clearCache(context)
                     connected = false; me = PbxMe(); voicemails = emptyList(); groups = emptyList(); queues = emptyList(); faxes = emptyList(); desks = emptyList()
+                }
                 }
             }
         }
@@ -236,14 +259,21 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PsTab.entries.forEach { t ->
                     val on = t == tab
-                    Text(
-                        stringResource(t.label), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                        color = if (on) AccentBlue else TextSecondary,
-                        modifier = Modifier.clip(CircleShape).background(if (on) PrimaryLight else Color.Transparent)
-                            .border(1.dp, if (on) AccentBlue.copy(alpha = 0.15f) else Color.Transparent, CircleShape)
+                    Row(
+                        Modifier.clip(CircleShape).background(if (on) AccentBlue else GlassCard.copy(alpha = 0.45f))
+                            .border(1.dp, if (on) AccentBlue else CardWhite.copy(alpha = 0.55f), CircleShape)
                             .selectable(selected = on, role = Role.Tab) { stopPlayback(); tab = t }
                             .padding(horizontal = 16.dp, vertical = 9.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Text(stringResource(t.label), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, color = if (on) Color.White else TextPrimary)
+                        if (t == PsTab.Voicemail && voicemails.isNotEmpty()) {
+                            Text(
+                                voicemails.size.toString(), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else TextPrimary,
+                                modifier = Modifier.background(if (on) Color.White.copy(alpha = 0.24f) else TextPrimary.copy(alpha = 0.08f), CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -253,22 +283,44 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
             return@SettingsPage
         }
         when (tab) {
-            PsTab.Voicemail -> if (voicemails.isEmpty()) item { PageNote(stringResource(R.string.ps_empty_voicemail)) } else item {
+            PsTab.Voicemail -> if (voicemails.isEmpty()) item { EmptyCard(R.string.ps_empty_voicemail_title, R.string.ps_empty_voicemail) } else item {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(GlassCard)) {
                     voicemails.forEachIndexed { index, m ->
                         if (index > 0) MoreDivider(start = 18.dp)
                         val who = m.callerName.ifEmpty { m.callerNumber }.ifEmpty { stringResource(R.string.ps_unknown_caller) }
                         val whenText = DateUtils.getRelativeTimeSpanString(m.epoch * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val isCurrent = playing == m.uuid
+                        val length = "${m.seconds / 60}:${"%02d".format(m.seconds % 60)}"
+                        Column(
+                            // A new message is tinted from its leading edge.
+                            Modifier.fillMaxWidth()
+                                .background(if (m.heard) Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)) else Brush.horizontalGradient(0f to PrimaryLight, 0.55f to Color.Transparent))
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (!m.heard) Box(Modifier.size(8.dp).background(AccentBlue, CircleShape))
-                                Text(who, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Text(who, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    stringResource(if (m.heard) R.string.ps_heard else R.string.ps_new),
+                                    fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = if (m.heard) TextSecondary else AccentBlue,
+                                    modifier = Modifier.background(if (m.heard) BackgroundGray else PrimaryLight, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
                             }
-                            Text("$whenText · ${m.seconds / 60}:${"%02d".format(m.seconds % 60)} · ${m.mailbox}", fontSize = 13.5.sp, color = TextSecondary)
-                            // The links line up with the text above, and wrap in longer languages.
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                                LinkAction(stringResource(if (playing == m.uuid) R.string.ps_stop else R.string.ps_play), !busy) {
-                                    if (playing == m.uuid) { stopPlayback(); return@LinkAction }
+                            Text("$whenText · $length · ${stringResource(R.string.ps_ext, m.mailbox)}", fontSize = 13.5.sp, color = TextSecondary)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val sounding = isCurrent && !paused
+                                ActionPill(
+                                    stringResource(if (sounding) R.string.ps_pause else R.string.ps_play), !busy,
+                                    icon = if (sounding) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    fill = if (sounding) AccentBlue else PrimaryLight, content = if (sounding) Color.White else AccentBlue,
+                                    outline = if (sounding) AccentBlue else AccentBlue.copy(alpha = 0.2f),
+                                ) {
+                                    if (isCurrent) {
+                                        player[0]?.let { if (paused) it.start() else it.pause() }
+                                        paused = !paused
+                                        return@ActionPill
+                                    }
                                     stopPlayback()
                                     scope.launch {
                                         busy = true
@@ -286,16 +338,35 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                                         if (!m.heard) act("voicemail_mark", mapOf("uuid" to m.uuid, "status" to "saved"))
                                     }
                                 }
-                                LinkAction(stringResource(if (m.heard) R.string.ps_mark_unheard else R.string.ps_mark_heard), !busy) { act("voicemail_mark", mapOf("uuid" to m.uuid, "status" to if (m.heard) "new" else "saved")) }
-                                if (me.voicemailDelete) LinkAction(stringResource(R.string.ps_delete), !busy, AccentRed) { confirmDelete = m }
+                                ActionPill(stringResource(if (m.heard) R.string.ps_mark_unheard else R.string.ps_mark_heard), !busy) {
+                                    act("voicemail_mark", mapOf("uuid" to m.uuid, "status" to if (m.heard) "new" else "saved"))
+                                }
+                                if (me.voicemailDelete) {
+                                    Spacer(Modifier.weight(1f))
+                                    // Icon only, so the row fits in the longer languages; the label is read aloud.
+                                    Box(
+                                        Modifier.size(36.dp).clip(CircleShape).clickable(enabled = !busy, role = Role.Button) { confirmDelete = m },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Icon(Icons.Outlined.Delete, stringResource(R.string.ps_delete), tint = AccentRed, modifier = Modifier.size(20.dp)) }
+                                }
                             }
-                            if (playing == m.uuid) LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth(), color = AccentBlue, trackColor = BorderLight)
+                            if (isCurrent) {
+                                val box = RoundedCornerShape(10.dp)
+                                Row(
+                                    Modifier.fillMaxWidth().background(BackgroundGray, box).border(1.dp, BorderLight, box).padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    LinearProgressIndicator(progress = { progress }, Modifier.weight(1f), color = AccentBlue, trackColor = BorderLight)
+                                    val at = (progress * m.seconds).toInt()
+                                    Text("${at / 60}:${"%02d".format(at % 60)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            PsTab.RingGroups -> if (groups.isEmpty()) item { PageNote(stringResource(R.string.ps_empty_ring_groups)) } else item {
+            PsTab.RingGroups -> if (groups.isEmpty()) item { EmptyCard(R.string.ps_empty_ring_groups_title, R.string.ps_empty_ring_groups) } else item {
                 MoreSection(stringResource(R.string.ps_tab_ring_groups)) {
                     groups.forEachIndexed { index, g ->
                         if (index > 0) MoreDivider(start = 20.dp)
@@ -309,7 +380,7 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                 }
             }
 
-            PsTab.Queues -> if (queues.isEmpty()) item { PageNote(stringResource(R.string.ps_empty_queues)) } else queues.forEach { q ->
+            PsTab.Queues -> if (queues.isEmpty()) item { EmptyCard(R.string.ps_empty_queues_title, R.string.ps_empty_queues) } else queues.forEach { q ->
                 item(key = q.uuid) {
                     MoreSection("${q.name} · ${q.extension}") {
                         ValueRow(stringResource(R.string.ps_waiting, q.waiting?.toString() ?: "—"), q.strategy)
@@ -330,7 +401,7 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                 }
             }
 
-            PsTab.Fax -> if (faxes.isEmpty()) item { PageNote(stringResource(R.string.ps_empty_fax)) } else faxes.forEach { f ->
+            PsTab.Fax -> if (faxes.isEmpty()) item { EmptyCard(R.string.ps_empty_fax_title, R.string.ps_empty_fax) } else faxes.forEach { f ->
                 item(key = f.uuid) {
                     MoreSection("${f.name} · ${f.extension}") {
                         f.files.forEachIndexed { index, file ->
@@ -355,7 +426,7 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            PsTab.HotDesk -> if (desks.isEmpty()) item { PageNote(stringResource(R.string.ps_empty_hot_desk)) } else {
+            PsTab.HotDesk -> if (desks.isEmpty()) item { EmptyCard(R.string.ps_empty_hot_desk_title, R.string.ps_empty_hot_desk) } else {
                 item { PageNote(stringResource(R.string.ps_hot_desk_intro)) }
                 item {
                     MoreSection(stringResource(R.string.ps_tab_hot_desk)) {
@@ -392,29 +463,67 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
     }
 }
 
-/** The PBX this phone is connected to, with a green dot and a way to disconnect. */
+/** The PBX this phone is connected to, its address with a copy button, and a way to disconnect. */
 @Composable
 private fun ConnectionRow(title: String, url: String, onDisconnect: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1_400); copied = false } }
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, top = 16.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // The dot stays beside the first line when a long address wraps the title.
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.padding(top = 7.dp).size(8.dp).background(AccentGreen, CircleShape))
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.padding(top = 6.dp).size(9.dp).background(AccentGreen, CircleShape))
+                Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text(url, fontSize = 13.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(url, Modifier.weight(1f, fill = false), fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = TextSecondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Box(
+                    Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) {
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("PBX", url))
+                        copied = true
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(if (copied) Icons.Filled.Check else Icons.Outlined.ContentCopy, stringResource(R.string.ps_copy_url), tint = if (copied) AccentGreen else TextSecondary, modifier = Modifier.size(14.dp))
+                }
+            }
         }
-        Button(
-            onClick = onDisconnect,
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryLight, contentColor = AccentBlue),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-        ) { Text(stringResource(R.string.ps_disconnect), fontWeight = FontWeight.SemiBold) }
+        ActionPill(stringResource(R.string.ps_disconnect), true, onClick = onDisconnect)
     }
 }
 
-/** A text action whose label lines up with the text above it. */
+/** A small rounded button, outlined unless given other colors. */
 @Composable
-private fun LinkAction(label: String, enabled: Boolean, color: Color = AccentBlue, onClick: () -> Unit) = Text(
-    label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = color.copy(alpha = if (enabled) 1f else 0.4f),
-    modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
-)
+private fun ActionPill(
+    label: String,
+    enabled: Boolean,
+    icon: ImageVector? = null,
+    fill: Color = KeypadBackground,
+    content: Color = TextPrimary,
+    outline: Color = BorderLight,
+    onClick: () -> Unit,
+) = Row(
+    Modifier.clip(CircleShape).background(fill).border(1.dp, outline, CircleShape)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    val tint = content.copy(alpha = if (enabled) 1f else 0.4f)
+    if (icon != null) Icon(icon, null, tint = tint, modifier = Modifier.size(15.dp))
+    Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
+}
+
+/** Nothing to show in a tab: an icon, a short title and why. */
+@Composable
+private fun EmptyCard(title: Int, detail: Int) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(GlassCard).padding(horizontal = 24.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(44.dp).background(BackgroundGray, CircleShape).border(1.dp, BorderLight, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Call, null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+        }
+        Text(stringResource(title), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.Center)
+        Text(stringResource(detail), fontSize = 13.5.sp, color = TextSecondary, textAlign = TextAlign.Center)
+    }
+}

@@ -53,4 +53,14 @@
     <string name="ps_desk_number">Desk number</string>
     <string name="ps_sign_in">Sign in</string>
     <string name="ps_sign_out">Sign out</string>
+    <string name="ps_new">New</string>
+    <string name="ps_heard">Heard</string>
+    <string name="ps_pause">Pause</string>
+    <string name="ps_copy_url">Copy PBX address</string>
+    <string name="ps_ext">Ext. %1$s</string>
+    <string name="ps_empty_voicemail_title">All caught up</string>
+    <string name="ps_empty_ring_groups_title">No ring groups</string>
+    <string name="ps_empty_queues_title">No call queues</string>
+    <string name="ps_empty_fax_title">No faxes</string>
+    <string name="ps_empty_hot_desk_title">No extensions</string>
 </resources>

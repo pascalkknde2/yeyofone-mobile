@@ -53,4 +53,14 @@
     <string name="ps_desk_number">Número del puesto</string>
     <string name="ps_sign_in">Iniciar sesión</string>
     <string name="ps_sign_out">Cerrar sesión</string>
+    <string name="ps_new">Nuevo</string>
+    <string name="ps_heard">Escuchado</string>
+    <string name="ps_pause">Pausa</string>
+    <string name="ps_copy_url">Copiar la dirección de la PBX</string>
+    <string name="ps_ext">Ext. %1$s</string>
+    <string name="ps_empty_voicemail_title">Todo al día</string>
+    <string name="ps_empty_ring_groups_title">Sin grupos de llamada</string>
+    <string name="ps_empty_queues_title">Sin colas</string>
+    <string name="ps_empty_fax_title">Sin faxes</string>
+    <string name="ps_empty_hot_desk_title">Sin extensiones</string>
 </resources>

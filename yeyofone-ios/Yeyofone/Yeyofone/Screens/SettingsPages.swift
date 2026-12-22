@@ -13,12 +13,13 @@ import SwiftUI
 /// A page with a back button and scrolling content, like the other settings pages.
 struct SettingsPageLayout<Content: View>: View {
     let title: LocalizedStringKey
+    var glassBack = false
     let onBack: () -> Void
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(spacing: 0) {
-            BackHeader(title: title, onBack: onBack)
+            BackHeader(title: title, glass: glassBack, onBack: onBack)
             ScrollView {
                 VStack(spacing: 20) { content }
                     .padding(.horizontal, 20)

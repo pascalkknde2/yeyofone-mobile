@@ -53,4 +53,14 @@
     <string name="ps_desk_number">Numéro du poste</string>
     <string name="ps_sign_in">Se connecter</string>
     <string name="ps_sign_out">Se déconnecter</string>
+    <string name="ps_new">Nouveau</string>
+    <string name="ps_heard">Écouté</string>
+    <string name="ps_pause">Pause</string>
+    <string name="ps_copy_url">Copier l\'adresse du PBX</string>
+    <string name="ps_ext">Poste %1$s</string>
+    <string name="ps_empty_voicemail_title">Vous êtes à jour</string>
+    <string name="ps_empty_ring_groups_title">Aucun groupe d\'appel</string>
+    <string name="ps_empty_queues_title">Aucune file d\'attente</string>
+    <string name="ps_empty_fax_title">Aucun fax</string>
+    <string name="ps_empty_hot_desk_title">Aucun poste</string>
 </resources>

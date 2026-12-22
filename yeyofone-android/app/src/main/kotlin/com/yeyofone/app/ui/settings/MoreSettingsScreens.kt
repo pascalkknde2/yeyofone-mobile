@@ -557,6 +557,7 @@ internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
     snackbar: SnackbarHostState? = null,
+    glassBack: Boolean = false,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -567,10 +568,12 @@ internal fun SettingsPage(
                     .padding(start = 12.dp, top = 8.dp, end = 20.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
+                // The frosted round button some pages use over the artwork.
+                val glass = if (glassBack) Modifier.padding(start = 4.dp, end = 10.dp).size(40.dp).background(GlassCard.copy(alpha = 0.6f), CircleShape) else Modifier
+                IconButton(onClick = onBack, modifier = glass) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cd_back), tint = TextPrimary)
                 }
-                Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text(title, fontSize = if (glassBack) 22.sp else 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             }
             LazyColumn(
                 Modifier.fillMaxSize(),
