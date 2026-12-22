@@ -475,6 +475,15 @@ export function Meetings({
     }
   }
 
+  // A tapped invitation link: enter that room as soon as the window is up, unless already in one.
+  const linkRoom = start.join;
+  useEffect(() => {
+    if (linkRoom && !room && !joining)
+      void join(linkRoom, { camera: true, mic: true });
+    // Only a new link should start a join.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkRoom]);
+
   async function sendChat(event: FormEvent) {
     event.preventDefault();
     const text = chatText(draft);

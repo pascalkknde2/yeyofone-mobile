@@ -185,7 +185,13 @@ pub struct RingDestination {
 }
 
 /// How a ring group rings its destinations.
-pub const RING_STRATEGIES: [&str; 5] = ["simultaneous", "sequence", "enterprise", "rollover", "random"];
+pub const RING_STRATEGIES: [&str; 5] = [
+    "simultaneous",
+    "sequence",
+    "enterprise",
+    "rollover",
+    "random",
+];
 
 /// The destinations as the add-on takes them: `number:delay:timeout:enabled`, joined by commas.
 fn ring_destinations(list: &[RingDestination]) -> Result<String, String> {
@@ -375,6 +381,35 @@ pub fn valid_room(value: &str) -> Result<&str, String> {
             .chars()
             .all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '_');
     if ok { Ok(room) } else { Err(ROOM_RULE.into()) }
+}
+
+/// The room in a `yeyofone://meeting/<room>` link, or None when it is not a usable room.
+pub fn meeting_room_from_url(url: &str) -> Option<String> {
+    const PREFIX: &str = "yeyofone://meeting/";
+    if url.len() < PREFIX.len() || !url.is_char_boundary(PREFIX.len()) {
+        return None;
+    }
+    let (head, rest) = url.split_at(PREFIX.len());
+    if !head.eq_ignore_ascii_case(PREFIX) {
+        return None;
+    }
+    let raw = rest.split(['?', '#']).next().unwrap_or_default();
+    let mut bytes = Vec::with_capacity(raw.len());
+    let mut chars = raw.bytes();
+    while let Some(b) = chars.next() {
+        if b == b'%' {
+            let hi = (chars.next()? as char).to_digit(16)?;
+            let lo = (chars.next()? as char).to_digit(16)?;
+            bytes.push((hi * 16 + lo) as u8);
+        } else {
+            bytes.push(b);
+        }
+    }
+    let decoded = String::from_utf8(bytes).ok()?;
+    if decoded.chars().any(char::is_control) {
+        return None;
+    }
+    valid_room(&decoded).ok().map(|room| room.to_lowercase())
 }
 
 /// The add-on's meeting pass. The meeting server must be reached over TLS (or be on this
@@ -1118,7 +1153,8 @@ mod tests {
             enabled,
         };
         assert_eq!(
-            ring_destinations(&[d("1001", 0, 30, true), d("+441234567890", 15, 60, false)]).unwrap(),
+            ring_destinations(&[d("1001", 0, 30, true), d("+441234567890", 15, 60, false)])
+                .unwrap(),
             "1001:0:30:true,+441234567890:15:60:false"
         );
         assert_eq!(ring_destinations(&[]).unwrap(), "");
@@ -1130,7 +1166,9 @@ mod tests {
             vec![d("1001", 0, 4, true)],
             vec![d("1001", 0, 301, true)],
             vec![d("1001", 0, 30, true), d("1001", 5, 30, true)],
-            (0..31).map(|i| d(&format!("{}", 3000 + i), 0, 30, true)).collect(),
+            (0..31)
+                .map(|i| d(&format!("{}", 3000 + i), 0, 30, true))
+                .collect(),
         ] {
             assert!(ring_destinations(&bad).is_err(), "{bad:?}");
         }
@@ -1141,6 +1179,40 @@ mod tests {
         // Not connected: a clear message, not a request.
         let error = pbx.ring_group_save(id, "sequence", &[]).unwrap_err();
         assert!(error.contains("Connect your PBX"), "{error}");
+    }
+
+    #[test]
+    fn a_meeting_link_gives_its_room_or_nothing() {
+        assert_eq!(
+            meeting_room_from_url("yeyofone://meeting/sales%20team").as_deref(),
+            Some("sales team")
+        );
+        assert_eq!(
+            meeting_room_from_url("YeyoFone://Meeting/Standup-1?x=1#y").as_deref(),
+            Some("standup-1")
+        );
+        assert_eq!(
+            meeting_room_from_url("yeyofone://meeting/r%C3%A9union-1").as_deref(),
+            Some("réunion-1")
+        );
+        assert_eq!(
+            meeting_room_from_url("yeyofone://meeting/é").as_deref(),
+            Some("é")
+        );
+        for bad in [
+            "",
+            "yeyofone://meeting/",
+            "yeyofone://meeting/%E0%A4%A",
+            "yeyofone://meeting/%zz",
+            "yeyofone://meeting/a/b",
+            "yeyofone://meeting/-x",
+            "yeyofone://meeting/%0Ax",
+            "yeyofone://other/x",
+            "https://x.test/meeting/x",
+            "yeyofone://meeting/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ] {
+            assert_eq!(meeting_room_from_url(bad), None, "{bad}");
+        }
     }
 
     #[test]

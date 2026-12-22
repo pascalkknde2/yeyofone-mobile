@@ -15,6 +15,7 @@ fn main() {
             "ai_transcribe",
             "ai_export",
             "pbx_command",
+            "take_pending_meeting",
             "quit_app",
             "launch_at_login_status",
             "launch_at_login_set",

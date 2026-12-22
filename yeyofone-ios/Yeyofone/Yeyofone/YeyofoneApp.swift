@@ -31,6 +31,13 @@ struct YeyofoneApp: App {
             RootView()
                 .environment(store)
                 .tint(Palette.accentBlue)
+                // A tapped yeyofone://meeting/<room> link opens the meeting screen and joins that room.
+                .onOpenURL { url in
+                    guard url.scheme?.lowercased() == "yeyofone", url.host?.lowercased() == "meeting",
+                          let room = PbxParse.roomFromLink(url.absoluteString) else { return }
+                    store.meetingStart = MeetingStart(join: room)
+                    store.teamRoomOpen = true
+                }
                 // System follows the device setting; Light/Dark are picked in Settings › Appearance.
                 .preferredColorScheme(appearance.colorScheme)
         }

@@ -2,6 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- A tapped meeting link: yeyofone://meeting/<room>, opened by the page on the PBX. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>YeyoFone meeting link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>yeyofone</string>
+			</array>
+		</dict>
+	</array>
 	<!-- audio keeps an active call's audio running when the screen locks or the app moves to the
 	     background; voip marks the app as a VoIP app, which CallKit requires of its providers. -->
 	<key>UIBackgroundModes</key>

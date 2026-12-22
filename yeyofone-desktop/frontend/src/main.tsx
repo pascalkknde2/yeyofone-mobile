@@ -3,7 +3,9 @@ import { RecordingCloudSettings } from "./RecordingCloudSettings";
 import { NativeStatus } from "./NativeStatus";
 import { useTheme } from "./theme";
 import { useLanguage, LanguageProvider, LanguageSelector } from "./i18n";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./theme-colors.css";
@@ -392,6 +394,22 @@ function App() {
   const [notice, setNotice] = useState("");
   const [conferenceOpen, setConferenceOpen] = useState(false);
   const [meetingStart, setMeetingStart] = useState<MeetingStart>({});
+  // A tapped meeting link: the app opens (or comes forward) and joins that room.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const open = (room: string) => {
+      setMeetingStart({ join: room });
+      setConferenceOpen(true);
+    };
+    const waiting = invoke<string | null>("take_pending_meeting")
+      .then((room) => room && open(room))
+      .catch(() => undefined);
+    const stop = listen<string>("meeting-link", (event) => open(event.payload));
+    return () => {
+      void waiting;
+      void stop.then((off) => off());
+    };
+  }, []);
   const [callingFeature, setCallingFeature] = useState<CallingFeature | null>(
     null,
   );

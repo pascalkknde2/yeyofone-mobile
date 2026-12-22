@@ -7,6 +7,7 @@ import {
   colorOf,
   initialsOf,
   invitationText,
+  loadMeetingPage,
   meetingLink,
   newRoom,
   nextHour,
@@ -80,6 +81,10 @@ export function MeetingSetup({
   const [title, setTitle] = useState("");
   // The room is chosen once, so a link that was copied keeps working.
   const [room] = useState(() => newRoom("meeting"));
+  const [, setLinkReady] = useState(false);
+  useEffect(() => {
+    void loadMeetingPage().then(() => setLinkReady(true));
+  }, []);
   const [camera, setCamera] = useState(true);
   const [mic, setMic] = useState(true);
   const [preview, setPreview] = useState<"loading" | "on" | "off" | "blocked">(

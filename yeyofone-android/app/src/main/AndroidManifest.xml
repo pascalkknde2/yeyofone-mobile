@@ -36,10 +36,18 @@
             android:exported="true"
             android:windowSoftInputMode="adjustNothing"
             android:screenOrientation="portrait"
+            android:launchMode="singleTask"
             tools:ignore="DiscouragedApi,LockedOrientationActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- A tapped meeting link: yeyofone://meeting/<room>, opened by the page on the PBX. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="yeyofone" android:host="meeting" />
             </intent-filter>
         </activity>
 

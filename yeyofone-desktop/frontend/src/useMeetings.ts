@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { pbxCommand } from "./pbx";
-import { parseMeetings, type ScheduledMeeting } from "./meeting";
+import {
+  loadMeetingPage,
+  parseMeetings,
+  type ScheduledMeeting,
+} from "./meeting";
 
 /** The scheduled meetings from the PBX, refreshed every minute while the page is shown. */
 export function useMeetings() {
@@ -15,6 +19,7 @@ export function useMeetings() {
       .catch(() => setFailed(true));
   }, []);
   useEffect(() => {
+    void loadMeetingPage();
     load();
     const timer = setInterval(load, 60_000);
     return () => clearInterval(timer);

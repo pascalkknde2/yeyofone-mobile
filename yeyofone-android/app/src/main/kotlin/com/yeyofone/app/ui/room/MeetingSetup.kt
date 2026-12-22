@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yeyofone.app.MeetingPage
 import com.yeyofone.app.MeetingStart
 import com.yeyofone.app.PbxClient
 import com.yeyofone.app.PbxColleague
@@ -153,6 +154,8 @@ fun MeetingSetupContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Links are the PBX's web page once the add-on's address is known.
+    LaunchedEffect(Unit) { MeetingPage.set(PbxClient.savedUrl(context)) }
     var tab by remember { mutableStateOf(start.tab) }
     var title by remember { mutableStateOf("") }
     // The room is chosen once, so a link that was copied keeps working.

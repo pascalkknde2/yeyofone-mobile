@@ -9,7 +9,12 @@ import {
 import { useMeetings } from "./useMeetings";
 
 /** How the meeting window should open. */
-export type MeetingStart = { tab?: "new" | "upcoming"; later?: boolean };
+/** `join` is a room to enter at once, from a tapped invitation link. */
+export type MeetingStart = {
+  tab?: "new" | "upcoming";
+  later?: boolean;
+  join?: string;
+};
 
 const SHOWN = 3;
 
