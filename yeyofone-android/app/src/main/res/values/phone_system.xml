@@ -36,6 +36,9 @@
     <string name="ps_fax_sent_to">Sent to %1$s</string>
     <string name="ps_fax_from">From %1$s</string>
     <string name="ps_fax_share">Open</string>
+    <string name="ps_send_fax">Send fax</string>
+    <string name="ps_fax_number">Destination fax number</string>
+    <string name="ps_choose_fax_file">Choose PDF or TIFF</string>
     <string name="ps_err_not_configured">Enter your PBX\'s HTTPS address.</string>
     <string name="ps_err_key">The PBX didn\'t accept the API key.</string>
     <string name="ps_err_not_installed">The YeyoFone add-on isn\'t installed on the PBX.</string>

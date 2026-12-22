@@ -1,6 +1,7 @@
 package com.yeyofone.app
 
 import android.content.Context
+import android.net.Uri
 import com.yeyofone.core.account.PbxKeyStore
 import java.net.HttpURLConnection
 import java.net.URL
@@ -15,6 +16,7 @@ object PbxClient {
     private const val PREFS = "yeyofone_pbx"
     private const val URL_KEY = "url"
     private const val TIMEOUT_MS = 15_000
+    private const val FAX_TIMEOUT_MS = 60_000
     private const val MAX_BYTES = 50 * 1024 * 1024
 
     fun savedUrl(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(URL_KEY, "").orEmpty()
@@ -72,6 +74,71 @@ object PbxClient {
         val dir = java.io.File(context.cacheDir, "pbx-fax").apply { mkdirs() }
         return java.io.File(dir, "fax-$uuid.$extension").apply { writeBytes(bytes) }
     }
+
+    /** Uploads a PDF/TIFF to the PBX fax queue. The PBX performs conversion and FreeSWITCH delivery. */
+    fun sendFax(context: Context, faxUuid: String, number: String, document: Uri): PbxReply {
+        if (!isUuid(faxUuid)) return PbxReply.Err(PbxError.Failed)
+        val dial = faxDialString(number) ?: return PbxReply.Err(PbxError.InvalidNumber)
+        val (endpoint, key) = target(context) ?: return PbxReply.Err(PbxError.NotConfigured)
+        val resolver = context.contentResolver
+        // A document provider can refuse or vanish at any point.
+        val type = runCatching { resolver.getType(document) }.getOrNull()
+        val name = faxFileName(documentName(context, document), type) ?: return PbxReply.Err(PbxError.UnsupportedFile)
+        val boundary = "----YeyoFoneFax${java.util.UUID.randomUUID()}"
+        val connection = runCatching { endpoint.openConnection() as HttpURLConnection }.getOrNull()
+            ?: return PbxReply.Err(PbxError.Unreachable)
+        return try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = TIMEOUT_MS
+            // The PBX converts the document before it answers; giving up early invites a second send.
+            connection.readTimeout = FAX_TIMEOUT_MS
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            connection.outputStream.use { out ->
+                fun field(keyName: String, value: String) {
+                    out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$keyName\"\r\n\r\n$value\r\n".toByteArray())
+                }
+                field("key", key)
+                field("action", "fax_send")
+                field("fax_uuid", faxUuid)
+                field("number", dial)
+                out.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\nContent-Type: ${if (name.lowercase().endsWith(".pdf")) "application/pdf" else "image/tiff"}\r\n\r\n".toByteArray())
+                resolver.openInputStream(document)?.use { input ->
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > 20L * 1024 * 1024) throw FaxTooLarge()
+                        out.write(buffer, 0, n)
+                    }
+                } ?: throw IllegalArgumentException("file unavailable")
+                out.write("\r\n--$boundary--\r\n".toByteArray())
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { readBounded(it, 2 * 1024 * 1024) } ?: ByteArray(0)
+            parsePbxReply(status, String(bytes, Charsets.UTF_8))
+        } catch (_: FaxTooLarge) {
+            PbxReply.Err(PbxError.FileTooLarge)
+        } catch (_: IllegalArgumentException) {
+            PbxReply.Err(PbxError.Failed)
+        } catch (_: Exception) {
+            PbxReply.Err(PbxError.Unreachable)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private class FaxTooLarge : Exception()
+
+    /** The document's own file name, or null when its provider won't say. */
+    fun documentName(context: Context, document: Uri): String? = runCatching {
+        context.contentResolver.query(document, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    }.getOrNull()
 
     fun clearCache(context: Context) {
         java.io.File(context.cacheDir, "pbx-voicemail").deleteRecursively()

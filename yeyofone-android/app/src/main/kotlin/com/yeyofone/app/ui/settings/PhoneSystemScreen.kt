@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.media.MediaPlayer
 import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -133,9 +135,20 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
     var deskInput by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var playing by remember { mutableStateOf<String?>(null) }
     var paused by remember { mutableStateOf(false) }
+    var faxNumber by remember { mutableStateOf("") }
+    var faxDocument by remember { mutableStateOf<android.net.Uri?>(null) }
+    var faxDocumentName by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf<PbxVoicemail?>(null) }
     var reload by remember { mutableStateOf(0) }
     val player = remember { arrayOfNulls<MediaPlayer>(1) }
+    val faxPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        faxDocument = uri
+        faxDocumentName = uri?.let { selected ->
+            context.contentResolver.query(selected, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.orEmpty()
+    }
 
     fun stopPlayback() {
         player[0]?.release(); player[0] = null; playing = null; paused = false
@@ -401,7 +414,44 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                 }
             }
 
-            PsTab.Fax -> if (faxes.isEmpty()) item { EmptyCard(R.string.ps_empty_fax_title, R.string.ps_empty_fax) } else faxes.forEach { f ->
+            PsTab.Fax -> {
+                if (faxes.isNotEmpty() && me.faxSend) item {
+                    MoreSection(stringResource(R.string.ps_send_fax)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                faxNumber,
+                                { faxNumber = it.filter { c -> c.isDigit() || c in "*#+(), .-" }.take(64) },
+                                Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.ps_fax_number)) },
+                                singleLine = true,
+                                enabled = !busy,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
+                            )
+                            TextButton(enabled = !busy, onClick = { faxPicker.launch("application/pdf") }) {
+                                Text(if (faxDocumentName.isEmpty()) stringResource(R.string.ps_choose_fax_file) else faxDocumentName)
+                            }
+                            PageButton(
+                                stringResource(R.string.ps_send_fax),
+                                enabled = !busy && faxNumber.isNotBlank() && faxDocument != null,
+                            ) {
+                                val box = faxes.firstOrNull()
+                                val document = faxDocument
+                                if (box != null && document != null) {
+                                    scope.launch {
+                                        busy = true
+                                        val reply = withContext(Dispatchers.IO) { PbxClient.sendFax(context, box.uuid, faxNumber, document) }
+                                        busy = false
+                                        when (reply) {
+                                            is PbxReply.Ok -> { error = null; faxNumber = ""; faxDocument = null; faxDocumentName = ""; reload++ }
+                                            is PbxReply.Err -> error = reply.error
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (faxes.isEmpty()) item { EmptyCard(R.string.ps_empty_fax_title, R.string.ps_empty_fax) } else faxes.forEach { f ->
                 item(key = f.uuid) {
                     MoreSection("${f.name} · ${f.extension}") {
                         f.files.forEachIndexed { index, file ->
@@ -425,6 +475,7 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+            }
             }
             PsTab.HotDesk -> if (desks.isEmpty()) item { EmptyCard(R.string.ps_empty_hot_desk_title, R.string.ps_empty_hot_desk) } else {
                 item { PageNote(stringResource(R.string.ps_hot_desk_intro)) }
