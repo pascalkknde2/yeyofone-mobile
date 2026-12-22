@@ -674,7 +674,7 @@
     <string name="meeting_tab_new">New meeting</string>
     <string name="meeting_tab_upcoming">Upcoming</string>
     <string name="meeting_title_label">Meeting title</string>
-    <string name="meeting_title_hint">Weekly sync</string>
+    <string name="meeting_title_hint">e.g. Weekly sync</string>
     <string name="meeting_when">When</string>
     <string name="meeting_now">Now</string>
     <string name="meeting_later">Later</string>
@@ -686,7 +686,7 @@
     <string name="meeting_colleagues_empty">No other extensions on your phone system yet.</string>
     <string name="meeting_search_colleagues">Search colleagues</string>
     <string name="meeting_email_title">Invite by email</string>
-    <string name="meeting_email_hint">teammate\'s email</string>
+    <string name="meeting_email_hint">teammate@company.com</string>
     <string name="meeting_add">Add</string>
     <string name="meeting_email_bad">That does not look like an email address.</string>
     <string name="meeting_invited">Invited (%1$d)</string>
@@ -720,4 +720,7 @@
     <string name="meeting_more">More</string>
     <string name="meeting_record">Record</string>
     <string name="meeting_soon">Coming soon</string>
+    <string name="meeting_date_time">Date and time</string>
+    <string name="meeting_mic_on">Mic on</string>
+    <string name="meeting_mic_off">Mic off</string>
 </resources>

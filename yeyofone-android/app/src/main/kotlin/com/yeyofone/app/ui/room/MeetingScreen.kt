@@ -59,6 +59,7 @@ import com.yeyofone.app.meetingChatText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -466,7 +467,7 @@ fun MeetingScreen(myName: String = "", start: com.yeyofone.app.MeetingStart = co
                     )
                 }
             } else {
-                TopBar(title = stringResource(R.string.meeting_title), subtitle = null, onBack = onClose)
+                SetupHeader(onBack = onClose)
                 MeetingSetupContent(
                     myName = myName,
                     start = start,
@@ -482,6 +483,17 @@ fun MeetingScreen(myName: String = "", start: com.yeyofone.app.MeetingStart = co
                 )
             }
         }
+    }
+}
+
+/** The set-up screen's header: a round back button and the title, straight on the background. */
+@Composable
+private fun SetupHeader(onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        IconButton(onClick = onBack, modifier = Modifier.size(44.dp).background(CardWhite, CircleShape)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.meeting_leave), tint = TextPrimary)
+        }
+        Text(stringResource(R.string.meeting_title), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
     }
 }
 
