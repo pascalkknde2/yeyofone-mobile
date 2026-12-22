@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.VideocamOff
@@ -85,14 +86,16 @@ import com.yeyofone.app.parsePbxColleagues
 import com.yeyofone.app.parsePbxMeetings
 import com.yeyofone.app.ui.theme.AccentBlue
 import com.yeyofone.app.ui.theme.AccentGreen
+import com.yeyofone.app.ui.theme.AccentOrange
 import com.yeyofone.app.ui.theme.AccentRed
 import com.yeyofone.app.ui.theme.BackgroundGray
 import com.yeyofone.app.ui.theme.BorderLight
 import com.yeyofone.app.ui.theme.CardWhite
 import com.yeyofone.app.ui.theme.DangerLight
 import com.yeyofone.app.ui.theme.InactiveGray
-import com.yeyofone.app.ui.theme.RadioBorder
+import com.yeyofone.app.ui.theme.OrangeLight
 import com.yeyofone.app.ui.theme.PrimaryLight
+import com.yeyofone.app.ui.theme.RadioBorder
 import com.yeyofone.app.ui.theme.TextPrimary
 import com.yeyofone.app.ui.theme.TextSecondary
 import com.yeyofone.app.upcomingMeetings
@@ -388,33 +391,45 @@ fun MeetingSetupContent(
             }
         } else {
             item {
-                SectionTitle(stringResource(R.string.meeting_join_by_link))
-                val target = meetingRoomFromLink(joinText)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = joinText, onValueChange = { joinText = it }, singleLine = true, shape = RoundedCornerShape(24.dp),
-                        placeholder = { Text("yeyofone://meeting/…") }, modifier = Modifier.weight(1f),
-                    )
-                    Button(onClick = { target?.let { onJoin(it, camera, mic) } }, enabled = target != null && !joining, shape = CircleShape) {
-                        Text(stringResource(R.string.meeting_join))
+                SetupCard(stringResource(R.string.meeting_join_by_link)) {
+                    val target = meetingRoomFromLink(joinText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = joinText, onValueChange = { joinText = it }, singleLine = true, shape = RoundedCornerShape(12.dp),
+                            placeholder = { Text("yeyofone://meeting/…", maxLines = 1) }, modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = { target?.let { onJoin(it, camera, mic) } }, enabled = target != null && !joining,
+                            shape = RoundedCornerShape(12.dp), modifier = Modifier.height(52.dp),
+                        ) { Text(stringResource(R.string.meeting_join), fontWeight = FontWeight.SemiBold) }
                     }
                 }
-                SectionTitle(stringResource(R.string.meeting_upcoming_title))
             }
+            item { SectionTitle(stringResource(R.string.meeting_upcoming_title)) }
             val list = meetings?.let { upcomingMeetings(it, System.currentTimeMillis() / 1000) }
             when {
                 meetingsFailed -> item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.meeting_upcoming_failed), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = { reload++ }) { Text(stringResource(R.string.meeting_try_again)) }
+                    val shape = RoundedCornerShape(16.dp)
+                    Row(
+                        Modifier.fillMaxWidth().shadow(1.dp, shape).background(CardWhite, shape).border(1.dp, BorderLight, shape).padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(Modifier.size(36.dp).background(OrangeLight, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Info, null, tint = AccentOrange, modifier = Modifier.size(18.dp))
+                        }
+                        Text(stringResource(R.string.meeting_upcoming_failed), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = { reload++ },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryLight, contentColor = AccentBlue),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                        ) { Text(stringResource(R.string.meeting_try_again), fontWeight = FontWeight.Bold) }
                     }
                 }
                 list == null -> item { Text(stringResource(R.string.meeting_loading), color = TextSecondary, fontSize = 13.sp) }
                 list.isEmpty() -> item { Text(stringResource(R.string.meeting_none_upcoming), color = TextSecondary, fontSize = 13.sp) }
                 else -> items(list, key = { it.id }) { m ->
                     Column(
-                        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(20.dp)).background(CardWhite)
-                            .border(1.dp, BorderLight, RoundedCornerShape(20.dp)).padding(14.dp),
+                        Modifier.fillMaxWidth().shadow(1.dp, RoundedCornerShape(16.dp)).background(CardWhite, RoundedCornerShape(16.dp)).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(m.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
