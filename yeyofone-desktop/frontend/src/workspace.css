@@ -185,3 +185,99 @@
   font-size: 12px;
   cursor: pointer;
 }
+
+/* The meetings card at the top of the overview. */
+.ws-meetings {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  color: #e8efff;
+  background: linear-gradient(135deg, #0a1b40, #12296b);
+  box-shadow: 0 10px 28px #0a1b4033;
+}
+.ws-meetings__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.ws-meetings h2 {
+  margin: 0;
+  color: #fff;
+  font-size: 18px;
+}
+.ws-meetings__head p {
+  margin: 4px 0 0;
+  color: #b7c8ea;
+  font-size: 14px;
+}
+.ws-meetings__actions {
+  display: flex;
+  gap: 10px;
+}
+.ws-meetings button {
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: #ffffff24;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ws-meetings button:hover {
+  background: #ffffff3d;
+}
+.ws-meetings button.ws-meetings__primary {
+  color: #04243a;
+  background: #22b8f0;
+}
+.ws-meetings button.ws-meetings__primary:hover {
+  background: #4cc7f4;
+}
+.ws-meetings button:focus-visible {
+  outline: 2px solid #7cc4ff;
+  outline-offset: 2px;
+}
+.ws-meetings .ws-note {
+  margin: 0;
+  color: #b7c8ea;
+}
+.ws-meetings .ws-link {
+  justify-self: start;
+  padding: 0;
+  color: #7cc4ff;
+  background: none;
+}
+.ws-meetings__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-meetings__list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 999px;
+  background: #ffffff14;
+}
+.ws-meetings__list li > div {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+.ws-meetings__list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-meetings__list span {
+  color: #b7c8ea;
+  font-size: 13px;
+}

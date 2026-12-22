@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RoomGlyph } from "./ConferenceRoom";
+import type { MeetingStart } from "./MeetingsCard";
 import { useLanguage } from "./i18n";
 import { pbxCommand } from "./pbx";
 import {
@@ -59,6 +60,7 @@ async function copy(text: string) {
 /** The window before a meeting: a camera preview, colleagues to invite, a time, and the link. */
 export function MeetingSetup({
   myName,
+  initial = {},
   onJoin,
   onClose,
   onFullscreen,
@@ -66,6 +68,7 @@ export function MeetingSetup({
   joining,
 }: {
   myName: string;
+  initial?: MeetingStart;
   onJoin: (room: string, options: JoinOptions) => void;
   onClose: () => void;
   onFullscreen: () => void;
@@ -73,7 +76,7 @@ export function MeetingSetup({
   joining: boolean;
 }) {
   const { t, language } = useLanguage();
-  const [tab, setTab] = useState<"new" | "upcoming">("new");
+  const [tab, setTab] = useState<"new" | "upcoming">(initial.tab ?? "new");
   const [title, setTitle] = useState("");
   // The room is chosen once, so a link that was copied keeps working.
   const [room] = useState(() => newRoom("meeting"));
@@ -92,7 +95,9 @@ export function MeetingSetup({
   const [email, setEmail] = useState("");
   const [guests, setGuests] = useState<string[]>([]);
   const [emailError, setEmailError] = useState(false);
-  const [when, setWhen] = useState<"now" | "later">("now");
+  const [when, setWhen] = useState<"now" | "later">(
+    initial.later ? "later" : "now",
+  );
   const [at, setAt] = useState(() => nextHour(new Date()));
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");

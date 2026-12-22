@@ -3862,4 +3862,29 @@ export const translations: Record<
     es: "No se pudo eliminar la reunión.",
     de: "Die Besprechung konnte nicht gelöscht werden.",
   },
+  "Meetings": {
+    fr: "Réunions",
+    es: "Reuniones",
+    de: "Besprechungen",
+  },
+  "Start a video meeting, or plan one and invite your colleagues.": {
+    fr: "Démarrez une réunion vidéo, ou planifiez-en une et invitez vos collègues.",
+    es: "Inicie una reunión de vídeo, o planifique una e invite a sus compañeros.",
+    de: "Starten Sie eine Videobesprechung oder planen Sie eine und laden Sie Kollegen ein.",
+  },
+  "Schedule": {
+    fr: "Planifier",
+    es: "Programar",
+    de: "Planen",
+  },
+  "Upcoming meetings need the latest phone system add-on.": {
+    fr: "Les réunions à venir nécessitent la dernière version du module du système téléphonique.",
+    es: "Las reuniones próximas requieren la última versión del complemento del sistema telefónico.",
+    de: "Anstehende Besprechungen benötigen das neueste Add-on der Telefonanlage.",
+  },
+  "See all meetings": {
+    fr: "Voir toutes les réunions",
+    es: "Ver todas las reuniones",
+    de: "Alle Besprechungen anzeigen",
+  },
 };

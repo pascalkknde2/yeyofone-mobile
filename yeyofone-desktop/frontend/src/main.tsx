@@ -20,6 +20,7 @@ import { HandoffBanner } from "./HandoffBanner";
 import { CallHistory } from "./CallHistory";
 import { Voicemail } from "./Voicemail";
 import { Meetings } from "./Meetings";
+import type { MeetingStart } from "./MeetingsCard";
 import { AiInsights } from "./AiInsights";
 import { AiSettings } from "./AiSettings";
 import { Transcribe } from "./Transcribe";
@@ -390,6 +391,7 @@ function App() {
   const [selected, setSelected] = useState(groups.map((g) => g.name));
   const [notice, setNotice] = useState("");
   const [conferenceOpen, setConferenceOpen] = useState(false);
+  const [meetingStart, setMeetingStart] = useState<MeetingStart>({});
   const [callingFeature, setCallingFeature] = useState<CallingFeature | null>(
     null,
   );
@@ -539,7 +541,10 @@ function App() {
             data-icon="conference"
             aria-label={t("Video conference")}
             title={t("Video conference")}
-            onClick={() => setConferenceOpen(true)}
+            onClick={() => {
+              setMeetingStart({});
+              setConferenceOpen(true);
+            }}
           >
             <span className="sidebar-icon-disc">
               <Icon name="conference" size={24} />
@@ -583,6 +588,10 @@ function App() {
             onDial={() => setDialer("")}
             onHistory={() => setPage("Call history")}
             onSettings={() => setPage("Settings")}
+            onMeeting={(start) => {
+              setMeetingStart(start);
+              setConferenceOpen(true);
+            }}
           />
         ) : page === "Statistics" && !sample ? (
           <PersonalStatistics
@@ -1146,6 +1155,7 @@ function App() {
       )}
       {conferenceOpen && (
         <Meetings
+          start={meetingStart}
           onClose={() => setConferenceOpen(false)}
           myName={sample ? "Sarah Ndio" : (you?.label ?? "")}
         />
