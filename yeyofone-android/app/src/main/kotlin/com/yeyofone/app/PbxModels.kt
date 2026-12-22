@@ -13,6 +13,7 @@ data class PbxMe(
     val ringGroupEdit: Boolean = false,
     val queues: Boolean = false,
     val fax: Boolean = false,
+    val faxSend: Boolean = false,
     val hotDesk: Boolean = false,
 )
 
@@ -29,7 +30,7 @@ data class PbxFaxBox(val uuid: String, val name: String, val extension: String, 
 val PBX_AGENT_STATUSES = listOf("Available", "On Break", "Logged Out")
 
 /** Why a PBX request didn't produce data. */
-enum class PbxError { NotConfigured, KeyRejected, NotInstalled, Permission, NotFound, SwitchDown, Unreachable, MeetingsOff, Failed }
+enum class PbxError { NotConfigured, KeyRejected, NotInstalled, Permission, NotFound, SwitchDown, Unreachable, MeetingsOff, InvalidNumber, UnsupportedFile, FileTooLarge, ConversionFailed, Failed }
 
 sealed interface PbxReply {
     data class Ok(val data: Any?) : PbxReply
@@ -70,8 +71,31 @@ internal fun parsePbxReply(status: Int, body: String?): PbxReply {
         error == "not_found" || error == "audio_missing" -> PbxReply.Err(PbxError.NotFound)
         error == "switch_unavailable" -> PbxReply.Err(PbxError.SwitchDown)
         error == "meetings_not_set_up" -> PbxReply.Err(PbxError.MeetingsOff)
+        error == "invalid_number" -> PbxReply.Err(PbxError.InvalidNumber)
+        error == "unsupported_file" -> PbxReply.Err(PbxError.UnsupportedFile)
+        error == "file_too_large" -> PbxReply.Err(PbxError.FileTooLarge)
+        error == "conversion_failed" -> PbxReply.Err(PbxError.ConversionFailed)
         else -> PbxReply.Err(PbxError.Failed)
     }
+}
+
+/** The digits to dial, without spacing or punctuation; null when it isn't a fax number. */
+internal fun faxDialString(input: String): String? {
+    if (input.length > 64 || !input.all { it in "0123456789*#+(). -" }) return null
+    return input.filterNot { it in "(). -" }.takeIf { Regex("^\\+?[0-9*#]{1,32}$").matches(it) }
+}
+
+/** The name to upload a document under, with the extension the PBX expects; null for other kinds of file. */
+internal fun faxFileName(name: String?, mimeType: String?): String? {
+    val safe = name.orEmpty().replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80)
+    val extension = safe.substringAfterLast('.', "").lowercase()
+    if (extension in listOf("pdf", "tif", "tiff")) return safe
+    val wanted = when (mimeType) {
+        "application/pdf" -> "pdf"
+        "image/tiff" -> "tif"
+        else -> return null
+    }
+    return "${safe.ifEmpty { "fax" }}.$wanted"
 }
 
 /** A pass into a video meeting room. */
@@ -113,7 +137,7 @@ private fun Any?.array(): JSONArray = this as? JSONArray ?: JSONArray()
 internal fun parsePbxMe(data: Any?): PbxMe {
     val o = data as? JSONObject ?: return PbxMe()
     fun f(k: String) = o.optBoolean(k, false)
-    return PbxMe(o.text("domain", 255), f("voicemail"), f("voicemailDelete"), f("ringGroups"), f("ringGroupEdit"), f("queues"), f("fax"), f("hotDesk"))
+    return PbxMe(o.text("domain", 255), f("voicemail"), f("voicemailDelete"), f("ringGroups"), f("ringGroupEdit"), f("queues"), f("fax"), f("faxSend"), f("hotDesk"))
 }
 
 internal fun parseVoicemails(data: Any?): List<PbxVoicemail> = data.array().objects(200).mapNotNull {

@@ -17,6 +17,7 @@
 	  agent_status     call_center_agent_view (the user's own agent: Available / On Break / Logged Out)
 	  faxes            fax_extension_view (fax boxes the user is linked to, with received and sent files)
 	  fax_file         fax_inbox_view / fax_sent_view (one such file, as PDF or TIFF)
+	  fax_send         fax_send (upload a PDF/TIFF and queue it for transmission)
 	  hot_desk         follow_me (the user's extensions and where their calls also ring)
 	  hot_desk_sign_in follow_me (ring a desk number as well as the extension, via FusionPBX follow-me)
 	  hot_desk_sign_out follow_me (stop ringing the desk)
@@ -210,6 +211,115 @@
 		return is_array($rows) ? $rows : [];
 	}
 
+	//Queue one uploaded document using the same fax queue consumed by FusionPBX.
+	//The phone never talks to FreeSWITCH directly; the PBX owns routing, retries and T.38/G.711.
+	function yeyofone_queue_fax(string $domain_uuid, string $domain_name, string $user_uuid, string $fax_uuid, string $number): array {
+		yeyofone_require('fax_send');
+		//spacing and punctuation are dropped, so only dial digits reach the switch
+		$fax_number = preg_match('/^[0-9*#+(). -]{1,64}$/', $number) ? preg_replace('/[(). -]/', '', $number) : '';
+		if (!preg_match('/^\+?[0-9*#]{1,32}$/', $fax_number)) {
+			yeyofone_reply(400, ['error' => 'invalid_number']);
+		}
+		$fax = yeyofone_faxes($domain_uuid, $user_uuid, $fax_uuid);
+		if (count($fax) !== 1) {
+			yeyofone_reply(404, ['error' => 'not_found']);
+		}
+		if (in_array($_FILES['file']['error'] ?? null, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+			yeyofone_reply(413, ['error' => 'file_too_large']);
+		}
+		if (!isset($_FILES['file']) || !is_array($_FILES['file']) || ($_FILES['file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+			yeyofone_reply(400, ['error' => 'file_required']);
+		}
+		$upload = $_FILES['file'];
+		if ((int)($upload['size'] ?? 0) <= 0 || (int)$upload['size'] > 20 * 1024 * 1024 || !is_uploaded_file($upload['tmp_name'])) {
+			yeyofone_reply(413, ['error' => 'file_too_large']);
+		}
+		$extension = strtolower(pathinfo((string)($upload['name'] ?? ''), PATHINFO_EXTENSION));
+		if ($extension === 'tiff') { $extension = 'tif'; }
+		if (!in_array($extension, ['pdf', 'tif'], true)) {
+			yeyofone_reply(400, ['error' => 'unsupported_file']);
+		}
+		$settings = new settings(['domain_uuid' => $domain_uuid, 'user_uuid' => $user_uuid]);
+		$storage = rtrim((string)$settings->get('switch', 'storage', '/var/lib/freeswitch/storage'), '/');
+		$fax_dir = $storage . '/fax/' . $domain_name . '/' . $fax[0]['fax_extension'];
+		$sent_dir = $fax_dir . '/sent';
+		$temp_dir = $fax_dir . '/temp';
+		foreach ([$fax_dir, $sent_dir, $temp_dir] as $dir) {
+			if (!is_dir($dir) && !@mkdir($dir, 0770, true)) {
+				yeyofone_reply(503, ['error' => 'storage_unavailable']);
+			}
+		}
+		$instance_uuid = uuid();
+		$temp_input = $temp_dir . '/' . $instance_uuid . '.' . $extension;
+		$tif_file = $sent_dir . '/' . $instance_uuid . '.tif';
+		$pdf_file = $sent_dir . '/' . $instance_uuid . '.pdf';
+		if (!move_uploaded_file($upload['tmp_name'], $temp_input)) {
+			yeyofone_reply(503, ['error' => 'upload_failed']);
+		}
+		//The PDF is the sent-fax copy and the source of what is transmitted; a TIFF is made into one first.
+		if ($extension === 'pdf') {
+			$exit_code = @copy($temp_input, $pdf_file) ? 0 : 1;
+		} else {
+			exec('tiff2pdf -o ' . escapeshellarg($pdf_file) . ' ' . escapeshellarg($temp_input), $unused, $exit_code);
+		}
+		@unlink($temp_input);
+		//Fax pages are 1728 pixels wide: each page is scaled to fit the domain's fax page size.
+		$heights = ['a4' => 2292, 'letter' => 2156, 'legal' => 2744];
+		$height = $heights[strtolower((string)$settings->get('fax', 'page_size', 'letter'))] ?? $heights['letter'];
+		if ($exit_code === 0) {
+			exec('gs -q -sDEVICE=tiffg32d -r204x196 -g1728x' . $height . ' -dPDFFitPage -dSAFER -dBATCH -dNOPAUSE -sOutputFile='
+				. escapeshellarg($tif_file) . ' ' . escapeshellarg($pdf_file), $unused, $exit_code);
+		}
+		if ($exit_code !== 0 || !is_file($tif_file)) {
+			@unlink($tif_file);
+			@unlink($pdf_file);
+			yeyofone_reply(422, ['error' => 'conversion_failed']);
+		}
+
+		$database = database::new();
+		$row = $database->select('select fax_caller_id_name, fax_caller_id_number, fax_toll_allow, accountcode, fax_prefix, fax_email_confirmation from v_fax where fax_uuid = :fax_uuid and domain_uuid = :domain_uuid', ['fax_uuid' => $fax_uuid, 'domain_uuid' => $domain_uuid], 'row');
+		if (!is_array($row) || empty($row)) {
+			@unlink($tif_file); @unlink($pdf_file);
+			yeyofone_reply(404, ['error' => 'not_found']);
+		}
+		//delivery reports go to the sender and the fax box's confirmation addresses, as in FusionPBX's own page
+		$user = $database->select('select user_email from v_users where user_uuid = :user_uuid', ['user_uuid' => $user_uuid], 'row');
+		$emails = array_merge([(string)($user['user_email'] ?? '')], explode(',', (string)($row['fax_email_confirmation'] ?? '')));
+		$emails = implode(',', array_unique(array_filter(array_map('trim', $emails))));
+		$queue_uuid = uuid();
+		$channel_variables = ['toll_allow' => $row['fax_toll_allow'] ?? null];
+		$route_array = outbound_route_to_bridge($domain_uuid, ($row['fax_prefix'] ?? '') . $fax_number, $channel_variables);
+		if (empty($route_array)) {
+			$fax_uri = 'user/' . $fax_number . '@' . $domain_name;
+			$fax_variables = '';
+		} else {
+			$bridges = [];
+			foreach ($route_array as $bridge) { $bridges[] = preg_replace('/\$\{[^}]+\}/', '', (string)$bridge); }
+			$fax_uri = implode('|', $bridges);
+			$fax_variables = '';
+			foreach ((array)$settings->get('fax', 'variable') as $variable) { $fax_variables .= $variable . ','; }
+		}
+		$caller_name = (string)($row['fax_caller_id_name'] ?? '');
+		$caller_number = (string)($row['fax_caller_id_number'] ?? '');
+		$dial = 'fax_queue_uuid=' . $queue_uuid . ',fax_uuid=' . $fax_uuid . ',domain_uuid=' . $domain_uuid . ',domain_name=' . $domain_name . ',';
+		$dial .= 'origination_caller_id_name=' . escapeshellarg($caller_name) . ',origination_caller_id_number=' . escapeshellarg($caller_number) . ',fax_ident=' . escapeshellarg($caller_number) . ',';
+		$dial .= 'fax_file=' . escapeshellarg($tif_file) . ',' . $fax_variables . 'fax_use_ecm=off,hangup_after_bridge=true,continue_on_fail=true,api_hangup_hook=' . escapeshellarg('lua app/fax/resources/scripts/hangup_tx.lua');
+		$dial_string = '{' . $dial . '}' . $fax_uri . " &txfax('" . $tif_file . "')";
+		$array['fax_queue'][0] = [
+			'fax_queue_uuid' => $queue_uuid, 'domain_uuid' => $domain_uuid, 'fax_uuid' => $fax_uuid,
+			'fax_date' => 'now()', 'hostname' => gethostname(),
+			'fax_caller_id_name' => $caller_name, 'fax_caller_id_number' => $caller_number,
+			'fax_number' => $fax_number, 'fax_prefix' => (string)($row['fax_prefix'] ?? ''), 'fax_email_address' => $emails, 'fax_status' => 'waiting', 'fax_retry_count' => 0,
+			'fax_accountcode' => (string)($row['accountcode'] ?? ''), 'fax_file' => $tif_file,
+			'fax_command' => 'originate ' . $dial_string,
+		];
+		$permissions = permissions::new();
+		$permissions->add('fax_queue_add', 'temp');
+		$database->save($array);
+		$permissions->delete('fax_queue_add', 'temp');
+		return ['uuid' => $queue_uuid, 'status' => 'queued'];
+	}
+
 //a FreeSWITCH callcenter_config command, as text
 	function yeyofone_callcenter(string $command): string {
 		$event_socket = event_socket::create();
@@ -324,6 +434,7 @@
 				'ringGroupEdit' => permission_exists('ring_group_edit'),
 				'queues' => permission_exists('call_center_queue_view'),
 				'fax' => permission_exists('fax_extension_view'),
+				'faxSend' => permission_exists('fax_send'),
 				'hotDesk' => permission_exists('follow_me'),
 				'forwarding' => permission_exists('call_forward'),
 				'meetings' => yeyofone_livekit() !== null && !empty(yeyofone_extensions($domain_uuid, $user_uuid)),
@@ -710,6 +821,11 @@
 			header('X-Content-Type-Options: nosniff');
 			readfile($path);
 			exit;
+
+		case 'fax_send':
+			$fax_uuid = yeyofone_uuid_param('fax_uuid');
+			$number = trim((string)($_POST['number'] ?? ''));
+			yeyofone_reply(200, yeyofone_queue_fax($domain_uuid, $domain_name, $user_uuid, $fax_uuid, $number));
 
 		case 'hot_desk':
 			yeyofone_require('follow_me');
