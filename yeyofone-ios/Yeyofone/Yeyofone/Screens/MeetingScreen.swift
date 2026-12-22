@@ -31,7 +31,7 @@ struct MeetingScreen: View {
     var body: some View {
         VStack(spacing: 10) {
             if joined { topBar(title: Text(verbatim: name), subtitle: Text("\(room.remoteParticipants.count + 1) participants") + Text(verbatim: " · " + PbxParse.meetingClock(seconds))) }
-            else { topBar(title: Text("Video meeting"), subtitle: nil) }
+            else { setupHeader }
             if let error { Text(error).font(.footnote).foregroundStyle(Palette.accentRed) }
             if joined && !chat.recorders.isEmpty {
                 Label("Someone is recording this meeting", systemImage: "record.circle")
@@ -67,6 +67,23 @@ struct MeetingScreen: View {
             UIApplication.shared.isIdleTimerDisabled = false
             Task { await room.disconnect() }
         }
+    }
+
+    /// The set-up screen's header: a round back button and the title, straight on the background.
+    private var setupHeader: some View {
+        HStack(spacing: 12) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Palette.cardWhite, in: Circle())
+                    .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+            }
+            .accessibilityLabel(Text("Leave"))
+            Text("Video meeting").font(.system(size: 19, weight: .bold))
+            Spacer()
+        }
+        .padding(.horizontal, 4)
     }
 
     /// The rounded bar at the top: a back button, the room name and who is in it.

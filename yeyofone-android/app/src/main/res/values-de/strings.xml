@@ -674,7 +674,7 @@
     <string name="meeting_tab_new">Neue Besprechung</string>
     <string name="meeting_tab_upcoming">Anstehend</string>
     <string name="meeting_title_label">Titel der Besprechung</string>
-    <string name="meeting_title_hint">Wöchentliche Abstimmung</string>
+    <string name="meeting_title_hint">z. B. Wochenbesprechung</string>
     <string name="meeting_when">Wann</string>
     <string name="meeting_now">Jetzt</string>
     <string name="meeting_later">Später</string>
@@ -686,7 +686,7 @@
     <string name="meeting_colleagues_empty">Noch keine weiteren Nebenstellen in Ihrer Telefonanlage.</string>
     <string name="meeting_search_colleagues">Kollegen suchen</string>
     <string name="meeting_email_title">Per E-Mail einladen</string>
-    <string name="meeting_email_hint">E-Mail des Kollegen</string>
+    <string name="meeting_email_hint">teammate@company.com</string>
     <string name="meeting_add">Hinzufügen</string>
     <string name="meeting_email_bad">Das sieht nicht nach einer E-Mail-Adresse aus.</string>
     <string name="meeting_invited">Eingeladen (%1$d)</string>
@@ -720,4 +720,7 @@
     <string name="meeting_more">Mehr</string>
     <string name="meeting_record">Aufnehmen</string>
     <string name="meeting_soon">Bald verfügbar</string>
+    <string name="meeting_date_time">Datum und Uhrzeit</string>
+    <string name="meeting_mic_on">Mikrofon an</string>
+    <string name="meeting_mic_off">Mikrofon aus</string>
 </resources>

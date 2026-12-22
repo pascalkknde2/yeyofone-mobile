@@ -677,7 +677,7 @@
     <string name="meeting_tab_new">Nueva reunión</string>
     <string name="meeting_tab_upcoming">Próximas</string>
     <string name="meeting_title_label">Título de la reunión</string>
-    <string name="meeting_title_hint">Sincronización semanal</string>
+    <string name="meeting_title_hint">p. ej. Reunión semanal</string>
     <string name="meeting_when">Cuándo</string>
     <string name="meeting_now">Ahora</string>
     <string name="meeting_later">Más tarde</string>
@@ -689,7 +689,7 @@
     <string name="meeting_colleagues_empty">Aún no hay otras extensiones en su sistema telefónico.</string>
     <string name="meeting_search_colleagues">Buscar compañeros</string>
     <string name="meeting_email_title">Invitar por correo</string>
-    <string name="meeting_email_hint">correo del compañero</string>
+    <string name="meeting_email_hint">teammate@company.com</string>
     <string name="meeting_add">Añadir</string>
     <string name="meeting_email_bad">Eso no parece una dirección de correo.</string>
     <string name="meeting_invited">Invitados (%1$d)</string>
@@ -723,4 +723,7 @@
     <string name="meeting_more">Más</string>
     <string name="meeting_record">Grabar</string>
     <string name="meeting_soon">Próximamente</string>
+    <string name="meeting_date_time">Fecha y hora</string>
+    <string name="meeting_mic_on">Micrófono activado</string>
+    <string name="meeting_mic_off">Micrófono desactivado</string>
 </resources>

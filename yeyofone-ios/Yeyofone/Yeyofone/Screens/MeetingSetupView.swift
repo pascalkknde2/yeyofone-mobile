@@ -50,28 +50,61 @@ private struct SetupAvatar: View {
     }
 }
 
-/// Two choices in a pill, the chosen one filled.
+/// Two choices in a pill, the chosen one filled. With `fill` the choices share the full width.
 private struct Segment: View {
     let labels: [LocalizedStringKey]
     @Binding var selected: Int
+    var fill = false
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 4) {
             ForEach(labels.indices, id: \.self) { index in
                 Button { selected = index } label: {
                     Text(labels[index])
-                        .appFont(size: 14, weight: selected == index ? .semibold : .regular)
-                        .foregroundStyle(selected == index ? Color.white : Palette.textPrimary)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 8)
+                        .appFont(size: 14, weight: .semibold)
+                        .foregroundStyle(selected == index ? Color.white : Palette.textSecondary)
+                        .frame(maxWidth: fill ? .infinity : nil)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 10)
                         .background(selected == index ? Palette.accentBlue : Color.clear, in: Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected == index ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(Palette.backgroundGray, in: Capsule())
-        .overlay(Capsule().stroke(Palette.borderLight, lineWidth: 1))
+        .padding(4)
+        .background(Palette.borderLight.opacity(0.7), in: Capsule())
+    }
+}
+
+/// A white card with a small capitals label over its content.
+private struct SetupCard<Content: View>: View {
+    let label: LocalizedStringKey
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(label)
+                .appFont(size: 11.5, weight: .bold)
+                .textCase(.uppercase)
+                .kerning(0.6)
+                .foregroundStyle(Palette.textSecondary)
+            content
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.cardWhite, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+    }
+}
+
+private extension View {
+    /// The design's bordered, lightly filled text field.
+    func setupField(bad: Bool = false) -> some View {
+        padding(.horizontal, 14).padding(.vertical, 12)
+            .background(Palette.keypadBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(bad ? Palette.accentRed : Palette.borderLight, lineWidth: 1.5))
     }
 }
 
@@ -126,24 +159,26 @@ struct MeetingSetupView: View {
     private var startSeconds: Double { later ? at.timeIntervalSince1970 : 0 }
     private var laterOK: Bool { !later || at > Date().addingTimeInterval(-60) }
     private var invitedCount: Int { picked.count + guests.count }
-    private var canSend: Bool { !busy && laterOK && (later || invitedCount > 0) }
+    private var canSchedule: Bool { !busy && laterOK }
     private var whenText: String { startSeconds > 0 ? at.formatted(date: .abbreviated, time: .shortened) : "" }
     private var invitation: String { PbxParse.invitationText(title: effectiveTitle, room: room, start: startSeconds, host: myName, when: whenText) }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Segment(labels: ["New meeting", "Upcoming"], selected: Binding(get: { upcomingTab ? 1 : 0 }, set: { upcomingTab = $0 == 1 }))
+            VStack(alignment: .leading, spacing: 14) {
+                Segment(labels: ["New meeting", "Upcoming"], selected: Binding(get: { upcomingTab ? 1 : 0 }, set: { upcomingTab = $0 == 1 }), fill: true)
                     .padding(.top, 4)
                 if let text = error ?? problem {
-                    Text(text).font(.footnote).foregroundStyle(Palette.accentRed).padding(.top, 8)
+                    Text(text).font(.footnote).foregroundStyle(Palette.accentRed)
                 } else if let message {
-                    Text(message).font(.footnote).foregroundStyle(Palette.textSecondary).padding(.top, 8)
+                    Text(message).font(.footnote).foregroundStyle(Palette.textSecondary)
                 }
                 if upcomingTab { upcomingContent } else { newContent }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, 16)
         }
+        // The actions stay at the bottom while the cards scroll.
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !upcomingTab { actions } }
         .scrollDismissesKeyboard(.interactively)
         .task { await loadColleagues() }
         .task { await loadMeetings() }
@@ -189,53 +224,64 @@ struct MeetingSetupView: View {
     }
 
     private var newContent: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            heading("Meeting title")
-            TextField("Weekly sync", text: $title)
-                .textFieldStyle(.roundedBorder)
-                .onChange(of: title) { _, value in if value.count > 60 { title = String(value.prefix(60)) } }
-            heading("When")
-            Segment(labels: ["Now", "Later"], selected: Binding(get: { later ? 1 : 0 }, set: { later = $0 == 1 }))
-            if later {
-                DatePicker("Date and time", selection: $at, in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                    .padding(.top, 10)
-                if !laterOK { Text("Pick a time that has not passed.").font(.footnote).foregroundStyle(Palette.accentRed) }
+        VStack(spacing: 14) {
+            SetupCard(label: "Meeting title") {
+                TextField("e.g. Weekly sync", text: $title)
+                    .setupField()
+                    .onChange(of: title) { _, value in if value.count > 60 { title = String(value.prefix(60)) } }
             }
-            heading("Camera and microphone when you join")
-            HStack(spacing: 12) {
-                toggle(on: camera, onSymbol: "video", offSymbol: "video.slash", label: camera ? "Camera off" : "Camera on") { camera.toggle() }
-                toggle(on: mic, onSymbol: "mic", offSymbol: "mic.slash", label: mic ? "Mute" : "Unmute") { mic.toggle() }
+            SetupCard(label: "When") {
+                Segment(labels: ["Now", "Later"], selected: Binding(get: { later ? 1 : 0 }, set: { later = $0 == 1 }))
+                if later {
+                    DatePicker("Date and time", selection: $at, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                        .appFont(size: 14, weight: .semibold)
+                    if !laterOK { Text("Pick a time that has not passed.").font(.footnote).foregroundStyle(Palette.accentRed) }
+                }
             }
-            heading("Invite your colleagues")
-            colleaguesGrid
-            heading("Invite by email")
-            HStack(spacing: 8) {
-                TextField("teammate's email", text: $email)
-                    .textFieldStyle(.roundedBorder)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .onSubmit(addEmail)
-                    .onChange(of: email) { _, _ in emailBad = false }
-                Button("Add", action: addEmail).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            SetupCard(label: "Camera and microphone when you join") {
+                HStack(spacing: 12) {
+                    toggle(on: camera, symbol: camera ? "video" : "video.slash", label: camera ? "Camera on" : "Camera off") { camera.toggle() }
+                    toggle(on: mic, symbol: mic ? "mic" : "mic.slash", label: mic ? "Mic on" : "Mic off") { mic.toggle() }
+                }
             }
-            if emailBad { Text("That does not look like an email address.").font(.footnote).foregroundStyle(Palette.accentRed).padding(.top, 4) }
-            Text("Invited (\(invitedCount))").appFont(size: 15, weight: .bold).foregroundStyle(Palette.textPrimary).padding(.top, 18).padding(.bottom, 8)
-            invitedChips
-            actions
+            SetupCard(label: "Invite your colleagues") { colleaguesGrid }
+            SetupCard(label: "Invite by email") {
+                HStack(spacing: 8) {
+                    TextField(text: $email, prompt: Text(verbatim: "teammate@company.com")) { Text("Invite by email") }
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onSubmit(addEmail)
+                        .onChange(of: email) { _, _ in emailBad = false }
+                        .setupField(bad: emailBad)
+                    Button(action: addEmail) {
+                        Text("Add").appFont(size: 14, weight: .semibold).foregroundStyle(Palette.textPrimary)
+                            .padding(.horizontal, 18).padding(.vertical, 13)
+                            .background(Palette.keypadBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Palette.borderLight, lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+                if emailBad { Text("That does not look like an email address.").font(.footnote).foregroundStyle(Palette.accentRed) }
+                invitedChips
+            }
         }
     }
 
-    private func toggle(on: Bool, onSymbol: String, offSymbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: on ? onSymbol : offSymbol)
-                .font(.system(size: 18))
-                .foregroundStyle(on ? Palette.textPrimary : Palette.accentRed)
-                .frame(width: 52, height: 52)
-                .background(on ? Palette.backgroundGray : Palette.accentRed.opacity(0.15), in: Circle())
-                .overlay(Circle().stroke(Palette.borderLight, lineWidth: 1))
+    private func toggle(on: Bool, symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        let tint = on ? Palette.accentBlue : Palette.accentRed
+        return Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).font(.system(size: 18))
+                Text(label).appFont(size: 14, weight: .semibold)
+            }
+            .foregroundStyle(tint)
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(tint.opacity(0.3), lineWidth: 1.5))
         }
-        .accessibilityLabel(Text(label))
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private var colleaguesGrid: some View {
@@ -245,7 +291,7 @@ struct MeetingSetupView: View {
             if colleagues.isEmpty {
                 Text("No other extensions on your phone system yet.").font(.footnote).foregroundStyle(Palette.textSecondary)
             } else {
-                if colleagues.count > 10 { TextField("Search colleagues", text: $filter).textFieldStyle(.roundedBorder).padding(.bottom, 8) }
+                if colleagues.count > 10 { TextField("Search colleagues", text: $filter).setupField() }
                 let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
                 let shown = colleagues.filter { needle.isEmpty || "\($0.name) \($0.extension_)".lowercased().contains(needle) }
                 FlowLayout(spacing: 8) {
@@ -276,7 +322,7 @@ struct MeetingSetupView: View {
 
     @ViewBuilder private var invitedChips: some View {
         if invitedCount == 0 {
-            Text("Nobody invited yet.").font(.footnote).foregroundStyle(Palette.textSecondary)
+            Text("Nobody invited yet.").font(.footnote).italic().foregroundStyle(Palette.textSecondary)
         } else {
             FlowLayout(spacing: 8) {
                 ForEach(picked, id: \.self) { extension_ in chip(nameOf(extension_)) { picked.removeAll { $0 == extension_ } } }
@@ -287,53 +333,83 @@ struct MeetingSetupView: View {
 
     private func chip(_ label: String, remove: @escaping () -> Void) -> some View {
         HStack(spacing: 6) {
-            Text(verbatim: label).appFont(size: 14).lineLimit(1)
-            Button(action: remove) { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.textSecondary) }
+            Text(verbatim: label).appFont(size: 13, weight: .semibold).lineLimit(1)
+            Button(action: remove) { Image(systemName: "xmark") .font(.system(size: 11, weight: .bold)) }
                 .accessibilityLabel(Text("Remove"))
         }
-        .foregroundStyle(Palette.textPrimary)
-        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 7)
-        .background(Palette.accentBlue.opacity(0.12), in: Capsule())
+        .foregroundStyle(Palette.accentBlue)
+        .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 7)
+        .background(Palette.accentBlue.opacity(0.1), in: Capsule())
     }
 
     private var actions: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             HStack(spacing: 8) {
                 Button {
                     UIPasteboard.general.string = PbxParse.meetingLink(room)
                     message = "Invitation link copied."
-                } label: { Text("Copy invitation link").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
-                ShareLink(item: invitation) { Image(systemName: "square.and.arrow.up") }
-                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
-                    .accessibilityLabel(Text("Share link"))
+                } label: {
+                    Label("Copy invitation link", systemImage: "link")
+                        .appFont(size: 14, weight: .semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(Palette.cardWhite, in: Capsule())
+                        .overlay(Capsule().stroke(Palette.borderLight, lineWidth: 1.5))
+                }
+                .buttonStyle(.plain)
+                ShareLink(item: invitation) {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(Palette.textPrimary)
+                        .frame(width: 46, height: 46)
+                        .background(Palette.cardWhite, in: Circle())
+                        .overlay(Circle().stroke(Palette.borderLight, lineWidth: 1.5))
+                }
+                .accessibilityLabel(Text("Share link"))
             }
-            HStack(spacing: 8) {
-                Button {
-                    Task {
-                        busy = true; message = nil
-                        if await save() {
-                            let keep = !guests.isEmpty
-                            if keep { UIPasteboard.general.string = invitation }
-                            message = keep ? "Saved. Colleagues see it under Upcoming. The invitation is copied: paste it into an email to the others." : "Saved. Colleagues see it under Upcoming."
-                            await loadMeetings()
+            HStack(spacing: 10) {
+                if later {
+                    mainButton("Schedule and invite", fill: Palette.accentBlue.opacity(0.1), text: Palette.accentBlue, enabled: canSchedule) {
+                        Task {
+                            busy = true; message = nil
+                            if await save() {
+                                let keep = !guests.isEmpty
+                                if keep { UIPasteboard.general.string = invitation }
+                                message = keep ? "Saved. Colleagues see it under Upcoming. The invitation is copied: paste it into an email to the others." : "Saved. Colleagues see it under Upcoming."
+                                await loadMeetings()
+                            }
+                            busy = false
                         }
-                        busy = false
                     }
-                } label: { Text(later ? "Schedule and invite" : "Send invites").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(!canSend)
-                Button {
+                }
+                let canStart = !(busy || joining || later)
+                mainButton(joining ? "Joining…" : "Start a meeting", fill: canStart ? Palette.accentBlue : Palette.borderLight,
+                           text: canStart ? Color.white : Palette.textSecondary, enabled: canStart) {
                     Task {
                         busy = true
                         // Colleagues you picked see a meeting that is happening now.
                         if invitedCount == 0 { onJoin(room, camera, mic) } else if await save() { onJoin(room, camera, mic) }
                         busy = false
                     }
-                } label: { Text(joining ? "Joining…" : "Start a meeting").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).disabled(busy || joining || later)
+                }
             }
         }
-        .padding(.top, 20)
+        .padding(.top, 12)
+        .background(Palette.backgroundGray)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.borderLight).frame(height: 1) }
+    }
+
+    private func mainButton(_ title: LocalizedStringKey, fill: Color, text: Color, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .appFont(size: 15, weight: .bold)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(text)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(fill, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
     }
 
     @ViewBuilder private var upcomingContent: some View {
