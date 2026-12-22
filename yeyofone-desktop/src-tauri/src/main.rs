@@ -984,6 +984,8 @@ struct PbxRequest {
     start: Option<i64>,
     invited: Option<Vec<String>>,
     guests: Option<Vec<String>>,
+    strategy: Option<String>,
+    destinations: Option<Vec<pbx::RingDestination>>,
 }
 
 /// The PBX add-on: connection settings, the eavesdrop PIN, live calls and voicemail. `sendPin`
@@ -995,7 +997,7 @@ async fn pbx_command(
     app: tauri::AppHandle,
     pbx: tauri::State<'_, pbx::PbxState>,
 ) -> Result<yeyofone_ipc::Response<serde_json::Value>, String> {
-    if request.to_string().len() > 4096 {
+    if request.to_string().len() > 8192 {
         return Err("Invalid PBX request.".into());
     }
     let mut req: PbxRequest =
@@ -1089,6 +1091,11 @@ async fn pbx_command(
                 "meetingDelete" => {
                     lock()?.meeting_delete(req.id.as_deref().unwrap_or_default())
                 }
+                "ringGroupSave" => lock()?.ring_group_save(
+                    req.uuid.as_deref().unwrap_or_default(),
+                    req.strategy.as_deref().unwrap_or_default(),
+                    req.destinations.as_deref().unwrap_or_default(),
+                ),
                 "forwardingSet" => lock()?.forwarding_set(
                     req.extension.as_deref().unwrap_or_default(),
                     req.kind.as_deref().unwrap_or_default(),

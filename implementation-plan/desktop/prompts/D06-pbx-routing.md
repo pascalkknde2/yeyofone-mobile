@@ -38,3 +38,12 @@ Checked on the real PBX (84.247.130.32) with a throwaway user (`pbx/setup-forwar
 Test receiver: `call_waiting_fixture` with `YF_REQUIRE_SRTP=0` (a call the PBX starts itself offers plain audio, which the default encrypted-only receiver refuses).
 
 Not done: the busy and no-answer rules were not exercised with a registered phone on the forwarded extension; the new tab was not looked at on screen; ring-group administration and hosted audio rooms stay out of scope until their PBX contracts exist (group dialing against a populated group still to verify).
+
+**Ring-group editing (2026-12-21).** Phone system › Ring groups now has an Edit button (for people with the FusionPBX `ring_group_edit` permission) beside Enable/Disable. It changes how the group rings (simultaneous, sequence, enterprise, rollover, random) and replaces its list of destinations: number or extension, delay 0–300 s, ring time 5–300 s, on/off, up to 30, each number once. It is saved by a new add-on action, `ring_group_save`, then read back from the PBX.
+
+Checked:
+
+- `pbx/check-ring-groups.py` runs the real `api.php` in PHP against stand-ins for FusionPBX's database, session and permissions: 22 checks. They cover viewing without edit permission (refused), a good save, the stored delay, ring time and on/off, another domain's group untouched, the dialplan cache cleared, 13 kinds of bad input each refused with nothing changed, an emptied list, and a failed save leaving the old destinations in place (the new list goes in before the old one is deleted).
+- Rust: the destination checks and the not-connected message (12 `pbx` tests); clippy clean. Frontend: typecheck, 139 tests (5 new for the editor's checks).
+
+Not done: it was **not run against the real PBX** (the add-on must be reinstalled first with `pbx/install-yeyofone-api.sh`), so the table and column names, the temporary permissions FusionPBX's `save()` needs, and that a call actually rings the edited destinations are unproven. The editor was not looked at on screen. Creating and deleting groups, the group name, and the no-answer fallback are still not built; hosted audio rooms are still out of scope.

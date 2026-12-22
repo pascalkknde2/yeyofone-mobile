@@ -737,3 +737,42 @@
 .forwarding-rule input {
   width: 170px;
 }
+
+.ring-editor {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--c-e2e8f0, #e2e8f0);
+}
+.ring-editor__strategy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ring-editor__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ring-editor__row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.ring-editor__row input[type="number"] {
+  width: 72px;
+}
+.ring-editor__actions {
+  display: flex;
+  gap: 8px;
+}
+.ring-editor__actions span {
+  flex: 1;
+}
+.ring-editor__problem {
+  color: #b91c1c;
+}

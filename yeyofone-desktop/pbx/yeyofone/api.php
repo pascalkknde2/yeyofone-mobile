@@ -12,6 +12,7 @@
 	  voicemail_delete voicemail_message_delete (own mailboxes only; also removes the audio)
 	  ring_groups      ring_group_view (the domain's ring groups and their destinations)
 	  ring_group_toggle ring_group_edit (enable or disable a group and its dialplan entry)
+	  ring_group_save  ring_group_edit (change a group's strategy and replace its list of destinations)
 	  queues           call_center_queue_view (queues, their agents, waiting callers)
 	  agent_status     call_center_agent_view (the user's own agent: Available / On Break / Logged Out)
 	  faxes            fax_extension_view (fax boxes the user is linked to, with received and sent files)
@@ -501,6 +502,85 @@
 			$cache = new cache;
 			$cache->delete("dialplan:" . $domain_name);
 			yeyofone_reply(200, ['uuid' => $uuid, 'enabled' => $enabled === 'true']);
+
+		case 'ring_group_save':
+			yeyofone_require('ring_group_edit');
+			$uuid = yeyofone_uuid_param('uuid');
+			$strategy = (string)($_POST['strategy'] ?? '');
+			if (!in_array($strategy, ['simultaneous', 'sequence', 'enterprise', 'rollover', 'random'], true)) {
+				yeyofone_reply(400, ['error' => 'invalid_strategy']);
+			}
+			//each destination is number:delay:timeout:enabled, joined by commas
+			$wanted = [];
+			$seen = [];
+			foreach (array_filter(explode(',', (string)($_POST['destinations'] ?? '')), 'strlen') as $item) {
+				$part = explode(':', $item);
+				if (count($part) !== 4 || !preg_match('/^[0-9*#+]{1,32}$/', $part[0])
+					|| !preg_match('/^[0-9]{1,3}$/', $part[1]) || !preg_match('/^[0-9]{1,3}$/', $part[2])
+					|| !in_array($part[3], ['true', 'false'], true)) {
+					yeyofone_reply(400, ['error' => 'invalid_destination']);
+				}
+				$delay = (int)$part[1];
+				$timeout = (int)$part[2];
+				if ($delay > 300 || $timeout < 5 || $timeout > 300 || isset($seen[$part[0]])) {
+					yeyofone_reply(400, ['error' => 'invalid_destination']);
+				}
+				$seen[$part[0]] = true;
+				$wanted[] = ['number' => $part[0], 'delay' => $delay, 'timeout' => $timeout, 'enabled' => $part[3]];
+			}
+			if (count($wanted) > 30) {
+				yeyofone_reply(400, ['error' => 'too_many']);
+			}
+			$database = database::new();
+			$row = $database->select("select ring_group_uuid from v_ring_groups where ring_group_uuid = :uuid and domain_uuid = :domain_uuid",
+				['uuid' => $uuid, 'domain_uuid' => $domain_uuid], 'row');
+			if (!is_array($row) || empty($row)) {
+				yeyofone_reply(404, ['error' => 'not_found']);
+			}
+			$old = $database->select("select ring_group_destination_uuid from v_ring_group_destinations where ring_group_uuid = :uuid and domain_uuid = :domain_uuid",
+				['uuid' => $uuid, 'domain_uuid' => $domain_uuid], 'all');
+			//the new list goes in before the old one comes out, so a failed save never leaves the group empty
+			$array = [];
+			if ($wanted) {
+				foreach ($wanted as $i => $d) {
+					$array['ring_group_destinations'][$i] = [
+						'ring_group_destination_uuid' => uuid(),
+						'ring_group_uuid' => $uuid,
+						'domain_uuid' => $domain_uuid,
+						'destination_number' => $d['number'],
+						'destination_delay' => $d['delay'],
+						'destination_timeout' => $d['timeout'],
+						'destination_enabled' => $d['enabled'],
+					];
+				}
+				$p = permissions::new();
+				foreach (['ring_group_destination_add', 'ring_group_destination_edit'] as $permission) {
+					$p->add($permission, 'temp');
+				}
+				$saved = $database->save($array);
+				foreach (['ring_group_destination_add', 'ring_group_destination_edit'] as $permission) {
+					$p->delete($permission, 'temp');
+				}
+				if ($saved === false) {
+					yeyofone_reply(500, ['error' => 'save_failed']);
+				}
+			}
+			$keep = [];
+			foreach ($array['ring_group_destinations'] ?? [] as $d) {
+				$keep[$d['ring_group_destination_uuid']] = true;
+			}
+			foreach ((is_array($old) ? $old : []) as $o) {
+				if (!isset($keep[$o['ring_group_destination_uuid']]) && is_uuid($o['ring_group_destination_uuid'])) {
+					$database->execute("delete from v_ring_group_destinations where ring_group_destination_uuid = :id and ring_group_uuid = :uuid and domain_uuid = :domain_uuid",
+						['id' => $o['ring_group_destination_uuid'], 'uuid' => $uuid, 'domain_uuid' => $domain_uuid]);
+				}
+			}
+			$database->execute("update v_ring_groups set ring_group_strategy = :strategy where ring_group_uuid = :uuid and domain_uuid = :domain_uuid",
+				['strategy' => $strategy, 'uuid' => $uuid, 'domain_uuid' => $domain_uuid]);
+			//FusionPBX caches the dialplan per domain
+			$cache = new cache;
+			$cache->delete("dialplan:" . $domain_name);
+			yeyofone_reply(200, ['uuid' => $uuid, 'strategy' => $strategy, 'destinations' => count($wanted)]);
 
 		case 'queues':
 			yeyofone_require('call_center_queue_view');

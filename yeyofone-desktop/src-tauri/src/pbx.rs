@@ -174,6 +174,47 @@ pub struct MeetingDraft {
     pub guests: Vec<String>,
 }
 
+/// One place a ring group rings: after `delay` seconds, for `timeout` seconds.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RingDestination {
+    pub number: String,
+    pub delay: u32,
+    pub timeout: u32,
+    pub enabled: bool,
+}
+
+/// How a ring group rings its destinations.
+pub const RING_STRATEGIES: [&str; 5] = ["simultaneous", "sequence", "enterprise", "rollover", "random"];
+
+/// The destinations as the add-on takes them: `number:delay:timeout:enabled`, joined by commas.
+fn ring_destinations(list: &[RingDestination]) -> Result<String, String> {
+    if list.len() > 30 {
+        return Err("A ring group can have up to 30 destinations.".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut parts = Vec::new();
+    for d in list {
+        let number = d.number.trim();
+        let digits = !number.is_empty()
+            && number.len() <= 32
+            && number
+                .bytes()
+                .all(|b| b.is_ascii_digit() || b"*#+".contains(&b));
+        if !digits {
+            return Err("A destination is a number or extension (digits, *, # or +).".into());
+        }
+        if d.delay > 300 || !(5..=300).contains(&d.timeout) {
+            return Err("Delay is 0 to 300 seconds and ring time is 5 to 300 seconds.".into());
+        }
+        if !seen.insert(number.to_string()) {
+            return Err("Each destination can be listed only once.".into());
+        }
+        parts.push(format!("{number}:{}:{}:{}", d.delay, d.timeout, d.enabled));
+    }
+    Ok(parts.join(","))
+}
+
 /// A plain email address: one `@`, a dot in the domain, no spaces or separators.
 fn valid_email(value: &str) -> bool {
     let Some((local, domain)) = value.split_once('@') else {
@@ -802,6 +843,31 @@ impl Pbx {
         Ok(clean(&self.request(&form)?, 0))
     }
 
+    /// Changes how a ring group rings and replaces its list of destinations.
+    pub fn ring_group_save(
+        &self,
+        uuid: &str,
+        strategy: &str,
+        destinations: &[RingDestination],
+    ) -> Result<Value, String> {
+        if !valid_uuid(uuid) {
+            return Err("Invalid item.".into());
+        }
+        if !RING_STRATEGIES.contains(&strategy) {
+            return Err("Unknown ring strategy.".into());
+        }
+        let list = ring_destinations(destinations)?;
+        Ok(clean(
+            &self.request(&[
+                ("action", "ring_group_save"),
+                ("uuid", uuid),
+                ("strategy", strategy),
+                ("destinations", &list),
+            ])?,
+            0,
+        ))
+    }
+
     pub fn set_error(&mut self, error: Option<String>) {
         self.last_error = error;
     }
@@ -1040,6 +1106,40 @@ mod tests {
         assert_eq!(feature_fields("forwarding"), Some(&[][..]));
         // Not connected: a clear message, not a request.
         let error = pbx.forwarding_set("1005", "all", "1001", None).unwrap_err();
+        assert!(error.contains("Connect your PBX"), "{error}");
+    }
+
+    #[test]
+    fn ring_group_edits_are_checked_before_a_request_is_made() {
+        let d = |number: &str, delay, timeout, enabled| RingDestination {
+            number: number.into(),
+            delay,
+            timeout,
+            enabled,
+        };
+        assert_eq!(
+            ring_destinations(&[d("1001", 0, 30, true), d("+441234567890", 15, 60, false)]).unwrap(),
+            "1001:0:30:true,+441234567890:15:60:false"
+        );
+        assert_eq!(ring_destinations(&[]).unwrap(), "");
+        for bad in [
+            vec![d("10 01", 0, 30, true)],
+            vec![d("1001;9", 0, 30, true)],
+            vec![d("", 0, 30, true)],
+            vec![d("1001", 301, 30, true)],
+            vec![d("1001", 0, 4, true)],
+            vec![d("1001", 0, 301, true)],
+            vec![d("1001", 0, 30, true), d("1001", 5, 30, true)],
+            (0..31).map(|i| d(&format!("{}", 3000 + i), 0, 30, true)).collect(),
+        ] {
+            assert!(ring_destinations(&bad).is_err(), "{bad:?}");
+        }
+        let pbx = Pbx::open(std::env::temp_dir());
+        let id = "11111111-1111-4111-8111-111111111111";
+        assert!(pbx.ring_group_save("nope", "sequence", &[]).is_err());
+        assert!(pbx.ring_group_save(id, "chaos", &[]).is_err());
+        // Not connected: a clear message, not a request.
+        let error = pbx.ring_group_save(id, "sequence", &[]).unwrap_err();
         assert!(error.contains("Connect your PBX"), "{error}");
     }
 
