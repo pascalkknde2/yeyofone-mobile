@@ -38,6 +38,7 @@ import {
 import { needsNativeShare, startNativeShare, type NativeShare } from "./nativeShare";
 import { startRecorder, type MeetingRecorder } from "./meetingRecorder";
 import { MeetingSetup, type JoinOptions } from "./MeetingSetup";
+import type { MeetingStart } from "./MeetingsCard";
 import "./meetings.css";
 
 const cameraTrack = (who: Participant) => {
@@ -140,9 +141,11 @@ const QUALITY: Record<string, { text: string; tone: string }> = {
 export function Meetings({
   onClose,
   myName = "",
+  start = {},
 }: {
   onClose: () => void;
   myName?: string;
+  start?: MeetingStart;
 }) {
   const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -1165,6 +1168,7 @@ export function Meetings({
       ) : (
         <MeetingSetup
           myName={myName}
+          initial={start}
           error={error}
           joining={joining}
           onClose={leave}

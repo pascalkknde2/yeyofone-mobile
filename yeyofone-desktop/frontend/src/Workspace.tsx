@@ -13,6 +13,7 @@ import {
 } from "./callStats";
 import type { HistoryEntry } from "./recentCalls";
 import { callTime } from "./calls";
+import { MeetingsCard, type MeetingStart } from "./MeetingsCard";
 import "./workspace.css";
 
 const PERIODS: [Period, string][] = [
@@ -197,11 +198,13 @@ export function PersonalOverview({
   onDial,
   onHistory,
   onSettings,
+  onMeeting,
 }: {
   search: string;
   onDial: () => void;
   onHistory: () => void;
   onSettings: () => void;
+  onMeeting: (start: MeetingStart) => void;
 }) {
   const { t, language } = useLanguage();
   const { rows, loading, error } = useCallHistory();
@@ -225,6 +228,7 @@ export function PersonalOverview({
         <h1>{t("Overview")}</h1>
         <PeriodPicker period={period} onChange={setPeriod} stats={stats} />
       </div>
+      <MeetingsCard onOpen={onMeeting} />
       {error && (
         <p className="ws-alert" role="alert">
           {t("Call history is temporarily unavailable.")}
