@@ -13,6 +13,7 @@ import {
 } from "./callStats";
 import type { HistoryEntry } from "./recentCalls";
 import { callTime } from "./calls";
+import { contactNameFor, shownParty } from "./contactStore";
 import { MeetingsCard, type MeetingStart } from "./MeetingsCard";
 import "./workspace.css";
 
@@ -214,7 +215,13 @@ export function PersonalOverview({
   const query = search.trim().toLowerCase();
   const recent = [...rows]
     .sort((a, b) => b.startedAtMs - a.startedAtMs)
-    .filter((r) => !query || r.remoteParty.toLowerCase().includes(query))
+    .filter(
+      (r) =>
+        !query ||
+        `${r.remoteParty} ${contactNameFor(r.remoteParty) ?? ""}`
+          .toLowerCase()
+          .includes(query),
+    )
     .slice(0, 8);
   const time = new Intl.DateTimeFormat(language, {
     day: "numeric",
@@ -278,7 +285,9 @@ export function PersonalOverview({
                     >
                       {row.direction === "incoming" ? "↙" : "↗"}
                     </span>
-                    <strong>{row.remoteParty || t("Unknown caller")}</strong>
+                    <strong>
+                      {shownParty(row.remoteParty) || t("Unknown caller")}
+                    </strong>
                     <span>{t(outcome(row))}</span>
                     <span>
                       {row.durationSeconds > 0

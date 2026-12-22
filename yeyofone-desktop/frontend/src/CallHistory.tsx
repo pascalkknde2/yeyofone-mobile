@@ -9,6 +9,7 @@ import "./call-history.css";
 import { callLabel, reasonLabel } from "./calls";
 import { useAccounts } from "./useAccounts";
 import { accountName } from "./accountName";
+import { contactNameFor, shownParty } from "./contactStore";
 import { parseHistory, type HistoryEntry } from "./recentCalls";
 import { CallNotes } from "./CallNotes";
 import {
@@ -134,7 +135,7 @@ export function CallHistory({ search = "" }: { search?: string }) {
     (row) =>
       (direction === "all" || row.direction === direction) &&
       (hitIds.has(row.id) ||
-        `${row.remoteParty} ${nameOf(row.accountId)} ${t(outcome(row))}`
+        `${row.remoteParty} ${contactNameFor(row.remoteParty) ?? ""} ${nameOf(row.accountId)} ${t(outcome(row))}`
           .toLowerCase()
           .includes(search.toLowerCase())),
   );
@@ -268,7 +269,7 @@ export function CallHistory({ search = "" }: { search?: string }) {
         >
           <div>
             <strong id="delete-recording-title">
-              {t("Delete recording")} · {deleteTarget.remoteParty}
+              {t("Delete recording")} · {shownParty(deleteTarget.remoteParty)}
             </strong>
             <p id="delete-recording-description">
               {t(
@@ -297,8 +298,9 @@ export function CallHistory({ search = "" }: { search?: string }) {
           key={playing.id}
           url={playing.url}
           title={
-            rows.find((row) => row.id === playing.id)?.remoteParty ||
-            t("Call recording")
+            shownParty(
+              rows.find((row) => row.id === playing.id)?.remoteParty ?? "",
+            ) || t("Call recording")
           }
           onClose={() => setPlaying(null)}
           onDelete={() => {
@@ -313,7 +315,7 @@ export function CallHistory({ search = "" }: { search?: string }) {
       {notesFor && (
         <CallNotes
           id={notesFor.id}
-          title={notesFor.remoteParty || t("Unknown caller")}
+          title={shownParty(notesFor.remoteParty) || t("Unknown caller")}
           onClose={() => setNotesFor(null)}
         />
       )}
@@ -328,7 +330,9 @@ export function CallHistory({ search = "" }: { search?: string }) {
                 className="ai-search-hit"
                 onClick={() => setNotesFor(row)}
               >
-                <strong>{row.remoteParty || t("Unknown caller")}</strong>
+                <strong>
+                  {shownParty(row.remoteParty) || t("Unknown caller")}
+                </strong>
                 <small>
                   {snippetParts(hit.snippet).map((part, i) =>
                     part.match ? (
@@ -374,8 +378,11 @@ export function CallHistory({ search = "" }: { search?: string }) {
                   {row.direction === "incoming" ? "↙" : "↗"}
                 </span>
                 <div className="call-history-person">
-                  <strong>{row.remoteParty || t("Unknown caller")}</strong>
+                  <strong>
+                    {shownParty(row.remoteParty) || t("Unknown caller")}
+                  </strong>
                   <small>
+                    {contactNameFor(row.remoteParty) && `${row.remoteParty} · `}
                     {t(row.direction === "incoming" ? "Incoming" : "Outgoing")}
                     {nameOf(row.accountId) && ` · ${nameOf(row.accountId)}`}
                   </small>

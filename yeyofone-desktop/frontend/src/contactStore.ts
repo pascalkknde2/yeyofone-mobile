@@ -121,6 +121,46 @@ export function loadContacts(): Contact[] {
   }
 }
 
+/** A number reduced for comparing: no spaces or punctuation. Null when it is not a number (a name, an empty value). */
+export function partyKey(party: string | null | undefined): string | null {
+  const key = dialNumber((party ?? "").trim());
+  return /^\+?[0-9*#]{1,40}$/.test(key) ? key : null;
+}
+
+let cache: { raw: string | null; names: Map<string, string> } | null = null;
+
+function names(): Map<string, string> {
+  let raw: string | null = null;
+  try {
+    raw =
+      typeof localStorage === "undefined" ? null : localStorage.getItem(KEY);
+  } catch {
+    return new Map();
+  }
+  if (cache?.raw === raw) return cache.names;
+  const map = new Map<string, string>();
+  for (const contact of loadContacts()) {
+    const key = partyKey(contact.number);
+    // The first contact saved with a number keeps it, so the name shown does not flip around.
+    if (key && !map.has(key)) map.set(key, contact.name);
+  }
+  cache = { raw, names: map };
+  return map;
+}
+
+/** The saved contact's name for a caller or destination, or null when there is none. */
+export function contactNameFor(
+  party: string | null | undefined,
+): string | null {
+  const key = partyKey(party);
+  return key ? (names().get(key) ?? null) : null;
+}
+
+/** What to show for a number in a list: the saved contact's name, else the number as it came. */
+export function shownParty(party: string): string {
+  return contactNameFor(party) ?? party;
+}
+
 /** Returns false when the list could not be saved, so the page can say so. */
 export function saveContacts(list: Contact[]): boolean {
   try {

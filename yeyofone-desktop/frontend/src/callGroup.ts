@@ -1,4 +1,5 @@
 import type { CallStatus } from "./calls";
+import { contactNameFor } from "./contactStore";
 
 // What the call screens show: one call, a call plus a consultation leg
 // (the first call waits on hold), or two calls merged into a conference.
@@ -70,8 +71,10 @@ export function callGroup(rows: CallStatus[]): CallGroup | null {
     : { kind: "single", call };
 }
 
+/** Who the call is with: the saved contact's name when the number is in Contacts, else what the call carries. */
 export function callName(call: CallStatus) {
-  return call.caller || call.destination;
+  const party = call.caller || call.destination;
+  return contactNameFor(party) ?? party;
 }
 
 export function initials(name: string) {
