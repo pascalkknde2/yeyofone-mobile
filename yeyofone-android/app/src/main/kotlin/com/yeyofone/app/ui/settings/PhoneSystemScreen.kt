@@ -3,14 +3,28 @@ package com.yeyofone.app.ui.settings
 import android.content.Intent
 import android.media.MediaPlayer
 import android.text.format.DateUtils
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,10 +38,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -44,12 +62,12 @@ import com.yeyofone.app.PbxVoicemail
 import com.yeyofone.app.R
 import com.yeyofone.app.parseFaxes
 import com.yeyofone.app.parseHotDesk
-import com.yeyofone.app.validDesk
 import com.yeyofone.app.parsePbxMe
 import com.yeyofone.app.parseQueues
 import com.yeyofone.app.parseRingGroups
 import com.yeyofone.app.parseVoicemails
 import com.yeyofone.app.ui.theme.*
+import com.yeyofone.app.validDesk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,6 +97,7 @@ private fun PbxError.message(): String = stringResource(
 )
 
 /** Settings › Phone system: connect the FusionPBX add-on, then voicemail, ring groups, queues and fax. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PhoneSystemScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -105,6 +124,14 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
         player[0]?.release(); player[0] = null; playing = null
     }
     DisposableEffect(Unit) { onDispose { stopPlayback() } }
+    var progress by remember { mutableStateOf(0f) }
+    LaunchedEffect(playing) {
+        progress = 0f
+        while (playing != null) {
+            player[0]?.let { if (it.duration > 0) progress = it.currentPosition.toFloat() / it.duration }
+            delay(250)
+        }
+    }
 
     suspend fun call(action: String, params: Map<String, String> = emptyMap()) =
         withContext(Dispatchers.IO) { PbxClient.call(context, action, params) }
@@ -199,20 +226,24 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
 
         item {
             MoreSection(stringResource(R.string.ps_connection)) {
-                InfoRow(stringResource(R.string.ps_connected, me.domain.ifEmpty { PbxClient.savedUrl(context) }), PbxClient.savedUrl(context)) {
-                    TextButton(onClick = {
-                        stopPlayback(); PbxClient.disconnect(context); PbxClient.clearCache(context)
-                        connected = false; me = PbxMe(); voicemails = emptyList(); groups = emptyList(); queues = emptyList(); faxes = emptyList(); desks = emptyList()
-                    }) { Text(stringResource(R.string.ps_disconnect)) }
+                ConnectionRow(stringResource(R.string.ps_connected, me.domain.ifEmpty { PbxClient.savedUrl(context) }), PbxClient.savedUrl(context)) {
+                    stopPlayback(); PbxClient.disconnect(context); PbxClient.clearCache(context)
+                    connected = false; me = PbxMe(); voicemails = emptyList(); groups = emptyList(); queues = emptyList(); faxes = emptyList(); desks = emptyList()
                 }
             }
         }
         item {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PsTab.entries.forEach { t ->
-                    TextButton(onClick = { stopPlayback(); tab = t }) {
-                        Text(stringResource(t.label), fontWeight = if (t == tab) FontWeight.Bold else FontWeight.Normal, color = if (t == tab) AccentBlue else TextSecondary, fontSize = 13.sp, maxLines = 1, softWrap = false)
-                    }
+                    val on = t == tab
+                    Text(
+                        stringResource(t.label), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                        color = if (on) AccentBlue else TextSecondary,
+                        modifier = Modifier.clip(CircleShape).background(if (on) PrimaryLight else Color.Transparent)
+                            .border(1.dp, if (on) AccentBlue.copy(alpha = 0.15f) else Color.Transparent, CircleShape)
+                            .selectable(selected = on, role = Role.Tab) { stopPlayback(); tab = t }
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    )
                 }
             }
         }
@@ -223,17 +254,21 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
         }
         when (tab) {
             PsTab.Voicemail -> if (voicemails.isEmpty()) item { PageNote(stringResource(R.string.ps_empty_voicemail)) } else item {
-                MoreSection(stringResource(R.string.ps_tab_voicemail)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(GlassCard)) {
                     voicemails.forEachIndexed { index, m ->
-                        if (index > 0) MoreDivider(start = 20.dp)
+                        if (index > 0) MoreDivider(start = 18.dp)
                         val who = m.callerName.ifEmpty { m.callerNumber }.ifEmpty { stringResource(R.string.ps_unknown_caller) }
                         val whenText = DateUtils.getRelativeTimeSpanString(m.epoch * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-                            Text(who, fontSize = 15.sp, fontWeight = if (m.heard) FontWeight.Normal else FontWeight.Bold, color = TextPrimary)
-                            Text("$whenText · ${m.seconds / 60}:${"%02d".format(m.seconds % 60)} · ${m.mailbox}", fontSize = 13.sp, color = TextSecondary)
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(enabled = !busy, onClick = {
-                                    if (playing == m.uuid) { stopPlayback(); return@TextButton }
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (!m.heard) Box(Modifier.size(8.dp).background(AccentBlue, CircleShape))
+                                Text(who, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            }
+                            Text("$whenText · ${m.seconds / 60}:${"%02d".format(m.seconds % 60)} · ${m.mailbox}", fontSize = 13.5.sp, color = TextSecondary)
+                            // The links line up with the text above, and wrap in longer languages.
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                LinkAction(stringResource(if (playing == m.uuid) R.string.ps_stop else R.string.ps_play), !busy) {
+                                    if (playing == m.uuid) { stopPlayback(); return@LinkAction }
                                     stopPlayback()
                                     scope.launch {
                                         busy = true
@@ -250,12 +285,11 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
                                         }.onFailure { stopPlayback(); error = PbxError.Failed }
                                         if (!m.heard) act("voicemail_mark", mapOf("uuid" to m.uuid, "status" to "saved"))
                                     }
-                                }) { Text(stringResource(if (playing == m.uuid) R.string.ps_stop else R.string.ps_play)) }
-                                TextButton(enabled = !busy, onClick = { act("voicemail_mark", mapOf("uuid" to m.uuid, "status" to if (m.heard) "new" else "saved")) }) {
-                                    Text(stringResource(if (m.heard) R.string.ps_mark_unheard else R.string.ps_mark_heard))
                                 }
-                                if (me.voicemailDelete) TextButton(enabled = !busy, onClick = { confirmDelete = m }) { Text(stringResource(R.string.ps_delete), color = AccentRed) }
+                                LinkAction(stringResource(if (m.heard) R.string.ps_mark_unheard else R.string.ps_mark_heard), !busy) { act("voicemail_mark", mapOf("uuid" to m.uuid, "status" to if (m.heard) "new" else "saved")) }
+                                if (me.voicemailDelete) LinkAction(stringResource(R.string.ps_delete), !busy, AccentRed) { confirmDelete = m }
                             }
+                            if (playing == m.uuid) LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth(), color = AccentBlue, trackColor = BorderLight)
                         }
                     }
                 }
@@ -357,3 +391,30 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
         }
     }
 }
+
+/** The PBX this phone is connected to, with a green dot and a way to disconnect. */
+@Composable
+private fun ConnectionRow(title: String, url: String, onDisconnect: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // The dot stays beside the first line when a long address wraps the title.
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.padding(top = 7.dp).size(8.dp).background(AccentGreen, CircleShape))
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Text(url, fontSize = 13.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        }
+        Button(
+            onClick = onDisconnect,
+            colors = ButtonDefaults.buttonColors(containerColor = PrimaryLight, contentColor = AccentBlue),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) { Text(stringResource(R.string.ps_disconnect), fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+/** A text action whose label lines up with the text above it. */
+@Composable
+private fun LinkAction(label: String, enabled: Boolean, color: Color = AccentBlue, onClick: () -> Unit) = Text(
+    label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = color.copy(alpha = if (enabled) 1f else 0.4f),
+    modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
+)

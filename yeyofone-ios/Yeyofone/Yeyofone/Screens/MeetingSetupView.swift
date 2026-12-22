@@ -184,10 +184,6 @@ struct MeetingSetupView: View {
         .task { await loadMeetings() }
     }
 
-    private func heading(_ key: LocalizedStringKey) -> some View {
-        Text(key).appFont(size: 15, weight: .bold).foregroundStyle(Palette.textPrimary).padding(.top, 18).padding(.bottom, 8)
-    }
-
     private func loadColleagues() async {
         if case .success(let data) = await PbxClient.call("colleagues") { colleagues = PbxParse.colleagues(data) } else { colleaguesFailed = true }
     }
@@ -413,29 +409,51 @@ struct MeetingSetupView: View {
     }
 
     @ViewBuilder private var upcomingContent: some View {
-        heading("Join with a link or room name")
-        let target = PbxParse.roomFromLink(joinText)
-        HStack(spacing: 8) {
-            TextField("yeyofone://meeting/…", text: $joinText)
-                .textFieldStyle(.roundedBorder)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button("Join") { if let target { onJoin(target, camera, mic) } }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).disabled(target == nil || joining)
-        }
-        heading("Upcoming meetings")
-        if meetingsFailed {
-            HStack {
-                Text("Couldn't load meetings. Your phone system's add-on may need to be updated.").font(.footnote).foregroundStyle(Palette.textSecondary)
-                Spacer()
-                Button("Try again") { Task { await loadMeetings() } }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+        SetupCard(label: "Join with a link or room name") {
+            let target = PbxParse.roomFromLink(joinText)
+            HStack(spacing: 8) {
+                TextField("yeyofone://meeting/…", text: $joinText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .setupField()
+                let ready = target != nil && !joining
+                Button { if let target { onJoin(target, camera, mic) } } label: {
+                    Text("Join").appFont(size: 14.5, weight: .semibold)
+                        .foregroundStyle(ready ? Color.white : Palette.textSecondary)
+                        .padding(.horizontal, 18).padding(.vertical, 14)
+                        .background(ready ? Palette.accentBlue : Palette.borderLight, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(!ready)
             }
+        }
+        Text("Upcoming meetings").appFont(size: 15, weight: .bold).foregroundStyle(Palette.textPrimary).padding(.horizontal, 2)
+        if meetingsFailed {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Palette.accentOrange)
+                    .frame(width: 36, height: 36)
+                    .background(Palette.accentOrange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text("Couldn't load meetings. Your phone system's add-on may need to be updated.")
+                    .appFont(size: 14).foregroundStyle(Palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button { Task { await loadMeetings() } } label: {
+                    Text("Try again").appFont(size: 14, weight: .bold).foregroundStyle(Palette.accentBlue)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(Palette.accentBlue.opacity(0.1), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(16)
+            .background(Palette.cardWhite, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Palette.borderLight, lineWidth: 1))
         } else if let meetings {
             let list = PbxParse.upcoming(meetings, now: Date().timeIntervalSince1970)
             if list.isEmpty {
                 Text("No meetings coming up.").font(.footnote).foregroundStyle(Palette.textSecondary)
             } else {
-                VStack(spacing: 10) { ForEach(list) { meetingCard($0) } }
+                VStack(spacing: 14) { ForEach(list) { meetingCard($0) } }
             }
         } else {
             Text("Loading…").font(.footnote).foregroundStyle(Palette.textSecondary)
@@ -471,9 +489,9 @@ struct MeetingSetupView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.cardWhite, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Palette.borderLight, lineWidth: 1))
+        .background(Palette.cardWhite, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
     }
 }
