@@ -41,7 +41,7 @@ The decision this task waited for was made and built: remote video meetings are 
 
 - **File sharing: not built** (no decision yet on where files would be stored or how long they live).
 - Reinstall the add-on on the PBX (`pbx/install-yeyofone-api.sh`) and run the scheduling flow end to end; nothing in colleagues, scheduling or Upcoming has been seen against the real PBX.
-- Windows meetings not tried; invitation links are not tappable (`yeyofone://` is not registered and chat apps rarely link custom schemes; a tappable link needs an `https://` page).
+- Windows meetings not tried; tappable links were built on 2026-12-22 (#260: an `https://` page on the PBX plus `yeyofone://` on all three apps), but the page is not on the real PBX yet and no link has been tapped in a browser or chat app.
 - No camera preview before joining on the phones; the AI button in meetings is a disabled "coming soon"; "Send invites" saves and copies or shares the text but sends no email.
 - The hosting provider's firewall must allow TCP 7443 and 7881 and UDP 7882 for meetings to connect.
 - The acceptance check of two desktops verifying remote audio, video, screen and participant state and that capture stops on leaving was done with a Mac, an Android phone and an iPhone, not two desktops.

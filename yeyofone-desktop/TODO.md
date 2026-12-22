@@ -4,7 +4,7 @@ Improvements for the desktop app (`yeyofone-desktop/`). When a task is finished,
 
 ## In progress
 
-- [ ] **Share screen in the Team room** (in PR #36). The share menu offers Share screen and Share agenda; the captured screen shows live on the stage, only on this device. Still to do: try it with a real click in the app.
+- [x] **Share screen in the Team room** (in PR #36). The share menu offers Share screen and Share agenda; the captured screen shows live on the stage, only on this device. Still to do: try it with a real click in the app. — replaced by screen share in video meetings, tried Mac to Samsung, done 2026-12-21 (#249).
 
 ## Quick wins
 
@@ -30,10 +30,10 @@ These run on your own device only; nothing is sent to other people.
 - [ ] **9. Test these in the real app:**
   - [ ] Voicemail call: dial *97, enter the PIN with the keypad, hang up.
   - [ ] Incoming call after the event-permission fix (#34): the call screen should appear without the half-second delay.
-  - [ ] Share screen with a real click, including the macOS Screen Recording prompt and a release build.
+  - [x] Share screen with a real click, including the macOS Screen Recording prompt and a release build. — done 2026-12-21 (#249), in video meetings. The first permission grant needs an app restart.
   - [ ] Ring groups → Call group with a real ring group. A native test call to 2000 on 2026-10-10 got SIP 480 (nobody available), so the PBX needs a real group first.
   - [ ] Merge calls: call your phone (1001), Add call to a second phone, Merge, check all three hear each other, then hang up one side and check the other stays.
-  - [ ] Team room camera and mic: macOS asks once for each, your video appears, the speaking badge follows your voice, and Mute/Camera off release the devices.
+  - [ ] Team room camera and mic: macOS asks once for each, your video appears, the speaking badge follows your voice, and Mute/Camera off release the devices. (The Team room preview left the meeting flow; check this in a video meeting. Video and sound were confirmed 2026-12-20, #237; the permission prompts, speaking badge and device release were not.)
 
 ## Housekeeping
 
@@ -55,7 +55,7 @@ These run on your own device only; nothing is sent to other people.
 ## AI assistant
 
 - [ ] **20. AI call notes (phase 1).** Recordings are transcribed on the Mac with local Whisper and split into "You" and "Caller" (the bridge now also writes `.you.wav` and `.them.wav`). Claude writes a summary, action items, decisions, a follow-up draft and coaching. Call history gets AI notes and search over what was said. The new AI insights page shows mood, talk share, topics and coaching. Settings › AI assistant holds the Keychain key, model downloads, and automatic notes and recording. See `docs/ai-notes.md`. — implemented 2026-10-12. Still to do: a real recorded call end to end (the three-track recording isn't covered by the native fixture tests, because it runs without audio).
-- [ ] **21. PBX add-on and voicemail transcripts (phase 2).** `pbx/yeyofone/api.php` (FusionPBX API-key login, permission-checked) lists live calls and the user's voicemails. The Voicemail page shows messages with Transcribe / AI notes. — implemented 2026-10-12. Still to do: install the add-on (`pbx/install-yeyofone-api.sh`), create an API key, and link extension 1005 to a FusionPBX user.
+- [ ] **21. PBX add-on and voicemail transcripts (phase 2).** `pbx/yeyofone/api.php` (FusionPBX API-key login, permission-checked) lists live calls and the user's voicemails. The Voicemail page shows messages with Transcribe / AI notes. — implemented 2026-10-12. Still to do: install the add-on (`pbx/install-yeyofone-api.sh`), create an API key, and link extension 1005 to a FusionPBX user. Update 2026-12-22: meeting passes worked on the real PBX on 2026-12-20, so the add-on is installed and a keyed user with an extension exists (`meet1005`). Voicemail transcripts are still unverified, and the newer add-on actions need a reinstall.
 - [ ] **22. Manager Listen / Whisper / Barge (phase 3).** A Live calls page that dials `*33<ext>`, keys in the eavesdrop PIN from the Keychain, and switches modes with DTMF 0 / 2 / 3. — implemented 2026-10-12. Still to do: a real test with two agents on a call.
 
 ## Appearance
@@ -66,8 +66,8 @@ These run on your own device only; nothing is sent to other people.
 ## Bigger projects (plan first)
 
 - [ ] **Real video calls and screen sharing over SIP.** The native PJSIP build is audio-only today; needs video enabled and a screen-capture video source.
-- [ ] **A real conference backend** (for example a WebRTC media server such as LiveKit, plus signalling and accounts), so others in the Team room actually see and hear you.
-- [ ] **22. Voicemail, ring groups, queues, fax, monitoring (phase 3).** Built 2026-12-16 on the add-on: voicemail mark heard/unheard and delete; a Phone system page with ring groups (list, enable/disable), call queues (agents, callers waiting, own agent status) and fax (received/sent files, download); live calls and Listen/Whisper/Barge already existed. Still to do: reinstall the add-on (`pbx/install-yeyofone-api.sh`), test each against the PBX (it has no ring groups, queues or fax boxes yet), create/edit forms, send fax, and French/Spanish/German strings. Hot desk built 2026-12-16 as "sign in at a desk": it uses FusionPBX follow-me (the extension also rings a desk number); add-on actions `hot_desk`, `hot_desk_sign_in`, `hot_desk_sign_out`, a Hot desk tab on desktop, Android and iOS. Still to do: reinstall the add-on and try it against the PBX.
+- [x] **A real conference backend** (for example a WebRTC media server such as LiveKit, plus signalling and accounts), so others in the Team room actually see and hear you. — done 2026-12-20 (#237), LiveKit on the PBX; see `../MEETINGS.md`.
+- [ ] **22. Voicemail, ring groups, queues, fax, monitoring (phase 3).** Built 2026-12-16 on the add-on: voicemail mark heard/unheard and delete; a Phone system page with ring groups (list, enable/disable), call queues (agents, callers waiting, own agent status) and fax (received/sent files, download); live calls and Listen/Whisper/Barge already existed. Still to do: reinstall the add-on (`pbx/install-yeyofone-api.sh`), test each against the PBX (it has no ring groups, queues or fax boxes yet), create/edit forms, send fax, and French/Spanish/German strings. Hot desk built 2026-12-16 as "sign in at a desk": it uses FusionPBX follow-me (the extension also rings a desk number); add-on actions `hot_desk`, `hot_desk_sign_in`, `hot_desk_sign_out`, a Hot desk tab on desktop, Android and iOS. Still to do: reinstall the add-on and try it against the PBX. Since then: ring-group editing (#258), meeting scheduling (#253) and the invitation link page (#260) also wait on that reinstall.
 
 ## Suggested order
 
