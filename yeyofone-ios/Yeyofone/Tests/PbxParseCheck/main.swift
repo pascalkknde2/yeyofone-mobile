@@ -47,4 +47,13 @@ func meeting(_ id: String, _ start: Double, _ created: Double = 0) -> PbxSchedul
 check(PbxParse.upcoming([meeting("a", 1_007_200), meeting("b", 1_000_060), meeting("c", 0, 999_400), meeting("d", 0, 985_600), meeting("e", 992_800)], now: 1_000_000).map(\.id) == ["c", "b", "a"], "upcoming")
 let invite = PbxParse.invitationText(title: "Sync", room: "sync-ab12", start: 0, host: "Pat", when: "")
 check(invite.contains("Pat invites you to: Sync") && invite.contains("yeyofone://meeting/sync-ab12") && PbxParse.invitationText(title: "Sync", room: "r", start: 5, host: "", when: "Mon 22 Dec, 15:30").contains("Mon 22 Dec, 15:30"), "invitation")
+check(PbxParse.meetingPageFrom("https://pbx.example.com/app/yeyofone/api.php") == "https://pbx.example.com/app/yeyofone/meet.php" && PbxParse.meetingPageFrom("https://pbx.example.com:8443/x/api.php") == "https://pbx.example.com:8443/x/meet.php", "meeting page")
+for bad in ["", "not a url", "http://pbx.example.com/app/yeyofone/api.php", "https://pbx.example.com/app/yeyofone/other.php"] { check(PbxParse.meetingPageFrom(bad) == "", "page " + bad) }
+let pbxAddOn = "https://pbx.example.com/app/yeyofone/api.php"
+let pageLink = PbxParse.meetingLink(" Sales Team ", addOn: pbxAddOn)
+check(pageLink == "https://pbx.example.com/app/yeyofone/meet.php?room=sales%20team" && PbxParse.roomFromLink(pageLink) == "sales team" && PbxParse.roomFromLink("yeyofone://meeting/sales%20team") == "sales team", "page link")
+check(PbxParse.meetingLink("Sync-ab12", addOn: "") == "yeyofone://meeting/sync-ab12", "plain link until the PBX is known")
+check(PbxParse.invitationText(title: "Sync", room: "sync-ab12", start: 0, host: "Pat", when: "", addOn: pbxAddOn).contains("https://pbx.example.com/app/yeyofone/meet.php?room=sync-ab12"), "invitation uses the page")
+for bad in ["https://pbx.example.com/app/yeyofone/meet.php", "https://pbx.example.com/app/yeyofone/meet.php?room=", "https://pbx.example.com/app/yeyofone/meet.php?room=-x", "https://pbx.example.com/app/yeyofone/api.php?room=ok", "https://"] { check(PbxParse.roomFromLink(bad) == nil, "pasted page " + bad) }
+check(PbxParse.roomFromLink("HTTPS://pbx.example.com/a/meet.php?room=Sync-1&x=2") == "sync-1", "pasted page case")
 print("ok")

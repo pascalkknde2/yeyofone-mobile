@@ -48,6 +48,14 @@ struct MeetingScreen: View {
         .sheet(isPresented: $notesOpen) { MeetingNotesSheet(notes: $notes, key: PbxParse.notesKey(name)) }
         .onChange(of: chatOpen) { _, open in chat.open = open; if open { chat.unread = 0 } }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true; room.add(delegate: chat) }
+        // A tapped invitation link: enter that room at once, camera and microphone on, unless already in one.
+        .task(id: start.join) {
+            guard let linkRoom = start.join, !joined, !joining else { return }
+            name = linkRoom
+            startCamera = true
+            startMic = true
+            await join()
+        }
         .onReceive(tick) { _ in
             guard joined else { seconds = 0; return }
             seconds += 1

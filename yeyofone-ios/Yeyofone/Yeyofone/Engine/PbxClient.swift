@@ -54,7 +54,8 @@ struct PbxScheduledMeeting: Identifiable, Equatable {
     let invited: [String]; let guests: [String]; let host: String; let hostExtension: String; let mine: Bool
 }
 /// How the meeting screen should open: on the new-meeting or upcoming tab, with Later chosen or not.
-struct MeetingStart: Equatable { var upcoming = false; var later = false }
+/// `join` is a room to enter at once, from a tapped invitation link.
+struct MeetingStart: Equatable { var upcoming = false; var later = false; var join: String? = nil }
 
 let pbxAgentStatuses = ["Available", "On Break", "Logged Out"]
 
@@ -261,10 +262,20 @@ enum PbxParse {
     /// What an invitation link starts with. The room name follows it.
     static let meetingLinkPrefix = "yeyofone://meeting/"
 
-    /// The link that takes a person into a room.
-    static func meetingLink(_ room: String) -> String {
+    /// The meeting page on the user's PBX, from the add-on address (…/api.php), or "" when it is not usable.
+    static func meetingPageFrom(_ addOnURL: String) -> String {
+        guard let url = URLComponents(string: addOnURL.trimmingCharacters(in: .whitespaces)), url.scheme == "https",
+              let host = url.host, !host.isEmpty, url.path.hasSuffix("/api.php") else { return "" }
+        let port = url.port.map { ":\($0)" } ?? ""
+        return "https://\(host)\(port)\(url.path.dropLast("api.php".count))meet.php"
+    }
+
+    /// The link that takes a person into a room: a web page on the PBX that opens the app, or yeyofone:// if none is known.
+    static func meetingLink(_ room: String, addOn: String = PbxClient.savedURL) -> String {
         let name = room.trimmingCharacters(in: .whitespaces).lowercased()
-        return meetingLinkPrefix + (name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#"))) ?? name)
+        let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#&+="))) ?? name
+        let page = meetingPageFrom(addOn)
+        return page.isEmpty ? meetingLinkPrefix + encoded : "\(page)?room=\(encoded)"
     }
 
     /// The room in a pasted link or typed name, or nil when it is not a usable room.
@@ -276,6 +287,11 @@ enum PbxParse {
             let name = rest.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? ""
             guard let decoded = name.removingPercentEncoding else { return nil }
             room = decoded
+        } else if trimmed.lowercased().hasPrefix("https://") {
+            // The page link on a PBX: https://<pbx>/app/yeyofone/meet.php?room=…
+            guard let url = URLComponents(string: trimmed), url.path.hasSuffix("/meet.php"),
+                  let value = url.queryItems?.first(where: { $0.name == "room" })?.value else { return nil }
+            room = value
         }
         room = room.trimmingCharacters(in: .whitespaces).lowercased()
         return validRoom(room) ? room : nil
@@ -335,11 +351,11 @@ enum PbxParse {
     }
 
     /// The message to share or paste to invite people.
-    static func invitationText(title: String, room: String, start: Double, host: String, when: String) -> String {
+    static func invitationText(title: String, room: String, start: Double, host: String, when: String, addOn: String = PbxClient.savedURL) -> String {
         var lines = ["\(host.isEmpty ? "You are invited to" : host + " invites you to"): \(title)"]
         if start > 0 { lines.append(when) }
         lines.append("")
-        lines.append("Join with YeyoFone: \(meetingLink(room))")
+        lines.append("Join with YeyoFone: \(meetingLink(room, addOn: addOn))")
         lines.append("Or open Video meeting and type the room: \(room)")
         return lines.joined(separator: "\n")
     }
