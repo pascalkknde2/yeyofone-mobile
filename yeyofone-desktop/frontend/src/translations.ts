@@ -3887,4 +3887,99 @@ export const translations: Record<
     es: "Ver todas las reuniones",
     de: "Alle Besprechungen anzeigen",
   },
+  "How it rings": {
+    fr: "Mode de sonnerie",
+    es: "Cómo suena",
+    de: "Klingelart",
+  },
+  "Ring all at once": {
+    fr: "Faire sonner tous en même temps",
+    es: "Sonar todos a la vez",
+    de: "Alle gleichzeitig klingeln",
+  },
+  "Ring one after another": {
+    fr: "Faire sonner l’un après l’autre",
+    es: "Sonar uno tras otro",
+    de: "Nacheinander klingeln",
+  },
+  "Enterprise (all at once, each with its own delay)": {
+    fr: "Entreprise (tous ensemble, chacun avec son délai)",
+    es: "Empresa (todos a la vez, cada uno con su retardo)",
+    de: "Enterprise (alle gleichzeitig, jeweils mit eigener Verzögerung)",
+  },
+  "Rollover (next only if busy or unavailable)": {
+    fr: "Report (le suivant seulement si occupé ou indisponible)",
+    es: "Desbordamiento (el siguiente solo si está ocupado o no disponible)",
+    de: "Weiterleitung (der Nächste nur bei besetzt oder nicht erreichbar)",
+  },
+  "Ring one at random": {
+    fr: "Faire sonner un poste au hasard",
+    es: "Sonar uno al azar",
+    de: "Zufällig einen klingeln lassen",
+  },
+  "Delay (s)": {
+    fr: "Délai (s)",
+    es: "Retardo (s)",
+    de: "Verzögerung (s)",
+  },
+  "Ring time (s)": {
+    fr: "Durée de sonnerie (s)",
+    es: "Tiempo de timbre (s)",
+    de: "Klingeldauer (s)",
+  },
+  "On": {
+    fr: "Actif",
+    es: "Activo",
+    de: "Ein",
+  },
+  "Add destination": {
+    fr: "Ajouter une destination",
+    es: "Añadir destino",
+    de: "Ziel hinzufügen",
+  },
+  "Save": {
+    fr: "Enregistrer",
+    es: "Guardar",
+    de: "Speichern",
+  },
+  "A destination is a number or extension (digits, *, # or +).": {
+    fr: "Une destination est un numéro ou un poste (chiffres, *, # ou +).",
+    es: "Un destino es un número o extensión (dígitos, *, # o +).",
+    de: "Ein Ziel ist eine Nummer oder Nebenstelle (Ziffern, *, # oder +).",
+  },
+  "Delay is 0 to 300 seconds.": {
+    fr: "Le délai est de 0 à 300 secondes.",
+    es: "El retardo es de 0 a 300 segundos.",
+    de: "Die Verzögerung beträgt 0 bis 300 Sekunden.",
+  },
+  "Ring time is 5 to 300 seconds.": {
+    fr: "La durée de sonnerie est de 5 à 300 secondes.",
+    es: "El tiempo de timbre es de 5 a 300 segundos.",
+    de: "Die Klingeldauer beträgt 5 bis 300 Sekunden.",
+  },
+  "Each destination can be listed only once.": {
+    fr: "Chaque destination ne peut figurer qu’une fois.",
+    es: "Cada destino solo puede aparecer una vez.",
+    de: "Jedes Ziel darf nur einmal vorkommen.",
+  },
+  "A ring group can have up to 30 destinations.": {
+    fr: "Un groupe d’appel peut avoir jusqu’à 30 destinations.",
+    es: "Un grupo de timbre puede tener hasta 30 destinos.",
+    de: "Eine Rufgruppe kann bis zu 30 Ziele haben.",
+  },
+  "Choose how the group rings.": {
+    fr: "Choisissez le mode de sonnerie du groupe.",
+    es: "Elija cómo suena el grupo.",
+    de: "Wählen Sie, wie die Gruppe klingelt.",
+  },
+  "Ring group saved on your PBX.": {
+    fr: "Groupe d’appel enregistré sur votre PBX.",
+    es: "Grupo de timbre guardado en su PBX.",
+    de: "Rufgruppe auf Ihrer Telefonanlage gespeichert.",
+  },
+  "Couldn't save the ring group.": {
+    fr: "Impossible d’enregistrer le groupe d’appel.",
+    es: "No se pudo guardar el grupo de timbre.",
+    de: "Die Rufgruppe konnte nicht gespeichert werden.",
+  },
 };

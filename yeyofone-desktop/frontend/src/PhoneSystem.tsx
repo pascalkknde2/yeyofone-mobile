@@ -19,6 +19,7 @@ import {
   type Queue,
   type RingGroup,
 } from "./pbx";
+import { RingGroupEditor } from "./RingGroupEditor";
 import { Forwarding } from "./Forwarding";
 import { usePbxStatus } from "./PbxSettings";
 import "./ai.css";
@@ -47,6 +48,7 @@ export function PhoneSystem({
   const [deskInput, setDeskInput] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [editing, setEditing] = useState("");
 
   const me = status?.me;
   const ready = !!status?.configured;
@@ -107,6 +109,23 @@ export function PhoneSystem({
       await load();
     } catch (e) {
       setError(aiError(e, "The PBX request failed."));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveGroup(uuid: string, payload: Record<string, unknown>) {
+    setBusy(uuid);
+    setNote("");
+    try {
+      await pbxCommand("ringGroupSave", { uuid, ...payload });
+      // Read it back from the PBX, so what's shown is what is really set.
+      setGroups(parseRingGroups(await pbxCommand("ringGroups")));
+      setEditing("");
+      setError("");
+      setNote("Ring group saved on your PBX.");
+    } catch (e) {
+      setError(aiError(e, "Couldn't save the ring group."));
     } finally {
       setBusy("");
     }
@@ -245,18 +264,37 @@ export function PhoneSystem({
                   {g.description && <small>{g.description}</small>}
                 </div>
                 {me?.ringGroupEdit && (
-                  <button
-                    className="ai-row-button"
-                    disabled={busy === g.uuid}
-                    onClick={() =>
-                      void act(g.uuid, "ringGroupToggle", {
-                        uuid: g.uuid,
-                        value: g.enabled ? "false" : "true",
-                      })
-                    }
-                  >
-                    {t(g.enabled ? "Disable" : "Enable")}
-                  </button>
+                  <>
+                    <button
+                      className="ai-row-button"
+                      disabled={busy === g.uuid}
+                      onClick={() =>
+                        setEditing(editing === g.uuid ? "" : g.uuid)
+                      }
+                    >
+                      {t("Edit")}
+                    </button>
+                    <button
+                      className="ai-row-button"
+                      disabled={busy === g.uuid}
+                      onClick={() =>
+                        void act(g.uuid, "ringGroupToggle", {
+                          uuid: g.uuid,
+                          value: g.enabled ? "false" : "true",
+                        })
+                      }
+                    >
+                      {t(g.enabled ? "Disable" : "Enable")}
+                    </button>
+                  </>
+                )}
+                {me?.ringGroupEdit && editing === g.uuid && (
+                  <RingGroupEditor
+                    group={g}
+                    busy={busy === g.uuid}
+                    onCancel={() => setEditing("")}
+                    onSave={(payload) => void saveGroup(g.uuid, payload)}
+                  />
                 )}
               </li>
             ))}
