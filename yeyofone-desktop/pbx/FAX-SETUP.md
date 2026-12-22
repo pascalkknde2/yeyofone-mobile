@@ -16,6 +16,8 @@ own fax settings.
 - Ensure FreeSWITCH has `mod_spandsp` and the `txfax` application available.
 - Install Ghostscript and, for TIFF uploads, `tiff2pdf` (Debian package
   `libtiff-tools`).
+- Allow uploads of 20 MB: PHP `upload_max_filesize` and `post_max_size`, and the
+  web server's request body limit. PHP's own default is 2 MB.
 - Reinstall the add-on after updating `yeyofone/api.php`:
 
 ```sh

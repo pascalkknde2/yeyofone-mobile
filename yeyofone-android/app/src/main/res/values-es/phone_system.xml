@@ -63,4 +63,13 @@
     <string name="ps_empty_queues_title">Sin colas</string>
     <string name="ps_empty_fax_title">Sin faxes</string>
     <string name="ps_empty_hot_desk_title">Sin extensiones</string>
+    <string name="ps_send_fax">Enviar fax</string>
+    <string name="ps_fax_number">Número de fax de destino</string>
+    <string name="ps_choose_fax_file">Elegir PDF o TIFF</string>
+    <string name="ps_fax_send_from">Enviar desde</string>
+    <string name="ps_fax_queued">Fax en cola en tu centralita.</string>
+    <string name="ps_err_fax_number">Introduce un número de fax válido.</string>
+    <string name="ps_err_fax_type">Elige un archivo PDF o TIFF.</string>
+    <string name="ps_err_fax_size">El archivo es demasiado grande. El límite es de 20 MB.</string>
+    <string name="ps_err_fax_convert">La PBX no pudo convertir este documento.</string>
 </resources>

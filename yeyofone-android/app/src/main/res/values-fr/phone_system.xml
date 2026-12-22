@@ -63,4 +63,13 @@
     <string name="ps_empty_queues_title">Aucune file d\'attente</string>
     <string name="ps_empty_fax_title">Aucun fax</string>
     <string name="ps_empty_hot_desk_title">Aucun poste</string>
+    <string name="ps_send_fax">Envoyer un fax</string>
+    <string name="ps_fax_number">Numéro de fax du destinataire</string>
+    <string name="ps_choose_fax_file">Choisir un PDF ou TIFF</string>
+    <string name="ps_fax_send_from">Envoyer depuis</string>
+    <string name="ps_fax_queued">Fax mis en file d\'attente sur votre standard.</string>
+    <string name="ps_err_fax_number">Saisissez un numéro de fax valide.</string>
+    <string name="ps_err_fax_type">Choisissez un fichier PDF ou TIFF.</string>
+    <string name="ps_err_fax_size">Le fichier est trop volumineux. La limite est de 20 Mo.</string>
+    <string name="ps_err_fax_convert">Le PBX n\'a pas pu convertir ce document.</string>
 </resources>

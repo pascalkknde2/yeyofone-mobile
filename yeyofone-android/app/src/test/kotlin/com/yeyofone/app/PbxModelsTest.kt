@@ -38,6 +38,30 @@ class PbxModelsTest {
     }
 
     @Test
+    fun `fax numbers are reduced to dial digits`() {
+        assertEquals("+442079460000", faxDialString("+44 (20) 7946-0000"))
+        assertEquals("*9178", faxDialString("*9178"))
+        for (bad in listOf("", "   ", "1001,1002", "12+34", "call me", "1".repeat(33))) assertEquals(null, faxDialString(bad), bad)
+    }
+
+    @Test
+    fun `fax uploads carry the extension the PBX expects`() {
+        assertEquals("My_scan.PDF", faxFileName("My scan.PDF", null))
+        assertEquals("scan.pdf", faxFileName("scan", "application/pdf"))
+        assertEquals("fax.tif", faxFileName(null, "image/tiff"))
+        assertEquals(null, faxFileName("photo.jpg", "image/jpeg"))
+    }
+
+    @Test
+    fun `fax refusals keep their reason`() {
+        fun reason(code: String) = (parsePbxReply(400, """{"version":1,"data":{"error":"$code"}}""") as PbxReply.Err).error
+        assertEquals(PbxError.InvalidNumber, reason("invalid_number"))
+        assertEquals(PbxError.UnsupportedFile, reason("unsupported_file"))
+        assertEquals(PbxError.FileTooLarge, reason("file_too_large"))
+        assertEquals(PbxError.ConversionFailed, reason("conversion_failed"))
+    }
+
+    @Test
     fun `voicemails drop bad ids and strip control characters`() {
         val list = parseVoicemails(JSONArray("""[{"uuid":"$id","mailbox":"1005","createdEpoch":5,"callerName":"N\u0000oah","seconds":12,"status":"saved"},{"uuid":"../etc"}]"""))
         assertEquals(1, list.size)
