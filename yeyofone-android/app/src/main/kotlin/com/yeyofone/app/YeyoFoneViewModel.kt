@@ -143,7 +143,11 @@ class YeyoFoneViewModel(
     private val mutableTeamRoomOpen = MutableStateFlow(false)
     /** The Team room video conference preview, shown over everything except calls. */
     val teamRoomOpen: StateFlow<Boolean> = mutableTeamRoomOpen
-    fun openTeamRoom() { mutableTeamRoomOpen.value = true }
+    private val mutableMeetingStart = MutableStateFlow(MeetingStart())
+    /** Which tab of the meeting screen to show first. */
+    val meetingStart: StateFlow<MeetingStart> = mutableMeetingStart
+    fun openTeamRoom() = openMeetings(MeetingStart())
+    fun openMeetings(start: MeetingStart) { mutableMeetingStart.value = start; mutableTeamRoomOpen.value = true }
     fun closeTeamRoom() { mutableTeamRoomOpen.value = false }
 
     /** Moves an offered call here; the call screen opens as for a dialed call. */

@@ -370,6 +370,7 @@ private fun AccountsApp(
     val nonTerminal = state.sessions.filter { !it.state.isTerminal() && it.id !in state.dismissedIncomingCalls }
     val handoffOffers by viewModel.handoffOffers.collectAsStateWithLifecycle()
     val teamRoomOpen by viewModel.teamRoomOpen.collectAsStateWithLifecycle()
+    val meetingStart by viewModel.meetingStart.collectAsStateWithLifecycle()
     // A call takes over the screen, so the room closes (and releases the camera and mic).
     LaunchedEffect(nonTerminal.isNotEmpty()) { if (nonTerminal.isNotEmpty()) viewModel.closeTeamRoom() }
     // A call that moved to (or was answered on) another device of this account ends without a
@@ -484,6 +485,7 @@ private fun AccountsApp(
                 onNavigationItemSelected = navigateFromMenu,
                 forwardingDestination = primaryForwarding.destination.takeIf { primaryForwarding.enabled },
                 doNotDisturb = primary?.let { preferences[it.id.value]?.doNotDisturb } ?: false,
+                onMeetings = { viewModel.openMeetings(com.yeyofone.app.MeetingStart()) },
                 onToggleDoNotDisturb = {
                     primary?.let {
                         viewModel.setPreference(it.id, PreferenceToggle.DoNotDisturb, !(preferences[it.id.value]?.doNotDisturb ?: false))
@@ -692,7 +694,7 @@ val remoteConference by viewModel.remoteConference.collectAsStateWithLifecycle()
     }
     }
     if (teamRoomOpen && nonTerminal.isEmpty()) {
-        com.yeyofone.app.ui.room.MeetingScreen(myName = state.accounts.firstOrNull()?.displayName.orEmpty(), onClose = viewModel::closeTeamRoom)
+        com.yeyofone.app.ui.room.MeetingScreen(myName = state.accounts.firstOrNull()?.displayName.orEmpty(), start = meetingStart, onClose = viewModel::closeTeamRoom)
     }
     val handoffOffer = handoffOffers.lastOrNull()
     if (handoffOffer != null && nonTerminal.isEmpty() && !teamRoomOpen) {

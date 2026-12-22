@@ -216,3 +216,117 @@ internal fun meetingNotesKey(room: String) = "notes." + room.trim().lowercase()
 /** Notes cut to the limit. */
 internal fun meetingClipNotes(text: String): String =
     if (text.codePointCount(0, text.length) > MEETING_NOTES_MAX) text.substring(0, text.offsetByCodePoints(0, MEETING_NOTES_MAX)) else text
+
+// ---- Setting up, scheduling and inviting -------------------------------------------------
+
+/** How the meeting screen should open: on the new-meeting (0) or upcoming (1) tab, with Later chosen or not. */
+data class MeetingStart(val tab: Int = 0, val later: Boolean = false)
+
+/** What an invitation link starts with. The room name follows it. */
+internal const val MEETING_LINK_PREFIX = "yeyofone://meeting/"
+
+/** The link that takes a person into a room. */
+internal fun meetingLink(room: String) = MEETING_LINK_PREFIX + java.net.URLEncoder.encode(room.trim().lowercase(), "UTF-8").replace("+", "%20")
+
+/** The room in a pasted link or typed name, or null when it is not a usable room. */
+internal fun meetingRoomFromLink(text: String): String? {
+    val trimmed = text.trim()
+    var room = trimmed
+    if (trimmed.lowercase().startsWith(MEETING_LINK_PREFIX)) {
+        room = try {
+            java.net.URLDecoder.decode(trimmed.substring(MEETING_LINK_PREFIX.length).split('?', '#')[0].replace("+", "%2B"), "UTF-8")
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+    }
+    room = room.trim().lowercase()
+    return room.takeIf { validRoomName(it) }
+}
+
+/** A fresh room name: the title's letters and digits, then four random characters. */
+internal fun newMeetingRoom(title: String, random: java.util.Random = java.util.Random()): String {
+    val slug = title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-').take(30).trimEnd('-').ifEmpty { "meeting" }
+    val chars = "abcdefghijkmnpqrstuvwxyz23456789"
+    return slug + "-" + (1..4).map { chars[random.nextInt(chars.length)] }.joinToString("")
+}
+
+/** A plain email address, the same rule the other apps send to the PBX. */
+internal fun validMeetingEmail(email: String): Boolean {
+    if (email.length > 80 || email.endsWith(".")) return false
+    return Regex("^[^\\s@,;<>()\\\\\"]+@[^\\s@,;<>()\\\\\"]+\\.[^\\s@,;<>()\\\\\".][^\\s@,;<>()\\\\\"]*$").matches(email)
+}
+
+data class PbxColleague(val extension: String, val name: String)
+
+data class PbxScheduledMeeting(
+    val id: String,
+    val title: String,
+    val room: String,
+    /** Unix seconds, or 0 for a meeting that started right away. */
+    val start: Long,
+    val created: Long,
+    val invited: List<String>,
+    val guests: List<String>,
+    val host: String,
+    val hostExtension: String,
+    val mine: Boolean,
+)
+
+/** The colleagues the PBX listed; anything malformed is dropped. */
+internal fun parsePbxColleagues(data: Any?): List<PbxColleague> {
+    val list = data as? org.json.JSONArray ?: return emptyList()
+    val out = mutableListOf<PbxColleague>()
+    for (i in 0 until minOf(list.length(), 300)) {
+        val row = list.optJSONObject(i) ?: continue
+        val extension = row.optString("extension").take(32)
+        if (!Regex("^[0-9A-Za-z*#+._-]{1,32}$").matches(extension)) continue
+        out += PbxColleague(extension, meetingBaseName(row.optString("name").take(60)))
+    }
+    return out
+}
+
+/** The scheduled meetings the PBX listed; anything malformed is dropped. */
+internal fun parsePbxMeetings(data: Any?): List<PbxScheduledMeeting> {
+    val list = data as? org.json.JSONArray ?: return emptyList()
+    fun strings(array: org.json.JSONArray?, max: Int, each: Int): List<String> =
+        (0 until minOf(array?.length() ?: 0, max)).mapNotNull { array?.optString(it) }.filter { it.isNotEmpty() && it.length <= each }
+    val out = mutableListOf<PbxScheduledMeeting>()
+    for (i in 0 until minOf(list.length(), 300)) {
+        val m = list.optJSONObject(i) ?: continue
+        val id = m.optString("id")
+        val room = m.optString("room").take(40)
+        if (!Regex("^[0-9a-f]{16}$").matches(id) || !validRoomName(room)) continue
+        out += PbxScheduledMeeting(
+            id = id,
+            title = m.optString("title").take(60).ifEmpty { room },
+            room = room,
+            start = maxOf(0L, m.optLong("start")),
+            created = m.optLong("created"),
+            invited = strings(m.optJSONArray("invited"), 30, 32),
+            guests = strings(m.optJSONArray("guests"), 20, 80),
+            host = meetingBaseName(m.optString("host").take(60)),
+            hostExtension = m.optString("hostExtension").take(32),
+            mine = m.optBoolean("mine"),
+        )
+    }
+    return out
+}
+
+private const val MEETING_LIVE_SECONDS = 3 * 3600L
+private const val MEETING_LATE_SECONDS = 3600L
+
+/** Meetings worth showing now, soonest first: live ones, then those that start later. */
+internal fun upcomingMeetings(list: List<PbxScheduledMeeting>, nowSeconds: Long): List<PbxScheduledMeeting> =
+    list.filter { m ->
+        (m.start == 0L && nowSeconds - m.created < MEETING_LIVE_SECONDS) || (m.start > 0 && m.start > nowSeconds - MEETING_LATE_SECONDS)
+    }.sortedBy { if (it.start != 0L) it.start else it.created }
+
+/** The message to paste or share to invite people. */
+internal fun meetingInvitationText(title: String, room: String, start: Long, host: String, whenText: String): String {
+    val lines = mutableListOf("${if (host.isNotEmpty()) "$host invites you to" else "You are invited to"}: $title")
+    if (start > 0) lines += whenText
+    lines += ""
+    lines += "Join with YeyoFone: ${meetingLink(room)}"
+    lines += "Or open Video meeting and type the room: $room"
+    return lines.joinToString("\n")
+}
