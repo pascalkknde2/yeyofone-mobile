@@ -12,5 +12,5 @@ Fix: on Tauri + macOS the page captures natively. Rust (`src-tauri/src/screen_sh
 frame shows "Couldn't share your screen."
 
 Limits: main display only, no system audio, ~5 fps polling (ScreenCaptureKit would be the
-upgrade). Shares are unverified on a real Mac until tested; macOS needs an app restart after the
+upgrade). Verified Mac to Samsung on 2026-12-21 (#249); iPhone and Windows viewers not tried; macOS needs an app restart after the
 permission is first granted.
