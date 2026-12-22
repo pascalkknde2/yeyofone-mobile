@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,7 @@ import com.yeyofone.app.PbxReply
 import com.yeyofone.app.PbxRingGroup
 import com.yeyofone.app.PbxVoicemail
 import com.yeyofone.app.R
+import com.yeyofone.app.faxDialString
 import com.yeyofone.app.parseFaxes
 import com.yeyofone.app.parseHotDesk
 import com.yeyofone.app.parsePbxMe
@@ -110,6 +112,10 @@ private fun PbxError.message(): String = stringResource(
         PbxError.SwitchDown -> R.string.ps_err_switch
         PbxError.Unreachable -> R.string.ps_err_unreachable
         PbxError.MeetingsOff -> R.string.meeting_not_set_up
+        PbxError.InvalidNumber -> R.string.ps_err_fax_number
+        PbxError.UnsupportedFile -> R.string.ps_err_fax_type
+        PbxError.FileTooLarge -> R.string.ps_err_fax_size
+        PbxError.ConversionFailed -> R.string.ps_err_fax_convert
         PbxError.Failed -> R.string.ps_err_failed
     },
 )
@@ -135,19 +141,17 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
     var deskInput by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var playing by remember { mutableStateOf<String?>(null) }
     var paused by remember { mutableStateOf(false) }
-    var faxNumber by remember { mutableStateOf("") }
-    var faxDocument by remember { mutableStateOf<android.net.Uri?>(null) }
-    var faxDocumentName by remember { mutableStateOf("") }
+    var faxNumber by rememberSaveable { mutableStateOf("") }
+    var faxDocument by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
+    var faxBox by rememberSaveable { mutableStateOf("") }
+    var faxQueued by remember { mutableStateOf(false) }
+    val faxDocumentName = remember(faxDocument) { faxDocument?.let { PbxClient.documentName(context, it) ?: it.lastPathSegment }.orEmpty() }
     var confirmDelete by remember { mutableStateOf<PbxVoicemail?>(null) }
     var reload by remember { mutableStateOf(0) }
     val player = remember { arrayOfNulls<MediaPlayer>(1) }
-    val faxPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        faxDocument = uri
-        faxDocumentName = uri?.let { selected ->
-            context.contentResolver.query(selected, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
-        }.orEmpty()
+    val faxPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        // Backing out of the picker keeps the document already chosen.
+        if (uri != null) { faxDocument = uri; faxQueued = false }
     }
 
     fun stopPlayback() {
@@ -416,38 +420,53 @@ fun PhoneSystemScreen(onBack: () -> Unit) {
 
             PsTab.Fax -> {
                 if (faxes.isNotEmpty() && me.faxSend) item {
+                    val box = faxes.firstOrNull { it.uuid == faxBox } ?: faxes.first()
                     MoreSection(stringResource(R.string.ps_send_fax)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (faxes.size > 1) {
+                                Text(stringResource(R.string.ps_fax_send_from), fontSize = 13.sp, color = TextSecondary)
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    faxes.forEach { f ->
+                                        val on = f.uuid == box.uuid
+                                        ActionPill(
+                                            "${f.name} · ${f.extension}", !busy,
+                                            fill = if (on) PrimaryLight else KeypadBackground,
+                                            content = if (on) AccentBlue else TextPrimary,
+                                            outline = if (on) AccentBlue else BorderLight,
+                                        ) { faxBox = f.uuid }
+                                    }
+                                }
+                            }
                             OutlinedTextField(
                                 faxNumber,
-                                { faxNumber = it.filter { c -> c.isDigit() || c in "*#+(), .-" }.take(64) },
+                                { faxNumber = it.filter { c -> c.isDigit() || c in "*#+(). -" }.take(64); faxQueued = false },
                                 Modifier.fillMaxWidth(),
                                 label = { Text(stringResource(R.string.ps_fax_number)) },
                                 singleLine = true,
                                 enabled = !busy,
                                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
                             )
-                            TextButton(enabled = !busy, onClick = { faxPicker.launch("application/pdf") }) {
-                                Text(if (faxDocumentName.isEmpty()) stringResource(R.string.ps_choose_fax_file) else faxDocumentName)
+                            TextButton(enabled = !busy, onClick = { faxPicker.launch(arrayOf("application/pdf", "image/tiff")) }) {
+                                Text(faxDocumentName.ifEmpty { stringResource(R.string.ps_choose_fax_file) })
                             }
                             PageButton(
                                 stringResource(R.string.ps_send_fax),
-                                enabled = !busy && faxNumber.isNotBlank() && faxDocument != null,
+                                enabled = !busy && faxDialString(faxNumber) != null && faxDocument != null,
                             ) {
-                                val box = faxes.firstOrNull()
                                 val document = faxDocument
-                                if (box != null && document != null) {
+                                if (document != null) {
                                     scope.launch {
                                         busy = true
                                         val reply = withContext(Dispatchers.IO) { PbxClient.sendFax(context, box.uuid, faxNumber, document) }
                                         busy = false
                                         when (reply) {
-                                            is PbxReply.Ok -> { error = null; faxNumber = ""; faxDocument = null; faxDocumentName = ""; reload++ }
+                                            is PbxReply.Ok -> { error = null; faxNumber = ""; faxDocument = null; faxQueued = true; reload++ }
                                             is PbxReply.Err -> error = reply.error
                                         }
                                     }
                                 }
                             }
+                            if (faxQueued) Text(stringResource(R.string.ps_fax_queued), fontSize = 13.sp, color = TextSecondary)
                         }
                     }
                 }

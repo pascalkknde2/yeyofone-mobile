@@ -63,4 +63,13 @@
     <string name="ps_empty_queues_title">Keine Warteschlangen</string>
     <string name="ps_empty_fax_title">Keine Faxe</string>
     <string name="ps_empty_hot_desk_title">Keine Nebenstellen</string>
+    <string name="ps_send_fax">Fax senden</string>
+    <string name="ps_fax_number">Faxnummer des Empfängers</string>
+    <string name="ps_choose_fax_file">PDF oder TIFF wählen</string>
+    <string name="ps_fax_send_from">Senden von</string>
+    <string name="ps_fax_queued">Fax in die Warteschlange der Telefonanlage gestellt.</string>
+    <string name="ps_err_fax_number">Geben Sie eine gültige Faxnummer ein.</string>
+    <string name="ps_err_fax_type">Wählen Sie eine PDF- oder TIFF-Datei.</string>
+    <string name="ps_err_fax_size">Die Datei ist zu groß. Höchstens 20 MB.</string>
+    <string name="ps_err_fax_convert">Die PBX konnte dieses Dokument nicht umwandeln.</string>
 </resources>

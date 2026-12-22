@@ -66,4 +66,10 @@
     <string name="ps_empty_queues_title">No call queues</string>
     <string name="ps_empty_fax_title">No faxes</string>
     <string name="ps_empty_hot_desk_title">No extensions</string>
+    <string name="ps_fax_send_from">Send from</string>
+    <string name="ps_fax_queued">Fax queued on your phone system.</string>
+    <string name="ps_err_fax_number">Enter a valid fax number.</string>
+    <string name="ps_err_fax_type">Choose a PDF or TIFF file.</string>
+    <string name="ps_err_fax_size">The file is too large. The limit is 20 MB.</string>
+    <string name="ps_err_fax_convert">The PBX couldn\'t convert this document.</string>
 </resources>
