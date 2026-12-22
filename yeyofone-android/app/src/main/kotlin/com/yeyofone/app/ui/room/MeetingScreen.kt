@@ -174,11 +174,14 @@ private fun Participant.toPerson(self: Boolean, guest: String, hand: Boolean, an
 
 /** A video meeting room: the pass comes from the PBX add-on, the media goes through LiveKit. */
 @Composable
-fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
+fun MeetingScreen(myName: String = "", start: com.yeyofone.app.MeetingStart = com.yeyofone.app.MeetingStart(), onClose: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf("") }
+    // Whether the camera and microphone start on, as chosen before joining.
+    var startCamera by remember { mutableStateOf(true) }
+    var startMic by remember { mutableStateOf(true) }
     var room by remember { mutableStateOf<Room?>(null) }
     var joined by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf(false) }
@@ -299,8 +302,8 @@ fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
                 if (myAnnounced != null) next.localParticipant.publishData(myAnnounced.toByteArray(), DataPublishReliability.RELIABLE, "name")
                 notes = meetingClipNotes(context.getSharedPreferences("yeyofone_meeting", Context.MODE_PRIVATE).getString(meetingNotesKey(name), "").orEmpty())
                 // Join even without a camera or microphone.
-                if (context.has(Manifest.permission.RECORD_AUDIO)) next.localParticipant.setMicrophoneEnabled(true)
-                if (context.has(Manifest.permission.CAMERA)) next.localParticipant.setCameraEnabled(true)
+                if (startMic && context.has(Manifest.permission.RECORD_AUDIO)) next.localParticipant.setMicrophoneEnabled(true)
+                if (startCamera && context.has(Manifest.permission.CAMERA)) next.localParticipant.setCameraEnabled(true)
                 if (!context.has(Manifest.permission.RECORD_AUDIO) || !context.has(Manifest.permission.CAMERA)) error = R.string.meeting_allow
                 changes++
             } catch (cancel: CancellationException) {
@@ -453,20 +456,19 @@ fun MeetingScreen(myName: String = "", onClose: () -> Unit) {
                 }
             } else {
                 TopBar(title = stringResource(R.string.meeting_title), subtitle = null, onBack = onClose)
-                error?.let { Text(stringResource(it), color = AccentRed, fontSize = 13.sp) }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(40) },
-                    label = { Text(stringResource(R.string.meeting_room_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                MeetingSetupContent(
+                    myName = myName,
+                    start = start,
+                    joining = joining,
+                    error = error,
+                    onJoin = { room, camera, mic ->
+                        name = room
+                        startCamera = camera
+                        startMic = mic
+                        permissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+                    },
+                    modifier = Modifier.weight(1f),
                 )
-                Text(stringResource(R.string.meeting_room_hint), color = TextSecondary, fontSize = 13.sp)
-                Button(
-                    onClick = { permissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
-                    enabled = validRoomName(name) && !joining,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.meeting_join)) }
             }
         }
     }

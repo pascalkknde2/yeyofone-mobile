@@ -134,3 +134,65 @@ class PbxModelsTest {
         assertEquals("short", meetingClipNotes("short"))
     }
 }
+
+class MeetingSetupTest {
+    private fun meeting(id: String, start: Long, created: Long = 0) = PbxScheduledMeeting(id, "t", "r", start, created, emptyList(), emptyList(), "", "", false)
+
+    @Test
+    fun `a link round-trips to its room and a plain name works too`() {
+        org.junit.Assert.assertEquals("yeyofone://meeting/sales%20team", meetingLink(" Sales Team "))
+        org.junit.Assert.assertEquals("sales team", meetingRoomFromLink(meetingLink("Sales Team")))
+        org.junit.Assert.assertEquals("standup-1", meetingRoomFromLink("  Standup-1 "))
+        org.junit.Assert.assertEquals("ok", meetingRoomFromLink("yeyofone://meeting/ok?x=1"))
+        for (bad in listOf("", "yeyofone://meeting/", "yeyofone://meeting/%E0%A4%A", "a/b", "https://x.test/y")) {
+            org.junit.Assert.assertNull(bad, meetingRoomFromLink(bad))
+        }
+    }
+
+    @Test
+    fun `a new room is valid and readable`() {
+        val room = newMeetingRoom("Weekly sync — Q1!", java.util.Random(1))
+        org.junit.Assert.assertTrue(room, Regex("^weekly-sync-q1-[a-z2-9]{4}$").matches(room))
+        org.junit.Assert.assertTrue(validRoomName(room))
+        org.junit.Assert.assertTrue(newMeetingRoom("", java.util.Random(1)).startsWith("meeting-"))
+        org.junit.Assert.assertTrue(validRoomName(newMeetingRoom("é".repeat(80))))
+    }
+
+    @Test
+    fun `email addresses are checked simply`() {
+        for (ok in listOf("a@b.co", "tim.martin+x@mail.example.org")) org.junit.Assert.assertTrue(ok, validMeetingEmail(ok))
+        for (bad in listOf("", "a@b", "@b.co", "a b@c.co", "a@b.co,c@d.co", "<a@b.co>", "a@b.")) org.junit.Assert.assertFalse(bad, validMeetingEmail(bad))
+    }
+
+    @Test
+    fun `colleagues and meetings from the PBX drop anything malformed`() {
+        val people = parsePbxColleagues(
+            org.json.JSONArray("""[{"extension":"1001","name":"Sam · 1001"},{"extension":"bad one"},5,null]"""),
+        )
+        org.junit.Assert.assertEquals(listOf(PbxColleague("1001", "Sam")), people)
+        org.junit.Assert.assertEquals(emptyList<PbxColleague>(), parsePbxColleagues("nope"))
+        val ok = """{"id":"0123456789abcdef","title":"Sync","room":"sync-ab12","start":5,"created":1,"invited":["1001"],"guests":[],"host":"Pat · 1002","hostExtension":"1002","mine":true}"""
+        val list = parsePbxMeetings(org.json.JSONArray("[$ok,${ok.replace("0123456789abcdef", "short")},${ok.replace("sync-ab12", "-x")}]"))
+        org.junit.Assert.assertEquals(1, list.size)
+        org.junit.Assert.assertEquals("Pat", list[0].host)
+        org.junit.Assert.assertTrue(list[0].mine)
+    }
+
+    @Test
+    fun `the list shows live and coming meetings soonest first`() {
+        val now = 1_000_000L
+        val list = listOf(
+            meeting("a", now + 7200), meeting("b", now + 60), meeting("c", 0, now - 600),
+            meeting("d", 0, now - 4 * 3600), meeting("e", now - 2 * 3600),
+        )
+        org.junit.Assert.assertEquals(listOf("c", "b", "a"), upcomingMeetings(list, now).map { it.id })
+    }
+
+    @Test
+    fun `the invitation names the link and the room`() {
+        val text = meetingInvitationText("Sync", "sync-ab12", 0, "Pat", "")
+        org.junit.Assert.assertTrue(text.contains("Pat invites you to: Sync"))
+        org.junit.Assert.assertTrue(text.contains("yeyofone://meeting/sync-ab12"))
+        org.junit.Assert.assertTrue(meetingInvitationText("Sync", "r", 5, "", "Mon 22 Dec, 15:30").contains("Mon 22 Dec, 15:30"))
+    }
+}

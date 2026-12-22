@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.automirrored.filled.CallMissed
 import androidx.compose.material.icons.filled.PhoneForwarded
 import androidx.compose.material3.HorizontalDivider
@@ -89,6 +90,7 @@ fun MainScreen(
     forwardingDestination: String? = null,
     doNotDisturb: Boolean = false,
     onToggleDoNotDisturb: () -> Unit = {},
+    onMeetings: () -> Unit = {},
 ) {
     Scaffold(
         containerColor = Color.Transparent,
@@ -119,7 +121,10 @@ fun MainScreen(
                 }
             }
             item {
-                SearchBar(onKeypad, Modifier.padding(horizontal = 20.dp))
+                Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SearchBar(onKeypad, Modifier.weight(1f))
+                    MeetingsButton(onMeetings)
+                }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -243,6 +248,16 @@ private fun AccountStatusCard(account: SipAccount?, doNotDisturb: Boolean, onTog
             }
         }
     }
+}
+
+/** Video meetings, beside the search bar: start one, schedule one, or join one that is coming up. */
+@Composable
+private fun MeetingsButton(onClick: () -> Unit) {
+    Box(
+        Modifier.size(52.dp).clip(RoundedCornerShape(20.dp)).background(AccentBlue)
+            .clickable(onClickLabel = stringResource(R.string.meeting_title), onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Outlined.Videocam, stringResource(R.string.meeting_title), tint = Color.White, modifier = Modifier.size(26.dp)) }
 }
 
 @Composable
