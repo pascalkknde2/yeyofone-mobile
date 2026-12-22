@@ -255,23 +255,26 @@ struct CallTray<Content: View>: View {
 /// Back arrow + bold title, used by settings sub-pages.
 struct BackHeader: View {
     let title: LocalizedStringKey
+    /// The frosted round button some pages use over the artwork.
+    var glass = false
     let onBack: () -> Void
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: glass ? 10 : 4) {
             Button(action: onBack) {
                 Image(systemName: "arrow.left")
                     .appFont(size: 18, weight: .semibold)
                     .foregroundStyle(Palette.textPrimary)
-                    .frame(width: 44, height: 44)
+                    .frame(width: glass ? 40 : 44, height: glass ? 40 : 44)
+                    .background(glass ? Palette.glass.opacity(0.6) : Color.clear, in: Circle())
             }
             .accessibilityLabel("Back")
             Text(title)
-                .appFont(size: 20, weight: .bold)
+                .appFont(size: glass ? 22 : 20, weight: .bold)
                 .foregroundStyle(Palette.textPrimary)
             Spacer()
         }
-        .padding(.leading, 8)
+        .padding(.leading, glass ? 16 : 8)
         .padding(.trailing, 20)
         .padding(.vertical, 6)
     }

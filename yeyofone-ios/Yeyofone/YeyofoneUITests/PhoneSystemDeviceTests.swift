@@ -45,17 +45,17 @@ final class PhoneSystemDeviceTests: XCTestCase {
         guard connected else { attach("connect-failed"); XCTFail("did not connect"); return }
         Thread.sleep(forTimeInterval: 4)
         attach("voicemail")
-        print("PBX VOICEMAIL_BUTTONS \(app.buttons.allElementsBoundByIndex.map(\.label).filter { ["Play", "Stop", "Mark heard", "Mark unheard", "Delete"].contains($0) })")
+        print("PBX VOICEMAIL_BUTTONS \(app.buttons.allElementsBoundByIndex.map(\.label).filter { ["Play", "Pause", "Mark heard", "Mark unheard", "Delete"].contains($0) })")
 
-        // Play the first message, check it flips to Stop, then restore its heard state.
+        // Play the first message, check it flips to Pause, then restore its heard state.
         let wasUnheard = app.buttons["Mark heard"].firstMatch.exists
         let play = app.buttons["Play"].firstMatch
         if play.exists {
             play.tap()
-            let playing = app.buttons["Stop"].firstMatch.waitForExistence(timeout: 20)
+            let playing = app.buttons["Pause"].firstMatch.waitForExistence(timeout: 20)
             print("PBX PLAYING \(playing)")
             attach("playing")
-            if playing { app.buttons["Stop"].firstMatch.tap() }
+            if playing { app.buttons["Pause"].firstMatch.tap() }
             Thread.sleep(forTimeInterval: 3)
             if wasUnheard, app.buttons["Mark unheard"].firstMatch.waitForExistence(timeout: 10) {
                 app.buttons["Mark unheard"].firstMatch.tap()
@@ -71,7 +71,8 @@ final class PhoneSystemDeviceTests: XCTestCase {
             attach(tab)
         }
 
-        app.buttons["Voicemail"].tap()
+        // The tab's label carries the message count.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voicemail'")).firstMatch.tap()
         app.buttons["Disconnect"].tap()
         print("PBX DISCONNECTED \(app.buttons["Connect"].waitForExistence(timeout: 10))")
     }
