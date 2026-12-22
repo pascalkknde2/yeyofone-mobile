@@ -27,13 +27,13 @@ The decision this task waited for was made and built: remote video meetings are 
 
 **Membership is authenticated.** The app asks the PBX add-on for a 10-minute pass (`meeting_token`). The add-on checks the user's FusionPBX API key and that an extension is assigned to them, and scopes rooms to the user's own domain. No pass, no join.
 
-**Built and merged** (PRs #237–#256 and #243–#251 in between; see `git log` for each):
+**Built and merged** (PRs #237 to #256; `git log` lists each):
 
 - Remote audio and video on Mac, Android and iOS, with names announced over the data channel
-- Chat, raise hand, reactions (Mac sends, phones show), private notes, and screen share (native macOS capture on the Mac; phones view, Android can share)
+- Chat, raise hand, reactions (Mac), private notes, and screen share (native macOS capture on the Mac; phones view, Android can share)
 - Recording on the Mac, with a "someone is recording" notice on the phones
 - A set-up window on all three: choose colleagues from the PBX, invite by email, schedule for later, copy or share a link, an Upcoming list, and a Meetings card on the home page
-- The old sample-people preview is no longer reachable from the app; `ConferenceRoom.tsx` now only supplies the room icons
+- The sample-people preview is gone from the meeting flow: the meetings screen no longer uses `ConferenceRoom.tsx` except for its room icons
 
 **Evidence:** on 2026-12-20 the Mac, a Samsung and an iPhone joined the same room on the real PBX; video and two-way sound were confirmed by the product owner on the Mac and Samsung, and the recording notice was confirmed on the Samsung and iPhone on 2026-12-21. Unit and build checks ran in CI for each PR. The scheduling add-on actions are checked against stand-ins (`pbx/check-meetings.py`, 27 checks), not yet on the real PBX.
 
