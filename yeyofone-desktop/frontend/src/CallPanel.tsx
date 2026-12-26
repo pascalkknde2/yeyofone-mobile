@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CallControlIcon } from "./CallControlIcon";
 import { CallIcon } from "./CallIcon";
 import "./call-screen.css";
+import { useAiStatus } from "./AiSettings";
+import { assistantKey, setAssistant, useAssistantCalls } from "./aiAssistant";
 import { useLanguage } from "./i18n";
 import { callLabel, reasonLabel, callTime } from "./calls";
 import { callGroup, callName, initials, otherCall } from "./callGroup";
@@ -12,12 +14,14 @@ import type { Account } from "./useAccounts";
 import type { CallStatus as Call } from "./calls";
 import { ConferenceView, type ConferencePerson } from "./ConferenceView";
 import { useConferenceState } from "./conferenceStore";
+const PAD = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
 type CallRequest = (
   action: string,
   extra?: Record<string, unknown>,
 ) => Promise<boolean>;
-// "consult" is the Add call form (it starts a consultation call).
-type Tool = "transfer" | "consult" | "keypad";
+// "consult" is the Add call form and "attended" the Consult transfer form; both
+// start a consultation call.
+type Tool = "transfer" | "attended" | "consult" | "keypad";
 
 type Props = {
   session: Call;
@@ -144,15 +148,27 @@ export function CallPanel({
     setMoreOpen(false);
     setTool((current) => (current === next ? null : next));
   }
-  async function submitDestination() {
-    const ok = await onRequest(
-      tool === "consult" ? "consult_start" : "transfer",
-      {
-        id: main.id,
-        destination: destination.trim(),
-        ...(tool === "consult" ? { consultId: crypto.randomUUID() } : {}),
-      },
-    );
+  const assistedCalls = useAssistantCalls();
+  const assisted = assistedCalls.has(assistantKey(main));
+  const { status: ai } = useAiStatus();
+  const aiReady =
+    !!ai?.hasKey &&
+    ai.transcriptionAvailable &&
+    ai.models.some((m) => m.id === ai.settings.whisperModel && m.installed);
+  async function toggleAssistant() {
+    setMoreOpen(false);
+    const key = assistantKey(main);
+    if (assisted) return setAssistant(key, false);
+    if (main.recording || (await onRequest("record_start", { id: main.id })))
+      setAssistant(key, true);
+  }
+  async function submitDestination(consult = tool !== "transfer") {
+    if (disabled || !connected || !destination.trim()) return;
+    const ok = await onRequest(consult ? "consult_start" : "transfer", {
+      id: main.id,
+      destination: destination.trim(),
+      ...(consult ? { consultId: crypto.randomUUID() } : {}),
+    });
     if (ok) {
       setTool(null);
       setDestination("");
@@ -162,17 +178,41 @@ export function CallPanel({
     if (await onRequest("dtmf", { id: talking.id, digits: digit }))
       setDigits((current) => (current + digit).slice(-32));
   }
+  // The number being dialled for a transfer or an added call. It is filled from
+  // the keypad on screen, the keyboard or a paste, not from a text field.
+  const dialling = !ended && tool !== null && tool !== "keypad";
+  const addToDestination = (text: string) =>
+    setDestination((current) => (current + text).slice(0, 512));
+  const eraseDigit = () => setDestination((current) => current.slice(0, -1));
+  const focusNumber = useRef((node: HTMLOutputElement | null) =>
+    node?.focus(),
+  ).current;
   // Keyboard shortcuts while the call screen is open: M mute, H hold,
-  // K keypad, and digits / * / # send keypad tones.
+  // K keypad, and digits / * / # send keypad tones. While a number is being
+  // dialled, the keys fill it in instead.
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e) => {
-    if (ended || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (ended || e.metaKey || e.ctrlKey || e.altKey) return;
     if (
       (e.target as HTMLElement)?.closest?.(
         "input, textarea, select, [role='menu']",
       )
     )
       return;
+    if (dialling) {
+      if (/^[0-9*#+]$/.test(e.key)) addToDestination(e.key);
+      else if (e.key === "Backspace") eraseDigit();
+      else if (e.key === "Escape") setTool(null);
+      else if (
+        e.key === "Enter" &&
+        !(e.target as HTMLElement)?.closest?.("button")
+      )
+        void submitDestination();
+      else return;
+      e.preventDefault();
+      return;
+    }
+    if (e.repeat) return;
     const key = e.key.toLowerCase();
     const canTalk = !disabled && connected && !talking.held;
     if (key === "m" && !disabled && connected) {
@@ -198,6 +238,19 @@ export function CallPanel({
     const handler = (e: KeyboardEvent) => onKey.current(e);
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
+  }, []);
+  const onPaste = useRef<(e: ClipboardEvent) => void>(() => {});
+  onPaste.current = (e) => {
+    if (!dialling) return;
+    const text = e.clipboardData?.getData("text").trim();
+    if (!text) return;
+    e.preventDefault();
+    addToDestination(text);
+  };
+  useEffect(() => {
+    const handler = (e: ClipboardEvent) => onPaste.current(e);
+    window.addEventListener("paste", handler);
+    return () => window.removeEventListener("paste", handler);
   }, []);
   async function forEachCall(
     action: string,
@@ -283,6 +336,9 @@ export function CallPanel({
               {main.recording && (
                 <span className="call-screen__rec">● {t("Recording")}</span>
               )}
+              {assisted && !ended && (
+                <span className="call-screen__ai">{t("AI notes on")}</span>
+              )}
             </p>
             {main.reason && (
               <p className="call-screen__note">
@@ -353,6 +409,22 @@ export function CallPanel({
                 className="call-screen__merge"
                 disabled={disabled || group.active.state !== "connected"}
                 onClick={() =>
+                  void onRequest("consult_complete", {
+                    id: group.held.id,
+                    consultId: group.active.id,
+                  })
+                }
+              >
+                <CallControlIcon name="complete" />
+                {t("Complete transfer")}
+              </button>
+            )}
+            {group.kind === "consult" && (
+              <button
+                type="button"
+                className="call-screen__merge call-screen__merge--secondary"
+                disabled={disabled || group.active.state !== "connected"}
+                onClick={() =>
                   void onRequest("consult_merge", {
                     id: group.held.id,
                     consultId: group.active.id,
@@ -416,7 +488,8 @@ export function CallPanel({
       )}
 
       {!ended &&
-        (tool === "transfer" || tool === "consult") &&
+        tool !== null &&
+        tool !== "keypad" &&
         group.kind === "single" && (
           <form
             className="call-screen__tool"
@@ -425,32 +498,33 @@ export function CallPanel({
               void submitDestination();
             }}
           >
-            <label htmlFor={inputId}>
-              {t(tool === "consult" ? "Add call" : "Transfer")}
+            <label htmlFor={inputId} className="call-screen__tool-title">
+              {t(
+                tool === "consult"
+                  ? "Add call"
+                  : tool === "attended"
+                    ? "Consult transfer"
+                    : "Transfer",
+              )}
             </label>
-            {recent.length > 0 && (
-              <datalist id={`${inputId}-recent`}>
-                {recent.map((number) => (
-                  <option key={number} value={number} />
-                ))}
-              </datalist>
-            )}
-            <div className="call-screen__destination">
-              <input
+            <div className="call-screen__number-row">
+              <output
                 id={inputId}
-                autoFocus
-                value={destination}
-                placeholder={t("Extension or SIP address")}
-                maxLength={512}
-                disabled={disabled}
-                list={recent.length ? `${inputId}-recent` : undefined}
-                onChange={(e) => setDestination(e.target.value)}
-              />
-              <button
-                type="submit"
-                disabled={disabled || !destination.trim() || !connected}
+                ref={focusNumber}
+                tabIndex={0}
+                className={`call-screen__dialled${destination ? "" : " is-empty"}`}
               >
-                {t(tool === "consult" ? "Call" : "Transfer")}
+                {destination || t("Extension or SIP address")}
+              </output>
+              <button
+                type="button"
+                className="call-screen__icon"
+                aria-label={t("Erase")}
+                title={t("Erase")}
+                disabled={!destination}
+                onClick={eraseDigit}
+              >
+                <CallIcon name="erase" />
               </button>
               <button
                 type="button"
@@ -462,7 +536,50 @@ export function CallPanel({
                 <CallIcon name="close" />
               </button>
             </div>
-            {tool === "consult" && (
+            {recent.length > 0 && (
+              <div className="call-screen__recent">
+                {recent.slice(0, 4).map((number) => (
+                  <button
+                    key={number}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setDestination(number)}
+                  >
+                    {number}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="call-screen__keypad">
+              {PAD.map((digit) => (
+                <button
+                  key={digit}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => addToDestination(digit)}
+                >
+                  {digit}
+                </button>
+              ))}
+            </div>
+            <div className="call-screen__destination">
+              <button
+                type="submit"
+                disabled={disabled || !destination.trim() || !connected}
+              >
+                {t(tool === "transfer" ? "Transfer" : "Call")}
+              </button>
+              {tool === "transfer" && (
+                <button
+                  type="button"
+                  disabled={disabled || !destination.trim() || !connected}
+                  onClick={() => void submitDestination(true)}
+                >
+                  {t("Consult first")}
+                </button>
+              )}
+            </div>
+            {tool !== "transfer" && (
               <small>
                 {t("The current call waits on hold while you call.")}
               </small>
@@ -476,18 +593,16 @@ export function CallPanel({
             {digits || " "}
           </output>
           <div className="call-screen__keypad">
-            {["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map(
-              (digit) => (
-                <button
-                  key={digit}
-                  type="button"
-                  disabled={disabled || !connected || talking.held}
-                  onClick={() => void sendDigit(digit)}
-                >
-                  {digit}
-                </button>
-              ),
-            )}
+            {PAD.map((digit) => (
+              <button
+                key={digit}
+                type="button"
+                disabled={disabled || !connected || talking.held}
+                onClick={() => void sendDigit(digit)}
+              >
+                {digit}
+              </button>
+            ))}
           </div>
         </section>
       )}
@@ -539,12 +654,22 @@ export function CallPanel({
           >
             <AddCallIcon />
           </Control>
+          {group.kind === "single" && (
+            <Control
+              label="Transfer"
+              pressed={tool === "transfer"}
+              disabled={disabled || !connected || !!other}
+              onClick={() => toggle("transfer")}
+            >
+              <CallControlIcon name="transfer" />
+            </Control>
+          )}
           <div className="call-screen__more" ref={moreBox}>
             <Control
               label="More"
               pressed={moreOpen}
               buttonRef={moreButton}
-              disabled={callsBusy || !callsAvailable || group.kind === "merged"}
+              disabled={callsBusy || !callsAvailable || group.kind !== "single"}
               popup
               onClick={() => setMoreOpen(!moreOpen)}
             >
@@ -568,28 +693,38 @@ export function CallPanel({
                   <button
                     role="menuitem"
                     autoFocus
-                    disabled={disabled || !connected}
-                    onClick={() => toggle("transfer")}
+                    disabled={disabled || !connected || !!other}
+                    onClick={() => toggle("attended")}
                   >
-                    <CallControlIcon name="transfer" />
-                    {t("Transfer")}
+                    <CallControlIcon name="consult" />
+                    {t("Consult transfer")}
                   </button>
                 )}
-                {group.kind === "consult" && (
+                {group.kind === "single" && (
                   <button
                     role="menuitem"
-                    autoFocus
-                    disabled={disabled || group.active.state !== "connected"}
-                    onClick={() => {
-                      setMoreOpen(false);
-                      void onRequest("consult_complete", {
-                        id: group.held.id,
-                        consultId: group.active.id,
-                      });
-                    }}
+                    disabled={
+                      !assisted &&
+                      (!aiReady ||
+                        disabled ||
+                        !connected ||
+                        (!main.recording && main.held))
+                    }
+                    onClick={() => void toggleAssistant()}
                   >
-                    <CallControlIcon name="complete" />
-                    {`${t("Transfer to")} ${callName(group.active)}`}
+                    <SparklesIcon />
+                    <span>
+                      {t(assisted ? "Stop AI assistant" : "AI assistant")}
+                      <small>
+                        {t(
+                          assisted
+                            ? "Notes will be ready when the call ends"
+                            : ai && !aiReady
+                              ? "Set it up in Settings › AI assistant"
+                              : "Transcript, summary and follow-ups after the call",
+                        )}
+                      </small>
+                    </span>
                   </button>
                 )}
                 {group.kind === "single" && (
@@ -703,6 +838,24 @@ function AddCallIcon() {
       <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
       <path d="M19 2v6" />
       <path d="M16 5h6" />
+    </svg>
+  );
+}
+function SparklesIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+      <path d="M19 15v6M16 18h6" />
     </svg>
   );
 }

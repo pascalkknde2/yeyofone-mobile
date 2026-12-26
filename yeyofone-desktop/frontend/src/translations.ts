@@ -1505,6 +1505,41 @@ export const translations: Record<
     es: "Transferir a",
     de: "Weiterleiten an",
   },
+  "Consult first": {
+    fr: "Consulter d’abord",
+    es: "Consultar primero",
+    de: "Erst rückfragen",
+  },
+  "Stop AI assistant": {
+    fr: "Arrêter l’assistant IA",
+    es: "Detener asistente de IA",
+    de: "KI-Assistent stoppen",
+  },
+  "AI notes on": {
+    fr: "Notes IA activées",
+    es: "Notas de IA activadas",
+    de: "KI-Notizen an",
+  },
+  "Notes will be ready when the call ends": {
+    fr: "Les notes seront prêtes à la fin de l’appel",
+    es: "Las notas estarán listas al terminar la llamada",
+    de: "Die Notizen sind nach dem Anruf fertig",
+  },
+  "Set it up in Settings › AI assistant": {
+    fr: "À configurer dans Réglages › Assistant IA",
+    es: "Configúralo en Ajustes › Asistente de IA",
+    de: "In Einstellungen › KI-Assistent einrichten",
+  },
+  "Transcript, summary and follow-ups after the call": {
+    fr: "Transcription, résumé et suivis après l’appel",
+    es: "Transcripción, resumen y seguimiento tras la llamada",
+    de: "Transkript, Zusammenfassung und Aufgaben nach dem Anruf",
+  },
+  Erase: {
+    fr: "Effacer",
+    es: "Borrar",
+    de: "Löschen",
+  },
   More: {
     fr: "Plus",
     es: "Más",
