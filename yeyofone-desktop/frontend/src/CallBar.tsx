@@ -148,19 +148,34 @@ export function CallBar({
           </BarButton>
         )}
         {group.kind === "consult" ? (
-          <BarButton
-            label="Merge calls"
-            tone="merge"
-            disabled={disabled || group.active.state !== "connected"}
-            onClick={() =>
-              void request("consult_merge", {
-                id: group.held.id,
-                consultId: group.active.id,
-              })
-            }
-          >
-            <CallControlIcon name="consult" />
-          </BarButton>
+          <>
+            <BarButton
+              label="Complete transfer"
+              tone="merge"
+              disabled={disabled || group.active.state !== "connected"}
+              onClick={() =>
+                void request("consult_complete", {
+                  id: group.held.id,
+                  consultId: group.active.id,
+                })
+              }
+            >
+              <CallControlIcon name="complete" />
+            </BarButton>
+            <BarButton
+              label="Merge calls"
+              tone="merge"
+              disabled={disabled || group.active.state !== "connected"}
+              onClick={() =>
+                void request("consult_merge", {
+                  id: group.held.id,
+                  consultId: group.active.id,
+                })
+              }
+            >
+              <CallControlIcon name="consult" />
+            </BarButton>
+          </>
         ) : (
           <>
             <BarButton
