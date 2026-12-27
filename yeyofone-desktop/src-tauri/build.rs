@@ -8,6 +8,7 @@ fn main() {
             "calls_command",
             "handoff_command",
             "conference_command",
+            "audio_command",
             "call_history_command",
             "recording_file_command",
             "recording_cloud_command",

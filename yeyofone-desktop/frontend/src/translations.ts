@@ -1540,6 +1540,26 @@ export const translations: Record<
     es: "Borrar",
     de: "Löschen",
   },
+  "Microphone": {
+    fr: "Microphone",
+    es: "Micrófono",
+    de: "Mikrofon",
+  },
+  "System default": {
+    fr: "Réglage du système",
+    es: "Predeterminado del sistema",
+    de: "Systemstandard",
+  },
+  "not connected": {
+    fr: "non connecté",
+    es: "no conectado",
+    de: "nicht verbunden",
+  },
+  "Used for calls and the ringtone. If the device is not connected, the system default is used.": {
+    fr: "Utilisé pour les appels et la sonnerie. Si l’appareil n’est pas connecté, celui du système est utilisé.",
+    es: "Se usa para las llamadas y el tono. Si el dispositivo no está conectado, se usa el del sistema.",
+    de: "Für Anrufe und Klingelton. Ist das Gerät nicht verbunden, wird das Systemgerät verwendet.",
+  },
   More: {
     fr: "Plus",
     es: "Más",

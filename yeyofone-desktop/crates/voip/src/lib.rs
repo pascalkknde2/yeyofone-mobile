@@ -79,6 +79,10 @@ enum Operation {
     TakeOver(String, String),
     /// Allow a second incoming call to ring during a call.
     CallWaiting(bool),
+    /// List the sound devices.
+    AudioDevices,
+    /// Use this microphone and speaker (empty: system default).
+    SelectAudio(String, String),
     /// The device's network changed: re-register and move live calls to the new address.
     NetworkChanged,
 }
@@ -89,6 +93,14 @@ enum Reply {
     Handoffs(Vec<yeyofone_application::handoff::HandoffOffer>),
     Peers(Vec<PeerMessage>),
     Levels(Vec<(String, i32)>),
+    Audio(Vec<AudioDevice>),
+}
+/// A sound device that can be used for calls.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AudioDevice {
+    pub name: String,
+    pub input: bool,
+    pub output: bool,
 }
 /// A conference message from another extension.
 #[derive(Clone, Debug)]
@@ -209,6 +221,20 @@ impl PjsipEngine {
     /// Turns call waiting on or off. Off, a second caller during a call gets Busy.
     pub fn set_call_waiting(&self, enabled: bool) -> Result<(), EngineError> {
         match self.request(Operation::CallWaiting(enabled))? {
+            Reply::Peers(_) => Ok(()),
+            _ => Err(EngineError::Unavailable),
+        }
+    }
+    /// The microphones and speakers calls can use.
+    pub fn audio_devices(&self) -> Result<Vec<AudioDevice>, EngineError> {
+        match self.request(Operation::AudioDevices)? {
+            Reply::Audio(devices) => Ok(devices),
+            _ => Err(EngineError::Unavailable),
+        }
+    }
+    /// Picks the microphone and speaker for calls; an empty name means the system default.
+    pub fn select_audio(&self, input: &str, output: &str) -> Result<(), EngineError> {
+        match self.request(Operation::SelectAudio(input.into(), output.into()))? {
             Reply::Peers(_) => Ok(()),
             _ => Err(EngineError::Unavailable),
         }
@@ -424,6 +450,8 @@ struct Owner {
     peers: std::collections::VecDeque<PeerMessage>,
     /// Whether a second incoming call may ring during a call; applied after every engine start.
     call_waiting: bool,
+    /// The chosen microphone and speaker; applied after every engine start.
+    audio: (String, String),
 }
 impl Owner {
     fn transition(&mut self, next: EngineState) -> Result<(), EngineError> {
@@ -468,6 +496,7 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
         handoffs: handoff::Handoffs::new(),
         peers: std::collections::VecDeque::new(),
         call_waiting: true,
+        audio: Default::default(),
     };
     loop {
         match receiver.recv_timeout(Duration::from_millis(20)) {
@@ -486,6 +515,9 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                                         owner.registrations = Registrations::new();
                                         native
                                             .set_call_waiting(owner.call_waiting)
+                                            .map_err(EngineError::Native)?;
+                                        native
+                                            .select_audio(&owner.audio.0, &owner.audio.1)
                                             .map_err(EngineError::Native)?;
                                         owner.transition(EngineState::Running)?;
                                         Ok(Reply::Engine(owner.snapshot()))
@@ -538,6 +570,29 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                         } else {
                             Ok(Reply::Peers(Vec::new()))
                         }
+                    }
+                    Operation::AudioDevices => native
+                        .audio_devices()
+                        .map(|devices| {
+                            Reply::Audio(
+                                devices
+                                    .into_iter()
+                                    .map(|(name, inputs, outputs)| AudioDevice {
+                                        name,
+                                        input: inputs > 0,
+                                        output: outputs > 0,
+                                    })
+                                    .collect(),
+                            )
+                        })
+                        .map_err(EngineError::Native),
+                    Operation::SelectAudio(input, output) => {
+                        // Remembered even while stopped; the next start applies it.
+                        owner.audio = (input, output);
+                        native
+                            .select_audio(&owner.audio.0, &owner.audio.1)
+                            .map(|()| Reply::Peers(Vec::new()))
+                            .map_err(EngineError::Native)
                     }
                     Operation::Levels(ids) => {
                         if owner.application.engine() != EngineState::Running {
@@ -1618,6 +1673,19 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(10));
         }
+    }
+    #[test]
+    fn audio_devices_can_be_listed_and_selected() {
+        let _serial = SERIAL.lock().unwrap();
+        let mut native = ffi::Native::create().unwrap();
+        assert!(native.audio_devices().unwrap().is_empty());
+        native.select_audio("Not connected", "").unwrap();
+        native.start(0).unwrap();
+        for (name, ..) in native.audio_devices().unwrap() {
+            assert!(!name.is_empty());
+            native.select_audio(&name, &name).unwrap();
+        }
+        assert!(native.select_audio(&"x".repeat(128), "").is_err());
     }
     #[test]
     fn real_outgoing_busy_cancel_early_media_connect_mute_and_idempotence() {
