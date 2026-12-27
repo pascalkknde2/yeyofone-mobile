@@ -37,6 +37,10 @@ import {
   useApplyCallWaiting,
 } from "./CallWaitingSettings";
 import {
+  AudioDeviceSettings,
+  useApplyAudioDevices,
+} from "./AudioDeviceSettings";
+import {
   CallingFeatures,
   initialRoutingPreview,
   type CallingFeature,
@@ -380,6 +384,7 @@ function App() {
   const { t } = useLanguage();
   const theme = useTheme();
   useApplyCallWaiting();
+  useApplyAudioDevices();
   const { accounts } = useAccounts();
   // The real workspace is what ships. The built-in sample workspace is for working on the
   // design and can only be switched on in a development build.
@@ -1064,6 +1069,7 @@ function App() {
             <AiSettings />
             <PbxSettings />
             <h2>{t("Calls")}</h2>
+            <AudioDeviceSettings />
             <CallWaitingSettings />
             <LaunchAtLogin />
             <h2>{t("Call recording storage")}</h2>

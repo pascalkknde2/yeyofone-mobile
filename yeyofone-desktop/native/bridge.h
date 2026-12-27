@@ -94,6 +94,13 @@ int32_t yv_audio_device(struct YvHandle* handle, int32_t open) YV_NOEXCEPT;
  * SIP transports; each account re-registers and active calls are re-INVITEd with their new
  * contact and media addresses instead of being hung up. Registration updates follow as usual. */
 int32_t yv_handle_ip_change(struct YvHandle* handle) YV_NOEXCEPT;
+/* A sound device the engine can use. */
+struct YvAudioDevice { char name[128]; uint32_t inputs; uint32_t outputs; };
+/* Lists up to `capacity` sound devices; `count` receives how many were written. Empty while stopped. */
+int32_t yv_audio_list(struct YvHandle* handle, struct YvAudioDevice* output, uint32_t capacity, uint32_t* count) YV_NOEXCEPT;
+/* Microphone and speaker to use, by the names yv_audio_list gives. An empty name, or a device that
+ * is not connected, means the system default. Applies to calls already in progress. */
+int32_t yv_audio_select(struct YvHandle* handle, const uint8_t* input, uint32_t input_len, const uint8_t* output, uint32_t output_len) YV_NOEXCEPT;
 /* Local SIP port (1024–65535) for the account with this token, applied when it is added; 0 clears it.
  * Hosts pass the same port on every launch so the account re-registers the same Contact and the
  * PBX replaces its old binding instead of keeping one per launch. A port in use falls back to any. */

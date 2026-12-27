@@ -37,6 +37,20 @@
 #endif
 
 namespace {
+// The devices the user picked; empty means the system default. Only the owner thread touches these.
+std::string preferred_input, preferred_output;
+
+// The index of a connected device with this name, or `fallback`.
+int preferred_id(const std::string& wanted, bool input, int fallback) {
+    if (wanted.empty()) return fallback;
+    for (unsigned i = 0; i < pjmedia_aud_dev_count(); ++i) {
+        pjmedia_aud_dev_info info{};
+        if (pjmedia_aud_dev_get_info(i, &info) == PJ_SUCCESS && wanted == info.name &&
+            (input ? info.input_count : info.output_count)) return static_cast<int>(i);
+    }
+    return fallback;
+}
+
 // Resolve input and output separately: a Bluetooth output need not be the default mic.
 // PJSIP's default indices come from a cached device list, not a live CoreAudio query.
 std::pair<int,int> default_sound_ids() {
@@ -63,6 +77,8 @@ std::pair<int,int> default_sound_ids() {
     ids.first = resolve(kAudioHardwarePropertyDefaultInputDevice, true, ids.first);
     ids.second = resolve(kAudioHardwarePropertyDefaultOutputDevice, false, ids.second);
 #endif
+    ids.first = preferred_id(preferred_input, true, ids.first);
+    ids.second = preferred_id(preferred_output, false, ids.second);
     return ids;
 }
 void open_default_sound() {
@@ -717,6 +733,7 @@ extern "C" int32_t yv_destroy(YvHandle* h) noexcept {
     const int32_t status = dispose(h);
     if (status != 0) return status; // Never delete a potentially live endpoint after failed destruction.
     delete h;
+    preferred_input.clear(); preferred_output.clear();
     occupied.store(false);
     return 0;
 }
@@ -1197,6 +1214,29 @@ extern "C" int32_t yv_audio_device(YvHandle* h,int32_t open) noexcept {
   if(std::none_of(h->calls.begin(),h->calls.end(),[](const auto& x){return x.second->isActive();}))return 0;
   pjsua_set_no_snd_dev();
   open_default_sound();
+  return 0;
+ }catch(const pj::Error&e){return e.status;}catch(...){return -1;}
+}
+extern "C" int32_t yv_audio_list(YvHandle* h,YvAudioDevice* output,uint32_t capacity,uint32_t* count) noexcept {
+ if(auto code=check(h))return code;if(!output||!count)return -6;
+ *count=0;if(!h->running)return 0;
+ try{
+  for(unsigned i=0;i<pjmedia_aud_dev_count()&&*count<capacity;++i){
+   pjmedia_aud_dev_info info{};if(pjmedia_aud_dev_get_info(i,&info)!=PJ_SUCCESS)continue;
+   if(!info.input_count&&!info.output_count)continue;
+   YvAudioDevice device{};std::strncpy(device.name,info.name,sizeof(device.name)-1);
+   device.inputs=info.input_count;device.outputs=info.output_count;output[(*count)++]=device;
+  }
+  return 0;
+ }catch(...){return -1;}
+}
+extern "C" int32_t yv_audio_select(YvHandle* h,const uint8_t* input,uint32_t input_len,const uint8_t* output,uint32_t output_len) noexcept {
+ if(auto code=check(h))return code;
+ if(input_len>127||output_len>127||(input_len&&!input)||(output_len&&!output))return -6;
+ try{
+  preferred_input.assign(input?reinterpret_cast<const char*>(input):"",input_len);
+  preferred_output.assign(output?reinterpret_cast<const char*>(output):"",output_len);
+  if(h->running&&std::any_of(h->calls.begin(),h->calls.end(),[](const auto& x){return x.second->isActive();})&&h->endpoint->audDevManager().sndIsActive())open_default_sound();
   return 0;
  }catch(const pj::Error&e){return e.status;}catch(...){return -1;}
 }

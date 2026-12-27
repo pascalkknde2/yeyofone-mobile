@@ -1,6 +1,13 @@
 //! All unsafe code is confined here. Handles never leave their creating thread.
 use std::{marker::PhantomData, ptr::NonNull, rc::Rc};
 #[repr(C)]
+#[derive(Clone, Copy)]
+pub struct NativeAudioDevice {
+    name: [u8; 128],
+    inputs: u32,
+    outputs: u32,
+}
+#[repr(C)]
 struct Opaque {
     _private: [u8; 0],
 }
@@ -233,6 +240,19 @@ unsafe extern "C" {
     fn yv_network_online() -> i32;
     fn yv_network_signature() -> u64;
     fn yv_handle_ip_change(handle: *mut Opaque) -> i32;
+    fn yv_audio_list(
+        handle: *mut Opaque,
+        output: *mut NativeAudioDevice,
+        capacity: u32,
+        count: *mut u32,
+    ) -> i32;
+    fn yv_audio_select(
+        handle: *mut Opaque,
+        input: *const u8,
+        input_len: u32,
+        output: *const u8,
+        output_len: u32,
+    ) -> i32;
     fn yv_create(output: *mut *mut Opaque) -> i32;
     fn yv_start(handle: *mut Opaque, port: u32) -> i32;
     fn yv_stop(handle: *mut Opaque) -> i32;
@@ -661,6 +681,49 @@ impl Native {
     }
     /// Tells the engine its network changed: it re-registers and moves live calls to the new
     /// address instead of dropping them.
+    /// The sound devices as `(name, input channels, output channels)`; empty while stopped.
+    pub fn audio_devices(&mut self) -> Result<Vec<(String, u32, u32)>, i32> {
+        let mut out = [NativeAudioDevice {
+            name: [0; 128],
+            inputs: 0,
+            outputs: 0,
+        }; 32];
+        let mut count = 0;
+        // SAFETY: live owner-thread handle; the capacity matches the buffer.
+        checked(unsafe {
+            yv_audio_list(
+                self.handle.as_ptr(),
+                out.as_mut_ptr(),
+                out.len() as u32,
+                &mut count,
+            )
+        })?;
+        Ok(out
+            .iter()
+            .take(count as usize)
+            .map(|d| {
+                let end = d.name.iter().position(|&b| b == 0).unwrap_or(d.name.len());
+                (
+                    String::from_utf8_lossy(&d.name[..end]).into_owned(),
+                    d.inputs,
+                    d.outputs,
+                )
+            })
+            .collect())
+    }
+    /// Picks the microphone and speaker by name; empty means the system default.
+    pub fn select_audio(&mut self, input: &str, output: &str) -> Result<(), i32> {
+        // SAFETY: live owner-thread handle; both buffers are valid for their lengths.
+        checked(unsafe {
+            yv_audio_select(
+                self.handle.as_ptr(),
+                input.as_ptr(),
+                input.len() as u32,
+                output.as_ptr(),
+                output.len() as u32,
+            )
+        })
+    }
     pub fn handle_ip_change(&mut self) -> Result<(), i32> {
         // SAFETY: the handle is live and used only from its owner thread (`Rc` marker).
         checked(unsafe { yv_handle_ip_change(self.handle.as_ptr()) })

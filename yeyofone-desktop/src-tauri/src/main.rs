@@ -198,6 +198,7 @@ fn main() {
             calls_command,
             handoff_command,
             conference_command,
+            audio_command,
             call_history_command,
             recording_file_command,
             recording_cloud_command,
@@ -764,6 +765,69 @@ async fn conference_command(
                     ))
                 }
                 _ => Err(invalid(&req.request_id)),
+            }
+        })
+        .await
+        .map_err(|_| yeyofone_ipc::engine_unavailable(request_id.clone()))??;
+        Ok(serde_json::json!({
+            "schemaVersion": 1,
+            "requestId": request_id,
+            "sequence": 0,
+            "data": data,
+        }))
+    }
+    #[cfg(not(feature = "native-voip"))]
+    {
+        Err(yeyofone_ipc::engine_unavailable(req.request_id))
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AudioRequest {
+    schema_version: u8,
+    request_id: String,
+    action: String,
+    input: Option<String>,
+    output: Option<String>,
+}
+
+/// The microphone and speaker used for calls.
+#[tauri::command]
+async fn audio_command(
+    request: serde_json::Value,
+    _runtime: tauri::State<'_, Runtime>,
+) -> Result<serde_json::Value, yeyofone_ipc::IpcError> {
+    let invalid =
+        |id: String| yeyofone_ipc::registration_error(id, yeyofone_ipc::ErrorCode::InvalidRequest);
+    let req: AudioRequest = serde_json::from_value(request).map_err(|_| invalid(String::new()))?;
+    if req.schema_version != 1
+        || req.request_id.is_empty()
+        || req.request_id.len() > 64
+        || [&req.input, &req.output]
+            .iter()
+            .any(|name| name.as_ref().is_some_and(|name| name.len() > 127))
+    {
+        return Err(invalid(req.request_id));
+    }
+    #[cfg(feature = "native-voip")]
+    {
+        let engine = _runtime.engine.clone();
+        let request_id = req.request_id.clone();
+        let data = tauri::async_runtime::spawn_blocking(move || {
+            let fail = |_| yeyofone_ipc::engine_unavailable(req.request_id.clone());
+            match req.action.as_str() {
+                "list" => Ok(serde_json::json!(engine.audio_devices().map_err(fail)?)),
+                "select" => {
+                    engine
+                        .select_audio(
+                            req.input.as_deref().unwrap_or_default(),
+                            req.output.as_deref().unwrap_or_default(),
+                        )
+                        .map_err(fail)?;
+                    Ok(serde_json::json!([]))
+                }
+                _ => Err(invalid(req.request_id.clone())),
             }
         })
         .await

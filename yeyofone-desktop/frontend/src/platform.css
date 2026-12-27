@@ -148,3 +148,14 @@ input[type="search"]::-webkit-search-cancel-button {
     padding-left: 22px;
   }
 }
+
+.audio-device-setting {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+  margin-bottom: 14px;
+}
+.audio-device-setting label {
+  display: grid;
+  gap: 4px;
+}
