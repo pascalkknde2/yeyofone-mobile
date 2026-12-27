@@ -629,6 +629,19 @@ impl Native {
     }
     /// Whether the call's audio is SRTP: `None` until the media stream exists.
     pub fn call_srtp(&mut self, token: u64) -> Option<bool> {
+        match self.call_quality_raw(token)?.srtp_active {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+    /// Round trip and jitter in milliseconds and loss in tenths of a percent, each `None` until
+    /// known; `None` altogether when the call has no audio stream to ask.
+    pub fn call_quality(&mut self, token: u64) -> Option<[Option<i32>; 3]> {
+        let out = self.call_quality_raw(token)?;
+        Some([out.rtt_ms, out.jitter_ms, out.loss_tenths].map(|v| (v >= 0).then_some(v)))
+    }
+    fn call_quality_raw(&mut self, token: u64) -> Option<NativeCallQuality> {
         let mut out = NativeCallQuality {
             rtt_ms: -1,
             jitter_ms: -1,
@@ -638,11 +651,7 @@ impl Native {
         };
         // SAFETY: repr(C) layout matches bridge.h; synchronous same-thread valid output.
         checked(unsafe { yv_call_quality(self.handle.as_ptr(), token, &mut out) }).ok()?;
-        match out.srtp_active {
-            0 => Some(false),
-            1 => Some(true),
-            _ => None,
-        }
+        Some(out)
     }
     pub fn remove_account(&mut self, token: u64) -> Result<(), i32> {
         // SAFETY: live same-thread handle, numeric generation token only.

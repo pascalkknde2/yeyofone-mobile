@@ -36,6 +36,7 @@ import {
   CallWaitingSettings,
   useApplyCallWaiting,
 } from "./CallWaitingSettings";
+import { SetupTest } from "./SetupTest";
 import {
   AudioDeviceSettings,
   useApplyAudioDevices,
@@ -1070,6 +1071,7 @@ function App() {
             <PbxSettings />
             <h2>{t("Calls")}</h2>
             <AudioDeviceSettings />
+            <SetupTest />
             <CallWaitingSettings />
             <LaunchAtLogin />
             <h2>{t("Call recording storage")}</h2>

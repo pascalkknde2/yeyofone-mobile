@@ -4037,4 +4037,74 @@ export const translations: Record<
     es: "No se pudo guardar el grupo de timbre.",
     de: "Die Rufgruppe konnte nicht gespeichert werden.",
   },
+  "Connection: fair": {
+    fr: "Connexion : moyenne",
+    es: "Conexión: regular",
+    de: "Verbindung: mittel",
+  },
+  "Round trip": {
+    fr: "Aller-retour",
+    es: "Ida y vuelta",
+    de: "Laufzeit",
+  },
+  "Jitter": {
+    fr: "Gigue",
+    es: "Fluctuación",
+    de: "Jitter",
+  },
+  "Lost": {
+    fr: "Perdus",
+    es: "Perdidos",
+    de: "Verloren",
+  },
+  "Test your setup": {
+    fr: "Tester votre configuration",
+    es: "Probar la configuración",
+    de: "Einrichtung testen",
+  },
+  "The echo test plays your own voice back a moment after you speak. If you hear yourself, sound works both ways.": {
+    fr: "Le test d’écho vous renvoie votre voix un instant après. Si vous vous entendez, le son fonctionne dans les deux sens.",
+    es: "La prueba de eco reproduce su voz un momento después de hablar. Si se oye, el sonido funciona en ambos sentidos.",
+    de: "Der Echotest spielt Ihre Stimme kurz nach dem Sprechen ab. Wenn Sie sich hören, funktioniert der Ton in beide Richtungen.",
+  },
+  "Add and enable an account first.": {
+    fr: "Ajoutez et activez d’abord un compte.",
+    es: "Primero añada y active una cuenta.",
+    de: "Fügen Sie zuerst ein Konto hinzu und aktivieren Sie es.",
+  },
+  "Echo test number": {
+    fr: "Numéro du test d’écho",
+    es: "Número de la prueba de eco",
+    de: "Nummer für den Echotest",
+  },
+  "Call the echo test": {
+    fr: "Appeler le test d’écho",
+    es: "Llamar a la prueba de eco",
+    de: "Echotest anrufen",
+  },
+  "Hang up to run the test again.": {
+    fr: "Raccrochez pour relancer le test.",
+    es: "Cuelgue para repetir la prueba.",
+    de: "Legen Sie auf, um den Test zu wiederholen.",
+  },
+  "Account not registered. Check it under Settings.": {
+    fr: "Compte non enregistré. Vérifiez-le dans les réglages.",
+    es: "Cuenta no registrada. Revísela en Ajustes.",
+    de: "Konto nicht registriert. Prüfen Sie es in den Einstellungen.",
+  },
+  "Looking for a microphone…": {
+    fr: "Recherche d’un micro…",
+    es: "Buscando un micrófono…",
+    de: "Mikrofon wird gesucht…",
+  },
+  "Microphone found": {
+    fr: "Micro détecté",
+    es: "Micrófono detectado",
+    de: "Mikrofon gefunden",
+  },
+  "No microphone found": {
+    fr: "Aucun micro détecté",
+    es: "No se ha detectado ningún micrófono",
+    de: "Kein Mikrofon gefunden",
+  },
 };

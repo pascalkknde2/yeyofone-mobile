@@ -75,6 +75,8 @@ enum Operation {
     PeerInbox,
     /// Signal levels of the given calls, plus the microphone as "you".
     Levels(Vec<String>),
+    /// Audio quality of the given calls.
+    Quality(Vec<String>),
     /// Take over offer (first) as a new local call (second).
     TakeOver(String, String),
     /// Allow a second incoming call to ring during a call.
@@ -93,7 +95,17 @@ enum Reply {
     Handoffs(Vec<yeyofone_application::handoff::HandoffOffer>),
     Peers(Vec<PeerMessage>),
     Levels(Vec<(String, i32)>),
+    Quality(Vec<CallQuality>),
     Audio(Vec<AudioDevice>),
+}
+/// What a live call's audio stream is doing; a number is `None` until it is known.
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallQuality {
+    pub id: String,
+    pub round_trip_ms: Option<i32>,
+    pub jitter_ms: Option<i32>,
+    pub loss_percent: Option<f64>,
 }
 /// A sound device that can be used for calls.
 #[derive(Clone, Debug, serde::Serialize)]
@@ -222,6 +234,13 @@ impl PjsipEngine {
     pub fn set_call_waiting(&self, enabled: bool) -> Result<(), EngineError> {
         match self.request(Operation::CallWaiting(enabled))? {
             Reply::Peers(_) => Ok(()),
+            _ => Err(EngineError::Unavailable),
+        }
+    }
+    /// Round trip, jitter and loss of the given calls.
+    pub fn quality(&self, ids: &[String]) -> Result<Vec<CallQuality>, EngineError> {
+        match self.request(Operation::Quality(ids.to_vec()))? {
+            Reply::Quality(quality) => Ok(quality),
             _ => Err(EngineError::Unavailable),
         }
     }
@@ -606,6 +625,26 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                             }
                             levels.push(("you".into(), native.call_level(0).unwrap_or(0)));
                             Ok(Reply::Levels(levels))
+                        }
+                    }
+                    Operation::Quality(ids) => {
+                        if owner.application.engine() != EngineState::Running {
+                            Err(EngineError::Unavailable)
+                        } else {
+                            let mut quality = Vec::new();
+                            for id in ids.into_iter().take(8) {
+                                if let Some(token) = owner.calls.token_of(&id)
+                                    && let Some([rtt, jitter, loss]) = native.call_quality(token)
+                                {
+                                    quality.push(CallQuality {
+                                        id,
+                                        round_trip_ms: rtt,
+                                        jitter_ms: jitter,
+                                        loss_percent: loss.map(|tenths| f64::from(tenths) / 10.0),
+                                    });
+                                }
+                            }
+                            Ok(Reply::Quality(quality))
                         }
                     }
                     Operation::TakeOver(offer, id) => {

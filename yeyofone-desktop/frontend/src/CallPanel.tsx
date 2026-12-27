@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { CallQualityBadge } from "./CallQualityBadge";
 import { CallControlIcon } from "./CallControlIcon";
 import { CallIcon } from "./CallIcon";
 import "./call-screen.css";
@@ -437,6 +438,12 @@ export function CallPanel({
             )}
           </header>
         ))}
+
+      <CallQualityBadge
+        ids={(merged ?? [talking])
+          .filter((c) => c.state === "connected" && !c.held)
+          .map((c) => c.id)}
+      />
 
       {other && (
         <section className="call-screen__other" aria-label={t("Other call")}>
