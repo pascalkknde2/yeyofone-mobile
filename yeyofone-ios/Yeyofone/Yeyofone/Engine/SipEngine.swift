@@ -268,7 +268,7 @@ nonisolated final class SipEngine: Thread, @unchecked Sendable {
         run(completion) { deferAudio ? yv_call_answer_deferred($0, token) : yv_call_answer($0, token) }
     }
 
-    /// 603 Decline, or 480 Temporarily Unavailable.
+    /// 603 Decline, 486 Busy Here, or 480 Temporarily Unavailable.
     func reject(token: UInt64, status: Int32 = 603, completion: Completion? = nil) {
         run(completion) { yv_call_reject($0, token, status) }
     }

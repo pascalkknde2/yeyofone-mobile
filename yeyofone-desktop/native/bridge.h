@@ -22,7 +22,7 @@ struct YvCall { uint64_t token; uint64_t account_token; uint64_t sequence; int32
 int32_t yv_call_list(struct YvHandle*, struct YvCall* output, uint32_t capacity, uint32_t* count) YV_NOEXCEPT;
 int32_t yv_call_answer(struct YvHandle*, uint64_t token) YV_NOEXCEPT;
 int32_t yv_call_answer_deferred(struct YvHandle*, uint64_t token) YV_NOEXCEPT;
-int32_t yv_call_reject(struct YvHandle*, uint64_t token, int32_t status) YV_NOEXCEPT;
+/* Declines a ringing incoming call with 603, 486 or 480; other codes are refused. */
 int32_t yv_call_reject(struct YvHandle*, uint64_t token, int32_t status) YV_NOEXCEPT;
 int32_t yv_call_start(struct YvHandle*, uint64_t account, uint64_t token, const uint8_t* uri, uint32_t len, int32_t audio) YV_NOEXCEPT;
 /* Like yv_call_start, but the call in progress may stay live (not on hold), to dial someone into a conference. */
