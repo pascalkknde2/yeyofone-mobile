@@ -4107,4 +4107,194 @@ export const translations: Record<
     es: "No se ha detectado ningún micrófono",
     de: "Kein Mikrofon gefunden",
   },
+  "Favorite": {
+    fr: "Favori",
+    es: "Favorito",
+    de: "Favorit",
+  },
+  "Favorites": {
+    fr: "Favoris",
+    es: "Favoritos",
+    de: "Favoriten",
+  },
+  "Other contacts": {
+    fr: "Autres contacts",
+    es: "Otros contactos",
+    de: "Weitere Kontakte",
+  },
+  "Add to favorites": {
+    fr: "Ajouter aux favoris",
+    es: "Añadir a favoritos",
+    de: "Zu Favoriten hinzufügen",
+  },
+  "Remove from favorites": {
+    fr: "Retirer des favoris",
+    es: "Quitar de favoritos",
+    de: "Aus Favoriten entfernen",
+  },
+  "Diagnostics": {
+    fr: "Diagnostic",
+    es: "Diagnóstico",
+    de: "Diagnose",
+  },
+  "Diagnostics report": {
+    fr: "Rapport de diagnostic",
+    es: "Informe de diagnóstico",
+    de: "Diagnosebericht",
+  },
+  "See why an account is not working, and copy a report for whoever supports you.": {
+    fr: "Voyez pourquoi un compte ne fonctionne pas et copiez un rapport pour votre support.",
+    es: "Vea por qué no funciona una cuenta y copie un informe para su soporte.",
+    de: "Sehen Sie, warum ein Konto nicht funktioniert, und kopieren Sie einen Bericht für Ihren Support.",
+  },
+  "Check accounts": {
+    fr: "Vérifier les comptes",
+    es: "Comprobar las cuentas",
+    de: "Konten prüfen",
+  },
+  "Check again": {
+    fr: "Vérifier à nouveau",
+    es: "Comprobar de nuevo",
+    de: "Erneut prüfen",
+  },
+  "The report contains your extension and server address, no passwords.": {
+    fr: "Le rapport contient votre poste et l’adresse du serveur, aucun mot de passe.",
+    es: "El informe contiene su extensión y la dirección del servidor, sin contraseñas.",
+    de: "Der Bericht enthält Ihre Nebenstelle und die Serveradresse, keine Passwörter.",
+  },
+  "Copy report": {
+    fr: "Copier le rapport",
+    es: "Copiar el informe",
+    de: "Bericht kopieren",
+  },
+  "Couldn't copy. Select the text and copy it instead.": {
+    fr: "Copie impossible. Sélectionnez le texte et copiez-le.",
+    es: "No se pudo copiar. Seleccione el texto y cópielo.",
+    de: "Kopieren fehlgeschlagen. Markieren Sie den Text und kopieren Sie ihn.",
+  },
+  "The check could not run. Try again.": {
+    fr: "La vérification a échoué. Réessayez.",
+    es: "No se pudo hacer la comprobación. Inténtelo de nuevo.",
+    de: "Die Prüfung ist fehlgeschlagen. Versuchen Sie es erneut.",
+  },
+  "Working": {
+    fr: "Fonctionne",
+    es: "Funciona",
+    de: "Funktioniert",
+  },
+  "Turned off": {
+    fr: "Désactivé",
+    es: "Desactivada",
+    de: "Ausgeschaltet",
+  },
+  "Turn the account on under SIP accounts.": {
+    fr: "Activez le compte dans les comptes SIP.",
+    es: "Active la cuenta en las cuentas SIP.",
+    de: "Aktivieren Sie das Konto unter den SIP-Konten.",
+  },
+  "No internet": {
+    fr: "Pas d’internet",
+    es: "Sin internet",
+    de: "Kein Internet",
+  },
+  "Connect this computer to a network.": {
+    fr: "Connectez cet ordinateur à un réseau.",
+    es: "Conecte este equipo a una red.",
+    de: "Verbinden Sie diesen Computer mit einem Netzwerk.",
+  },
+  "Wrong username or password": {
+    fr: "Nom d’utilisateur ou mot de passe incorrect",
+    es: "Usuario o contraseña incorrectos",
+    de: "Benutzername oder Passwort falsch",
+  },
+  "Check the username and password with your administrator.": {
+    fr: "Vérifiez le nom d’utilisateur et le mot de passe avec votre administrateur.",
+    es: "Compruebe el usuario y la contraseña con su administrador.",
+    de: "Prüfen Sie Benutzername und Passwort mit Ihrem Administrator.",
+  },
+  "Extension not found": {
+    fr: "Poste introuvable",
+    es: "Extensión no encontrada",
+    de: "Nebenstelle nicht gefunden",
+  },
+  "The server doesn't know this username. Check it in the account.": {
+    fr: "Le serveur ne connaît pas ce nom d’utilisateur. Vérifiez-le dans le compte.",
+    es: "El servidor no conoce este usuario. Revíselo en la cuenta.",
+    de: "Der Server kennt diesen Benutzernamen nicht. Prüfen Sie ihn im Konto.",
+  },
+  "Server name not found": {
+    fr: "Nom du serveur introuvable",
+    es: "Nombre del servidor no encontrado",
+    de: "Servername nicht gefunden",
+  },
+  "Check the server address for typing mistakes.": {
+    fr: "Vérifiez que l’adresse du serveur est bien saisie.",
+    es: "Compruebe que la dirección del servidor esté bien escrita.",
+    de: "Prüfen Sie die Serveradresse auf Tippfehler.",
+  },
+  "Server not answering": {
+    fr: "Le serveur ne répond pas",
+    es: "El servidor no responde",
+    de: "Server antwortet nicht",
+  },
+  "Check the address and port, then try another network; some networks block calling.": {
+    fr: "Vérifiez l’adresse et le port, puis essayez un autre réseau ; certains réseaux bloquent les appels.",
+    es: "Compruebe la dirección y el puerto y pruebe otra red; algunas redes bloquean las llamadas.",
+    de: "Prüfen Sie Adresse und Port und versuchen Sie ein anderes Netzwerk; manche Netze blockieren Anrufe.",
+  },
+  "Secure connection failed": {
+    fr: "Échec de la connexion sécurisée",
+    es: "Error en la conexión segura",
+    de: "Sichere Verbindung fehlgeschlagen",
+  },
+  "The server's certificate or port may not suit TLS. Check the transport and port with your administrator.": {
+    fr: "Le certificat ou le port du serveur ne convient peut-être pas à TLS. Vérifiez le transport et le port avec votre administrateur.",
+    es: "Puede que el certificado o el puerto del servidor no sirvan para TLS. Compruebe el transporte y el puerto con su administrador.",
+    de: "Zertifikat oder Port des Servers passen möglicherweise nicht zu TLS. Prüfen Sie Transport und Port mit Ihrem Administrator.",
+  },
+  "Server refused the account": {
+    fr: "Le serveur a refusé le compte",
+    es: "El servidor rechazó la cuenta",
+    de: "Server hat das Konto abgelehnt",
+  },
+  "The server answered with an error. Ask your administrator.": {
+    fr: "Le serveur a répondu par une erreur. Contactez votre administrateur.",
+    es: "El servidor respondió con un error. Consulte a su administrador.",
+    de: "Der Server antwortete mit einem Fehler. Fragen Sie Ihren Administrator.",
+  },
+  "Settings not valid": {
+    fr: "Réglages non valides",
+    es: "Ajustes no válidos",
+    de: "Einstellungen ungültig",
+  },
+  "Open the account and check the server and port.": {
+    fr: "Ouvrez le compte et vérifiez le serveur et le port.",
+    es: "Abra la cuenta y compruebe el servidor y el puerto.",
+    de: "Öffnen Sie das Konto und prüfen Sie Server und Port.",
+  },
+  "Password store unavailable": {
+    fr: "Coffre de mots de passe indisponible",
+    es: "Almacén de contraseñas no disponible",
+    de: "Passwortspeicher nicht verfügbar",
+  },
+  "Unlock the Keychain and try again.": {
+    fr: "Déverrouillez le trousseau et réessayez.",
+    es: "Desbloquee el llavero e inténtelo de nuevo.",
+    de: "Entsperren Sie den Schlüsselbund und versuchen Sie es erneut.",
+  },
+  "Call engine unavailable": {
+    fr: "Moteur d’appel indisponible",
+    es: "Motor de llamadas no disponible",
+    de: "Anrufmodul nicht verfügbar",
+  },
+  "Restart YeyoFone.": {
+    fr: "Redémarrez YeyoFone.",
+    es: "Reinicie YeyoFone.",
+    de: "Starten Sie YeyoFone neu.",
+  },
+  "Wait a moment, or turn the account off and on.": {
+    fr: "Patientez un instant, ou désactivez puis réactivez le compte.",
+    es: "Espere un momento o desactive y active la cuenta.",
+    de: "Warten Sie kurz oder schalten Sie das Konto aus und wieder ein.",
+  },
 };

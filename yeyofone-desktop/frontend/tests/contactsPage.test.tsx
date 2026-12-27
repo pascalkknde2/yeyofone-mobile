@@ -22,6 +22,7 @@ const render = (contacts: Contact[], search = "", saveFailed = false) =>
         onSave={() => {}}
         onRemove={() => {}}
         onCall={() => {}}
+        onFavorite={() => {}}
       />
     </LanguageProvider>,
   );
@@ -90,4 +91,13 @@ test("every new wording is translated into French, Spanish and German", () => {
     for (const lang of ["fr", "es", "de"] as const)
       expect(translations[text]?.[lang]).toBeTruthy();
   }
+});
+
+test("favorites are listed first, under their own heading", () => {
+  const zed: Contact = { ...ada, id: "z", name: "Zed", favorite: true };
+  const html = render([ada, zed]);
+  expect(html).toContain("Favorites");
+  expect(html.indexOf("Zed")).toBeLessThan(html.indexOf("Ada Lovelace"));
+  expect(html).toContain('aria-pressed="true"');
+  expect(render([ada])).not.toContain("Favorites");
 });

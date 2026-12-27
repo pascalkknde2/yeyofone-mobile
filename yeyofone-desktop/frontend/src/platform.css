@@ -194,3 +194,28 @@ input[type="search"]::-webkit-search-cancel-button {
 .setup-test button {
   justify-self: start;
 }
+.diagnostics {
+  display: grid;
+  gap: 10px;
+  max-width: 640px;
+  margin-bottom: 14px;
+}
+.diagnostics p,
+.diagnostics ul {
+  margin: 0;
+}
+.diagnostics ul {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.diagnostics button {
+  justify-self: start;
+}
+.diagnostics textarea {
+  font:
+    12px ui-monospace,
+    monospace;
+  white-space: pre;
+}
