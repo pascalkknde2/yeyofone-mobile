@@ -37,6 +37,8 @@ import {
   useApplyCallWaiting,
 } from "./CallWaitingSettings";
 import { SetupTest } from "./SetupTest";
+import { ChatPage } from "./ChatPage";
+import { useChat, useChatReceiver } from "./chatStore";
 import { DiagnosticsSettings } from "./DiagnosticsSettings";
 import {
   AudioDeviceSettings,
@@ -52,6 +54,7 @@ import logoUrl from "./assets/yeyofone-logo.svg";
 import "./platform.css";
 
 type IconName =
+  | "chat"
   | "grid"
   | "chart"
   | "settings"
@@ -77,6 +80,7 @@ type IconName =
 // Icon paths from Lucide (https://lucide.dev, ISC License); see LICENSES-THIRD-PARTY.md.
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
+    chat: <path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z" />,
     grid: (
       <>
         <rect width="7" height="7" x="3" y="3" rx="1" />
@@ -387,6 +391,8 @@ function App() {
   const theme = useTheme();
   useApplyCallWaiting();
   useApplyAudioDevices();
+  useChatReceiver();
+  const unreadTexts = Object.values(useChat().unread).reduce((a, b) => a + b, 0);
   const { accounts } = useAccounts();
   // The real workspace is what ships. The built-in sample workspace is for working on the
   // design and can only be switched on in a development build.
@@ -521,6 +527,7 @@ function App() {
               ["Overview", "grid"],
               ["Call history", "phone"],
               ["Voicemail", "voicemail"],
+              ["Chat", "chat"],
               ["Statistics", "chart"],
               ["AI insights", "sparkles"],
               ["Transcribe", "mic"],
@@ -546,6 +553,9 @@ function App() {
               <span className="sidebar-icon-disc">
                 <Icon name={icon} size={25} />
               </span>
+              {label === "Chat" && unreadTexts > 0 && (
+                <span className="nav-unread">{unreadTexts}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -876,6 +886,8 @@ function App() {
               </section>
             </div>
           </div>
+        ) : page === "Chat" ? (
+          <ChatPage search={search} />
         ) : page === "Contacts" && !sample ? (
           <ContactsPage
             search={search}

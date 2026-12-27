@@ -127,6 +127,16 @@ struct NativeHandoffMessage {
     body: [u8; 1024],
 }
 #[repr(C)]
+struct NativeTextEvent {
+    account_token: u64,
+    kind: i32,
+    code: i32,
+    user_len: u32,
+    user: [u8; 32],
+    len: u32,
+    body: [u8; 4096],
+}
+#[repr(C)]
 struct NativePeerMessage {
     account_token: u64,
     user_len: u32,
@@ -218,6 +228,23 @@ unsafe extern "C" {
         len: u32,
     ) -> i32;
     fn yv_peer_next(handle: *mut Opaque, out: *mut NativePeerMessage) -> i32;
+    fn yv_text_send(
+        handle: *mut Opaque,
+        account: u64,
+        user: *const u8,
+        user_len: u32,
+        body: *const u8,
+        len: u32,
+    ) -> i32;
+    fn yv_text_receipt(
+        handle: *mut Opaque,
+        account: u64,
+        user: *const u8,
+        user_len: u32,
+        body: *const u8,
+        len: u32,
+    ) -> i32;
+    fn yv_text_next(handle: *mut Opaque, out: *mut NativeTextEvent) -> i32;
     fn yv_call_level(handle: *mut Opaque, token: u64) -> i32;
 
     fn yv_account_add_with_media_policy(
@@ -421,6 +448,64 @@ impl Native {
                 let len = (out.len as usize).min(out.body.len());
                 Ok(Some((
                     out.account_token,
+                    String::from_utf8_lossy(&out.user[..user]).into_owned(),
+                    out.body[..len].to_vec(),
+                )))
+            }
+            code => Err(code),
+        }
+    }
+    /// Sends a chat text, or with `receipt` tells the sender's app that their text arrived.
+    pub fn text_send(
+        &mut self,
+        account: u64,
+        user: &str,
+        body: &str,
+        receipt: bool,
+    ) -> Result<(), i32> {
+        if user.is_empty() || user.len() > 32 || body.is_empty() || body.len() > 4096 {
+            return Err(-6);
+        }
+        let send = if receipt {
+            yv_text_receipt
+        } else {
+            yv_text_send
+        };
+        // SAFETY: bounded buffers stay alive through the synchronous native copy, which checks
+        // the characters allowed in the extension and body.
+        checked(unsafe {
+            send(
+                self.handle.as_ptr(),
+                account,
+                user.as_ptr(),
+                user.len() as u32,
+                body.as_ptr(),
+                body.len() as u32,
+            )
+        })
+    }
+    /// Next chat event as (account token, kind, SIP status, extension, body), if any. Kind 1 is a
+    /// text received, 2 a receipt, 3 the PBX's answer to a text sent.
+    pub fn text_next(&mut self) -> Result<Option<(u64, i32, i32, String, Vec<u8>)>, i32> {
+        let mut out = NativeTextEvent {
+            account_token: 0,
+            kind: 0,
+            code: 0,
+            user_len: 0,
+            user: [0; 32],
+            len: 0,
+            body: [0; 4096],
+        };
+        // SAFETY: repr(C) output matches bridge.h and is writable on the owner thread.
+        match unsafe { yv_text_next(self.handle.as_ptr(), &mut out) } {
+            0 => Ok(None),
+            1 => {
+                let user = (out.user_len as usize).min(out.user.len());
+                let len = (out.len as usize).min(out.body.len());
+                Ok(Some((
+                    out.account_token,
+                    out.kind,
+                    out.code,
                     String::from_utf8_lossy(&out.user[..user]).into_owned(),
                     out.body[..len].to_vec(),
                 )))

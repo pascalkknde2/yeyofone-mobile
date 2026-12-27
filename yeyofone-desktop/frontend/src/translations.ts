@@ -4297,4 +4297,59 @@ export const translations: Record<
     es: "Espere un momento o desactive y active la cuenta.",
     de: "Warten Sie kurz oder schalten Sie das Konto aus und wieder ein.",
   },
+  "Sending…": {
+    fr: "Envoi…",
+    es: "Enviando…",
+    de: "Wird gesendet…",
+  },
+  "Sent": {
+    fr: "Envoyé",
+    es: "Enviado",
+    de: "Gesendet",
+  },
+  "Delivered": {
+    fr: "Distribué",
+    es: "Entregado",
+    de: "Zugestellt",
+  },
+  "Not delivered": {
+    fr: "Non distribué",
+    es: "No entregado",
+    de: "Nicht zugestellt",
+  },
+  "Unread": {
+    fr: "Non lus",
+    es: "Sin leer",
+    de: "Ungelesen",
+  },
+  "Extension to message": {
+    fr: "Poste à contacter",
+    es: "Extensión a la que escribir",
+    de: "Nebenstelle für Nachricht",
+  },
+  "Open": {
+    fr: "Ouvrir",
+    es: "Abrir",
+    de: "Öffnen",
+  },
+  "Choose a conversation, or enter an extension. Messages are kept on this computer only.": {
+    fr: "Choisissez une conversation ou saisissez un poste. Les messages sont conservés uniquement sur cet ordinateur.",
+    es: "Elija una conversación o introduzca una extensión. Los mensajes se guardan solo en este equipo.",
+    de: "Wählen Sie eine Unterhaltung oder geben Sie eine Nebenstelle ein. Nachrichten werden nur auf diesem Computer gespeichert.",
+  },
+  "Your messages could not be saved on this computer.": {
+    fr: "Vos messages n’ont pas pu être enregistrés sur cet ordinateur.",
+    es: "No se han podido guardar los mensajes en este equipo.",
+    de: "Ihre Nachrichten konnten nicht auf diesem Computer gespeichert werden.",
+  },
+  "Retry": {
+    fr: "Réessayer",
+    es: "Reintentar",
+    de: "Erneut versuchen",
+  },
+  "Message": {
+    fr: "Message",
+    es: "Mensaje",
+    de: "Nachricht",
+  },
 };
