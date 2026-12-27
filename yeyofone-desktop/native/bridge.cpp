@@ -138,6 +138,16 @@ public:
     YvHandle* owner;
     std::string target_host,username,own_uri,stun_server;
     int target_port=0,target_transport=0;
+    // Where a message to `user` on this account's server goes. It must keep the account's own port
+    // and transport, or a TLS account's messages would leave as plain UDP to port 5060.
+    std::string address(const std::string& user) const {
+        std::string uri="sip:"+user+"@"+target_host;
+        const bool tls=target_transport==PJSIP_TRANSPORT_TLS;
+        if(target_port&&target_port!=(tls?5061:5060))uri+=":"+std::to_string(target_port);
+        if(tls)uri+=";transport=tls";
+        else if(target_transport==PJSIP_TRANSPORT_TCP)uri+=";transport=tcp";
+        return uri;
+    }
     std::deque<std::string> handoff;
     // Conference rosters from other extensions on this domain: (sender user, JSON body).
     std::deque<std::pair<std::string,std::string>> peer;
@@ -1040,7 +1050,7 @@ extern "C" int32_t yv_peer_send(YvHandle* h,uint64_t account,const uint8_t* user
     for(uint32_t i=0;i<len;++i)if(body[i]==0)return -6;
     auto found=h->accounts.find(account);if(found==h->accounts.end())return -6;
     try{
-        std::string to="sip:"+std::string(reinterpret_cast<const char*>(user),user_len)+"@"+found->second->target_host,text(reinterpret_cast<const char*>(body),len);
+        std::string to=found->second->address(std::string(reinterpret_cast<const char*>(user),user_len)),text(reinterpret_cast<const char*>(body),len);
         pj_str_t to_str=pj_str(&to[0]),mime=pj_str(const_cast<char*>(CONFERENCE_TYPE)),content=pj_str(&text[0]);
         return pjsua_im_send(found->second->getId(),&to_str,&mime,&content,nullptr,nullptr);
     }catch(const pj::Error& e){return e.status;}catch(...){return -1;}
@@ -1072,7 +1082,7 @@ static int32_t send_text_message(YvHandle* h,uint64_t account,const uint8_t* use
     bool tracked=false;
     const std::string name(reinterpret_cast<const char*>(user),user_len),content_text(reinterpret_cast<const char*>(body),len);
     try{
-        std::string to="sip:"+name+"@"+found->second->target_host,text=content_text;
+        std::string to=found->second->address(name),text=content_text;
         pj_str_t to_str=pj_str(&to[0]),mime=pj_str(const_cast<char*>(receipt?RECEIPT_TYPE:TEXT_TYPE)),content=pj_str(&text[0]);
         if(!receipt){found->second->add_pending_text(lower(name),content_text);tracked=true;}
         const auto status=pjsua_im_send(found->second->getId(),&to_str,&mime,&content,nullptr,nullptr);

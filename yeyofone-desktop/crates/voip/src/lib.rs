@@ -73,6 +73,10 @@ enum Operation {
     PeerSend(String, String, String),
     /// Takes the conference messages received since the last call.
     PeerInbox,
+    /// Sends a chat text or its receipt (account id, extension, body, is a receipt).
+    TextSend(String, String, String, bool),
+    /// Takes the chat events received since the last call.
+    TextInbox,
     /// Signal levels of the given calls, plus the microphone as "you".
     Levels(Vec<String>),
     /// Audio quality of the given calls.
@@ -94,6 +98,7 @@ enum Reply {
     Calls(Vec<yeyofone_application::calls::CallStatus>),
     Handoffs(Vec<yeyofone_application::handoff::HandoffOffer>),
     Peers(Vec<PeerMessage>),
+    Texts(Vec<TextEvent>),
     Levels(Vec<(String, i32)>),
     Quality(Vec<CallQuality>),
     Audio(Vec<AudioDevice>),
@@ -119,6 +124,17 @@ pub struct AudioDevice {
 pub struct PeerMessage {
     pub account_id: String,
     pub from: String,
+    pub body: String,
+}
+/// A text chat event: a text received (kind 1), a receipt for one sent (2), or the PBX's answer
+/// to one sent (3, with its SIP status).
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextEvent {
+    pub account_id: String,
+    pub kind: i32,
+    pub code: i32,
+    pub user: String,
     pub body: String,
 }
 struct Message {
@@ -303,6 +319,29 @@ impl PjsipEngine {
             _ => Err(EngineError::Unavailable),
         }
     }
+    /// Sends a chat text to another extension, or with `receipt` confirms one arrived.
+    pub fn text_send(
+        &self,
+        account: &str,
+        user: &str,
+        body: &str,
+        receipt: bool,
+    ) -> Result<(), EngineError> {
+        self.request(Operation::TextSend(
+            account.into(),
+            user.into(),
+            body.into(),
+            receipt,
+        ))
+        .map(|_| ())
+    }
+    /// The chat events received since the last call.
+    pub fn text_inbox(&self) -> Result<Vec<TextEvent>, EngineError> {
+        match self.request(Operation::TextInbox)? {
+            Reply::Texts(events) => Ok(events),
+            _ => Err(EngineError::Unavailable),
+        }
+    }
     /// Signal levels (0-255) of the given calls and of the microphone (id "you").
     pub fn levels(&self, ids: &[String]) -> Result<Vec<(String, i32)>, EngineError> {
         match self.request(Operation::Levels(ids.to_vec()))? {
@@ -467,6 +506,7 @@ struct Owner {
     calls: calls::Calls,
     handoffs: handoff::Handoffs,
     peers: std::collections::VecDeque<PeerMessage>,
+    texts: std::collections::VecDeque<TextEvent>,
     /// Whether a second incoming call may ring during a call; applied after every engine start.
     call_waiting: bool,
     /// The chosen microphone and speaker; applied after every engine start.
@@ -514,6 +554,7 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
         calls: calls::Calls::new(),
         handoffs: handoff::Handoffs::new(),
         peers: std::collections::VecDeque::new(),
+        texts: std::collections::VecDeque::new(),
         call_waiting: true,
         audio: Default::default(),
     };
@@ -554,6 +595,21 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                     }
                     Operation::Handoffs => Ok(Reply::Handoffs(owner.handoffs.list())),
                     Operation::PeerInbox => Ok(Reply::Peers(owner.peers.drain(..).collect())),
+                    Operation::TextInbox => Ok(Reply::Texts(owner.texts.drain(..).collect())),
+                    Operation::TextSend(account, user, body, receipt) => {
+                        match owner.registrations.accounts.get(&account) {
+                            Some(registration)
+                                if owner.application.engine() == EngineState::Running
+                                    && registration.token != 0 =>
+                            {
+                                native
+                                    .text_send(registration.token, &user, &body, receipt)
+                                    .map(|()| Reply::Peers(Vec::new()))
+                                    .map_err(EngineError::Native)
+                            }
+                            _ => Err(EngineError::Unavailable),
+                        }
+                    }
                     Operation::PeerSend(account, user, body) => {
                         match owner.registrations.accounts.get(&account) {
                             Some(registration)
@@ -737,6 +793,27 @@ fn owner_loop(mut native: ffi::Native, receiver: mpsc::Receiver<Message>, port: 
                         }
                     }
                     _ => break,
+                }
+            }
+            // Taken only while there is room, so a receipt is never dropped for a newer text.
+            while owner.texts.len() < 256 {
+                let Ok(Some((token, kind, code, user, body))) = native.text_next() else {
+                    break;
+                };
+                let account = owner
+                    .registrations
+                    .accounts
+                    .iter()
+                    .find(|(_, r)| r.token == token)
+                    .map(|(id, _)| id.clone());
+                if let (Some(account_id), Ok(body)) = (account, String::from_utf8(body)) {
+                    owner.texts.push_back(TextEvent {
+                        account_id,
+                        kind,
+                        code,
+                        user,
+                        body,
+                    });
                 }
             }
             if native.pump().is_err() {
@@ -1631,6 +1708,8 @@ mod tests {
                 let request = String::from_utf8_lossy(&buffer[..length]).into_owned();
                 if request.starts_with("REGISTER ") {
                     respond(&request, peer, "200 OK", "");
+                } else if request.starts_with("MESSAGE ") {
+                    respond(&request, peer, "202 Accepted", "");
                 } else if request.starts_with("INVITE ") {
                     if seen.insert(header(&request, "Call-ID")) {
                         count.fetch_add(1, Ordering::Relaxed);
@@ -1712,6 +1791,73 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(10));
         }
+    }
+    #[test]
+    fn real_chat_texts_are_sent_answered_and_received() {
+        use std::sync::atomic::Ordering;
+        let _serial = SERIAL.lock().unwrap();
+        let (port, stop, _, worker) = call_fixture();
+        let engine_port = std::net::UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut native = ffi::Native::create().unwrap();
+        native.start(engine_port).unwrap();
+        let mut registrations = Registrations::new();
+        registrations
+            .command(
+                &mut native,
+                Operation::Configure {
+                    account: test_account("one", port),
+                    credentials: SipCredentials::new(b"synthetic-call-password".to_vec()).unwrap(),
+                    turn: None,
+                },
+            )
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        while registrations.snapshot()[0].state != "registered" {
+            native.pump().unwrap();
+            registrations.poll(&mut native);
+            assert!(Instant::now() < until);
+            thread::sleep(Duration::from_millis(10));
+        }
+        let token = registrations.accounts["one"].token;
+        let wait = |native: &mut ffi::Native| {
+            let until = Instant::now() + Duration::from_secs(5);
+            loop {
+                assert!(Instant::now() < until, "no chat event");
+                native.pump().unwrap();
+                if let Some(event) = native.text_next().unwrap() {
+                    break event;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        };
+        native
+            .text_send(token, "1006", "hello there", false)
+            .unwrap();
+        let (_, kind, code, user, body) = wait(&mut native);
+        assert_eq!((kind, code, user.as_str()), (3, 202, "1006"));
+        assert_eq!(body, b"hello there");
+
+        let peer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let from = peer.local_addr().unwrap().port();
+        for (number, content_type) in [(1, "text/plain"), (2, "application/vnd.yeyofone.receipt")] {
+            let text = format!(
+                "MESSAGE sip:1005@127.0.0.1:{engine_port} SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:{from};branch=z9hG4bKtext{number}\r\nMax-Forwards: 70\r\nFrom: <sip:1006@127.0.0.1>;tag=text{number}\r\nTo: <sip:1005@127.0.0.1>\r\nCall-ID: text-{number}\r\nCSeq: 1 MESSAGE\r\nContent-Type: {content_type}\r\nContent-Length: 2\r\n\r\nhi"
+            );
+            peer.send_to(text.as_bytes(), ("127.0.0.1", engine_port))
+                .unwrap();
+            let (_, kind, _, user, body) = wait(&mut native);
+            assert_eq!(
+                (kind, user.as_str(), body.as_slice()),
+                (number, "1006", &b"hi"[..])
+            );
+        }
+        drop(native);
+        stop.store(true, Ordering::Relaxed);
+        worker.join().unwrap();
     }
     #[test]
     fn audio_devices_can_be_listed_and_selected() {

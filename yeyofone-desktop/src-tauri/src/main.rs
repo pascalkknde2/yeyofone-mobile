@@ -699,8 +699,8 @@ struct ConferenceRequest {
 }
 
 /// Conference support: sending and receiving roster messages with the other people on a
-/// conference, and reading who is talking and each call's audio quality. The roster logic itself
-/// lives in the frontend.
+/// conference, text chat, and reading who is talking and each call's audio quality. The roster and
+/// chat history logic live in the frontend.
 #[tauri::command]
 async fn conference_command(
     request: serde_json::Value,
@@ -765,6 +765,20 @@ async fn conference_command(
                             .collect::<Vec<_>>()
                     ))
                 }
+                "text_send" | "text_receipt" => {
+                    let (Some(account), Some(user), Some(body)) = (
+                        req.account_id.as_deref(),
+                        req.user.as_deref(),
+                        req.body.as_deref(),
+                    ) else {
+                        return Err(invalid(&req.request_id));
+                    };
+                    engine
+                        .text_send(account, user, body, req.action == "text_receipt")
+                        .map_err(fail)?;
+                    Ok(serde_json::json!([]))
+                }
+                "text_inbox" => Ok(serde_json::json!(engine.text_inbox().map_err(fail)?)),
                 "quality" => {
                     let quality = engine
                         .quality(req.ids.as_deref().unwrap_or_default())

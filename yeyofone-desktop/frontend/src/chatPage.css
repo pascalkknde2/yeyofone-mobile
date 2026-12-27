@@ -1,0 +1,113 @@
+.chat-page {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+  gap: 24px;
+  height: calc(100vh - 140px);
+  padding: 24px;
+}
+.chat-list,
+.chat-thread {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+.chat-page h1,
+.chat-page h2 {
+  margin: 0;
+}
+.chat-page h2 small {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+.chat-page form {
+  display: flex;
+  gap: 8px;
+}
+.chat-page input,
+.chat-page textarea {
+  min-width: 0;
+  flex: 1;
+  padding: 10px;
+  border: 1px solid var(--chart-grid, rgba(127, 127, 127, 0.35));
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.chat-page textarea {
+  resize: none;
+}
+.chat-list ul,
+.chat-messages {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.chat-list li button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.chat-list li button[aria-current="true"] {
+  background: rgba(127, 127, 127, 0.18);
+}
+.chat-list small {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  opacity: 0.7;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-unread {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.chat-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-messages li {
+  max-width: 75%;
+}
+.chat-messages p {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.18);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-messages small {
+  opacity: 0.7;
+}
+.chat-out {
+  align-self: flex-end;
+  text-align: right;
+}
+.chat-out p {
+  background: #2563eb;
+  color: #fff;
+  text-align: left;
+}
+.chat-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
