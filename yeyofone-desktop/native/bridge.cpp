@@ -477,7 +477,7 @@ public:
     void stop_ringtone() noexcept {if(!ringtone_active)return;try{ringtone.stopTransmit(endpoint.audDevManager().getPlaybackDevMedia());}catch(...){}try{ringtone.stop();}catch(...){}ringtone_active=false;}
     void send_ringing(){if(!is_incoming)return;pj::CallOpParam p;p.statusCode=PJSIP_SC_RINGING;pj::Call::answer(p);}
     void answer(bool defer_audio=false){auto state=getInfo().state;if(!is_incoming||(state!=PJSIP_INV_STATE_INCOMING&&state!=PJSIP_INV_STATE_EARLY))throw pj::Error(PJ_EINVALIDOP,"answer","","",0);stop_ringtone();audio=true;pj::CallOpParam p(true);p.statusCode=PJSIP_SC_OK;p.opt.audioCount=1;p.opt.videoCount=0;p.opt.textCount=0;auto& d=endpoint.audDevManager();if(defer_audio)d.setNullDev();else open_default_sound();try{pj::Call::answer(p);}catch(...){d.setNullDev();throw;}}
-    void reject(){if(!is_incoming)return;auto state=getInfo().state;if(state!=PJSIP_INV_STATE_INCOMING&&state!=PJSIP_INV_STATE_EARLY)return;stop_ringtone();pj::CallOpParam p;p.statusCode=PJSIP_SC_DECLINE;pj::Call::hangup(p);cancelled=true;}
+    void reject(int32_t status=PJSIP_SC_DECLINE){if(!is_incoming)return;auto state=getInfo().state;if(state!=PJSIP_INV_STATE_INCOMING&&state!=PJSIP_INV_STATE_EARLY)return;stop_ringtone();pj::CallOpParam p;p.statusCode=static_cast<pjsip_status_code>(status);pj::Call::hangup(p);cancelled=true;}
     void start_recording(const std::string& final_path) {
         auto info=getInfo();
         if(info.state!=PJSIP_INV_STATE_CONFIRMED||!audio||!tracks.empty()||controls.held)throw pj::Error(PJ_EINVALIDOP,"recording","","",0);
@@ -1281,6 +1281,6 @@ extern "C" int32_t yv_call_answer_deferred(YvHandle* h,uint64_t token) noexcept 
 }
 extern "C" int32_t yv_call_reject(YvHandle* h,uint64_t token,int32_t status) noexcept {
  if(auto code=check(h))return code;auto f=h->calls.find(token);if(f==h->calls.end()||!f->second->is_incoming)return -6;
- if(status!=480&&status!=603)return -6;
- try{if(status==603)f->second->reject();else{auto info=f->second->getInfo();if(info.state==PJSIP_INV_STATE_INCOMING){pj::CallOpParam p;p.statusCode=static_cast<pjsip_status_code>(status);f->second->cancelled=true;f->second->hangup(p);}}return 0;}catch(const pj::Error&e){return e.status;}catch(...){return -1;}
+ if(status!=480&&status!=486&&status!=603)return -6;
+ try{f->second->reject(status);return 0;}catch(const pj::Error&e){return e.status;}catch(...){return -1;}
 }

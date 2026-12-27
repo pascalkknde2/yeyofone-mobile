@@ -1727,6 +1727,92 @@ mod tests {
         assert!(native.select_audio(&"x".repeat(128), "").is_err());
     }
     #[test]
+    fn real_incoming_reject_sends_the_requested_status_after_ringing() {
+        use std::sync::atomic::Ordering;
+        let _serial = SERIAL.lock().unwrap();
+        let (port, stop, _, worker) = call_fixture();
+        let engine_port = std::net::UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut native = ffi::Native::create().unwrap();
+        native.start(engine_port).unwrap();
+        native.set_call_waiting(false).unwrap();
+        let mut registrations = Registrations::new();
+        registrations
+            .command(
+                &mut native,
+                Operation::Configure {
+                    account: test_account("one", port),
+                    credentials: SipCredentials::new(b"synthetic-call-password".to_vec()).unwrap(),
+                    turn: None,
+                },
+            )
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        while registrations.snapshot()[0].state != "registered" {
+            native.pump().unwrap();
+            registrations.poll(&mut native);
+            assert!(Instant::now() < until);
+            thread::sleep(Duration::from_millis(10));
+        }
+        for status in [486, 480, 603] {
+            let peer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            peer.set_read_timeout(Some(Duration::from_millis(10)))
+                .unwrap();
+            let from = peer.local_addr().unwrap().port();
+            let sdp = "v=0\r\no=peer 1 1 IN IP4 127.0.0.1\r\ns=peer\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 19002 RTP/AVP 0\r\n";
+            let invite = format!(
+                "INVITE sip:1005@127.0.0.1:{engine_port} SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:{from};branch=z9hG4bKreject{status}\r\nMax-Forwards: 70\r\nFrom: <sip:1006@127.0.0.1>;tag=peer{status}\r\nTo: <sip:1005@127.0.0.1>\r\nCall-ID: reject-{status}\r\nCSeq: 1 INVITE\r\nContact: <sip:1006@127.0.0.1:{from}>\r\nContent-Type: application/sdp\r\nContent-Length: {}\r\n\r\n{sdp}",
+                sdp.len()
+            );
+            peer.send_to(invite.as_bytes(), ("127.0.0.1", engine_port))
+                .unwrap();
+            let mut buffer = [0u8; 16000];
+            let mut rejected = false;
+            let until = Instant::now() + Duration::from_secs(5);
+            let answer = loop {
+                assert!(Instant::now() < until, "no final response for {status}");
+                native.pump().unwrap();
+                let Ok(length) = peer.recv(&mut buffer) else {
+                    continue;
+                };
+                let response = String::from_utf8_lossy(&buffer[..length]).into_owned();
+                if response.starts_with("SIP/2.0 180") && !rejected {
+                    let token = native
+                        .calls()
+                        .unwrap()
+                        .into_iter()
+                        .find(|c| c.incoming != 0 && c.state != 6)
+                        .unwrap()
+                        .token;
+                    native.reject(token, status).unwrap();
+                    rejected = true;
+                } else if !response.starts_with("SIP/2.0 1") {
+                    break response;
+                }
+            };
+            assert!(
+                answer.starts_with(&format!("SIP/2.0 {status} ")),
+                "wanted {status}, got {answer}"
+            );
+            let ack = format!(
+                "ACK sip:1005@127.0.0.1:{engine_port} SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:{from};branch=z9hG4bKreject{status}\r\nMax-Forwards: 70\r\nFrom: <sip:1006@127.0.0.1>;tag=peer{status}\r\n{}\r\nCall-ID: reject-{status}\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n",
+                answer.lines().find(|l| l.starts_with("To:")).unwrap()
+            );
+            peer.send_to(ack.as_bytes(), ("127.0.0.1", engine_port))
+                .unwrap();
+            for _ in 0..20 {
+                native.pump().unwrap();
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+        drop(native);
+        stop.store(true, Ordering::Relaxed);
+        worker.join().unwrap();
+    }
+    #[test]
     fn real_outgoing_busy_cancel_early_media_connect_mute_and_idempotence() {
         use std::sync::atomic::Ordering;
         let _serial = SERIAL.lock().unwrap();

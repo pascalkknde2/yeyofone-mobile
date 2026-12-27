@@ -290,7 +290,7 @@ impl Native {
         checked(unsafe { yv_call_answer(self.handle.as_ptr(), token) })
     }
     pub fn reject(&mut self, token: u64, status: i32) -> Result<(), i32> {
-        if status != 480 && status != 603 {
+        if status != 480 && status != 486 && status != 603 {
             return Err(-6);
         }
         // SAFETY: same-thread handle, checked SIP status and opaque incoming token.
