@@ -37,6 +37,7 @@ import {
   useApplyCallWaiting,
 } from "./CallWaitingSettings";
 import { SetupTest } from "./SetupTest";
+import { DiagnosticsSettings } from "./DiagnosticsSettings";
 import {
   AudioDeviceSettings,
   useApplyAudioDevices,
@@ -1066,6 +1067,8 @@ function App() {
           <section className="standalone settings-panel">
             <h1>{t("Settings")}</h1>
             <Accounts />
+            <h2>{t("Diagnostics")}</h2>
+            <DiagnosticsSettings />
             <h2>{t("AI assistant")}</h2>
             <AiSettings />
             <PbxSettings />

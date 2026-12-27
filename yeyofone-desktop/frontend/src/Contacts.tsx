@@ -8,6 +8,7 @@ import {
   removeContact,
   saveContacts,
   searchContacts,
+  toggleFavorite,
   updateContact,
   type Contact,
   type ContactInput,
@@ -24,6 +25,7 @@ export function ContactsView({
   onSave,
   onRemove,
   onCall,
+  onFavorite,
 }: {
   contacts: Contact[];
   search: string;
@@ -31,6 +33,7 @@ export function ContactsView({
   onSave: (id: string | null, input: ContactInput) => void;
   onRemove: (id: string) => void;
   onCall: (number: string) => void;
+  onFavorite: (id: string) => void;
 }) {
   const { t } = useLanguage();
   // null = no form; "new" = adding; otherwise the id being edited.
@@ -39,6 +42,8 @@ export function ContactsView({
   const [problem, setProblem] = useState<ContactProblem | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const shown = searchContacts(contacts, search);
+  const favorites = shown.filter((c) => c.favorite);
+  const others = shown.filter((c) => !c.favorite);
 
   function open(id: string | null) {
     const found = contacts.find((c) => c.id === id);
@@ -53,6 +58,64 @@ export function ContactsView({
     onSave(editing === "new" ? null : editing, draft);
     setEditing(null);
   }
+  const row = (c: Contact) => (
+    <li key={c.id}>
+      <div className="contact-main">
+        <strong>{c.name}</strong>
+        <span>{c.number}</span>
+        {c.email && <span>{c.email}</span>}
+        {c.note && <small>{c.note}</small>}
+      </div>
+      <div className="contact-actions">
+        <button
+          type="button"
+          className="contact-star"
+          aria-label={`${t("Favorite")} ${c.name}`}
+          aria-pressed={!!c.favorite}
+          title={t(c.favorite ? "Remove from favorites" : "Add to favorites")}
+          onClick={() => onFavorite(c.id)}
+        >
+          {c.favorite ? "★" : "☆"}
+        </button>
+        <button
+          type="button"
+          className="ws-button"
+          aria-label={`${t("Call")} ${c.name}`}
+          onClick={() => onCall(dialNumber(c.number))}
+        >
+          {t("Call")}
+        </button>
+        <button
+          type="button"
+          aria-label={`${t("Edit")} ${c.name}`}
+          onClick={() => open(c.id)}
+        >
+          {t("Edit")}
+        </button>
+        {confirming === c.id ? (
+          <button
+            type="button"
+            className="danger"
+            aria-label={`${t("Confirm delete")} ${c.name}`}
+            onClick={() => {
+              onRemove(c.id);
+              setConfirming(null);
+            }}
+          >
+            {t("Confirm delete")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={`${t("Delete")} ${c.name}`}
+            onClick={() => setConfirming(c.id)}
+          >
+            {t("Delete")}
+          </button>
+        )}
+      </div>
+    </li>
+  );
   return (
     <section className="contacts-page">
       <div className="contacts-head">
@@ -133,56 +196,20 @@ export function ContactsView({
       ) : shown.length === 0 ? (
         <p className="ws-note">{t("No contacts match your search.")}</p>
       ) : (
-        <ul className="contact-list">
-          {shown.map((c) => (
-            <li key={c.id}>
-              <div className="contact-main">
-                <strong>{c.name}</strong>
-                <span>{c.number}</span>
-                {c.email && <span>{c.email}</span>}
-                {c.note && <small>{c.note}</small>}
-              </div>
-              <div className="contact-actions">
-                <button
-                  type="button"
-                  className="ws-button"
-                  aria-label={`${t("Call")} ${c.name}`}
-                  onClick={() => onCall(dialNumber(c.number))}
-                >
-                  {t("Call")}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`${t("Edit")} ${c.name}`}
-                  onClick={() => open(c.id)}
-                >
-                  {t("Edit")}
-                </button>
-                {confirming === c.id ? (
-                  <button
-                    type="button"
-                    className="danger"
-                    aria-label={`${t("Confirm delete")} ${c.name}`}
-                    onClick={() => {
-                      onRemove(c.id);
-                      setConfirming(null);
-                    }}
-                  >
-                    {t("Confirm delete")}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={`${t("Delete")} ${c.name}`}
-                    onClick={() => setConfirming(c.id)}
-                  >
-                    {t("Delete")}
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <>
+          {favorites.length > 0 && (
+            <>
+              <h2 className="contact-group">{t("Favorites")}</h2>
+              <ul className="contact-list">{favorites.map(row)}</ul>
+              {others.length > 0 && (
+                <h2 className="contact-group">{t("Other contacts")}</h2>
+              )}
+            </>
+          )}
+          {others.length > 0 && (
+            <ul className="contact-list">{others.map(row)}</ul>
+          )}
+        </>
       )}
     </section>
   );
@@ -215,6 +242,7 @@ export function ContactsPage({
       }
       onRemove={(id) => commit(removeContact(contacts, id))}
       onCall={onCall}
+      onFavorite={(id) => commit(toggleFavorite(contacts, id))}
     />
   );
 }

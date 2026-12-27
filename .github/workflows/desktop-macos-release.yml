@@ -97,7 +97,7 @@ jobs:
           for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             [ -z "${!v}" ] && unset "$v"
           done
-          bun run tauri build --features native-voip --bundles app,dmg
+          VITE_APP_BUILD="$GITHUB_REF_NAME" bun run tauri build --features native-voip --bundles app,dmg
 
       - name: Check the signature
         run: |

@@ -6,6 +6,8 @@ export type Contact = {
   number: string;
   email: string;
   note: string;
+  /** Pinned to the top of the contacts page. */
+  favorite?: boolean;
 };
 
 export type ContactInput = Omit<Contact, "id">;
@@ -36,6 +38,7 @@ function clean(input: ContactInput): ContactInput {
     number: input.number.trim(),
     email: input.email.trim().slice(0, 120),
     note: input.note.trim().slice(0, 300),
+    ...(input.favorite ? { favorite: true } : {}),
   };
 }
 
@@ -63,6 +66,14 @@ export function updateContact(
   return sortContacts(
     list.map((c) => (c.id === id ? { id, ...clean(input) } : c)),
   );
+}
+
+export function toggleFavorite(list: Contact[], id: string): Contact[] {
+  return list.map((c) => {
+    if (c.id !== id) return c;
+    const { favorite, ...rest } = c;
+    return favorite ? rest : { ...rest, favorite: true };
+  });
 }
 
 export function removeContact(list: Contact[], id: string): Contact[] {
@@ -95,6 +106,7 @@ function asContact(value: unknown): Contact | null {
     number: v.number,
     email: typeof v.email === "string" ? v.email : "",
     note: typeof v.note === "string" ? v.note : "",
+    ...(v.favorite === true ? { favorite: true } : {}),
   };
   return checkContact(contact) ? null : contact;
 }

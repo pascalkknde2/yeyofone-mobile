@@ -82,3 +82,15 @@
   background: #c0392b;
   border-color: #c0392b;
 }
+.contact-group {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+.contact-actions button.contact-star {
+  font-size: 18px;
+}
+.contact-actions button.contact-star[aria-pressed="true"] {
+  color: #f5b301;
+}
