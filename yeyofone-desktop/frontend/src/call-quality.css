@@ -1,0 +1,39 @@
+.call-quality {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.call-quality--good {
+  color: #34d399;
+}
+.call-quality--fair {
+  color: #fbbf24;
+}
+.call-quality--poor {
+  color: #f87171;
+}
+.call-quality__bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.call-quality__bars i {
+  width: 3px;
+  height: 4px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.call-quality__bars i:nth-child(2) {
+  height: 8px;
+}
+.call-quality__bars i:nth-child(3) {
+  height: 12px;
+}
+.call-quality--fair i:nth-child(3),
+.call-quality--poor i:nth-child(n + 2) {
+  opacity: 0.3;
+}

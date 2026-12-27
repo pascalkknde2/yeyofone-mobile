@@ -6,6 +6,7 @@ import { useLanguage } from "./i18n";
 import { CallIcon } from "./CallIcon";
 import { CallControlIcon } from "./CallControlIcon";
 import "./call-bar.css";
+import { CallQualityBadge } from "./CallQualityBadge";
 import { useHeldSeconds } from "./holdTimer";
 
 export type CallTool = "transfer" | "consult" | "keypad";
@@ -87,6 +88,12 @@ export function CallBar({
           <strong>{name}</strong>
           <small role="status">{status}</small>
         </span>
+        <CallQualityBadge
+          compact
+          ids={calls
+            .filter((c) => c.state === "connected" && !c.held)
+            .map((c) => c.id)}
+        />
       </button>
 
       <div

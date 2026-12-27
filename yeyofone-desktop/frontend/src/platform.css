@@ -159,3 +159,38 @@ input[type="search"]::-webkit-search-cancel-button {
   display: grid;
   gap: 4px;
 }
+.setup-test {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+  margin-bottom: 14px;
+}
+.setup-test h3,
+.setup-test p,
+.setup-test ul {
+  margin: 0;
+}
+.setup-test label {
+  display: grid;
+  gap: 4px;
+}
+.setup-test ul {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+.setup-test li::before {
+  display: inline-block;
+  width: 1.5em;
+  content: "…";
+}
+.setup-test li.setup-test__check--pass::before {
+  content: "✓";
+}
+.setup-test li.setup-test__check--fail::before {
+  content: "✕";
+}
+.setup-test button {
+  justify-self: start;
+}
