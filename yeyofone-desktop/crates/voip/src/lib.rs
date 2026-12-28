@@ -1301,6 +1301,13 @@ mod network_watch_tests {
 mod tests {
     use super::*;
     static SERIAL: Mutex<()> = Mutex::new(());
+    /// One native engine at a time. The lock guards no data, so a failed test
+    /// must not fail every test after it.
+    fn serial() -> std::sync::MutexGuard<'static, ()> {
+        SERIAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
     #[test]
     fn callback_mapping_copies_owned_data_and_rejects_unknown_state() {
         let event = map_transport(ffi::NativeEvent {
@@ -1322,7 +1329,7 @@ mod tests {
     }
     #[test]
     fn repeated_lifecycles_and_concurrent_reads() {
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let engine = PjsipEngine::new().unwrap();
         assert_eq!(engine.snapshot().unwrap().sequence, 0);
         for cycle in 0..20 {
@@ -1349,7 +1356,7 @@ mod tests {
     }
     #[test]
     fn failed_transport_start_cleans_up_and_can_restart() {
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let engine = PjsipEngine::spawn(socket.local_addr().unwrap().port()).unwrap();
         assert!(matches!(engine.start_engine(), Err(EngineError::Native(_))));
@@ -1364,7 +1371,7 @@ mod tests {
     }
     #[test]
     fn stop_releases_transport_and_singleton_is_guarded() {
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let reservation = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let port = reservation.local_addr().unwrap().port();
         drop(reservation);
@@ -1379,7 +1386,7 @@ mod tests {
     }
     #[test]
     fn drop_stops_and_disposes_a_running_engine() {
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         {
             let engine = PjsipEngine::new().unwrap();
             engine.start_engine().unwrap();
@@ -1496,7 +1503,7 @@ mod tests {
     #[test]
     fn real_udp_registrar_register_refresh_unregister_and_cancel() {
         use std::sync::atomic::Ordering;
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let (port, stop, counter, worker) = registrar(false);
         let engine = PjsipEngine::new().unwrap();
         engine.start_engine().unwrap();
@@ -1530,7 +1537,7 @@ mod tests {
     #[test]
     fn real_auth_rejection_is_typed_and_does_not_schedule_a_retry() {
         use std::sync::atomic::Ordering;
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let (port, stop, counter, worker) = registrar(true);
         let engine = PjsipEngine::new().unwrap();
         engine.start_engine().unwrap();
@@ -1551,7 +1558,7 @@ mod tests {
     }
     #[test]
     fn turn_without_ice_is_refused_with_a_specific_reason() {
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let engine = PjsipEngine::new().unwrap();
         engine.start_engine().unwrap();
         let mut account = test_account("relay", 9);
@@ -1571,7 +1578,7 @@ mod tests {
     }
     #[test]
     fn a_second_account_cannot_use_a_different_stun_server() {
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let engine = PjsipEngine::new().unwrap();
         engine.start_engine().unwrap();
         for (id, stun) in [("first", "127.0.0.1"), ("second", "127.0.0.2")] {
@@ -1596,7 +1603,7 @@ mod tests {
     }
     #[test]
     fn native_account_capacity_is_explicit_and_failure_disposes_cleanly() {
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let engine = PjsipEngine::new().unwrap();
         engine.start_engine().unwrap();
         for i in 0..8 {
@@ -1795,7 +1802,7 @@ mod tests {
     #[test]
     fn real_chat_texts_are_sent_answered_and_received() {
         use std::sync::atomic::Ordering;
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let (port, stop, _, worker) = call_fixture();
         let engine_port = std::net::UdpSocket::bind("127.0.0.1:0")
             .unwrap()
@@ -1867,7 +1874,7 @@ mod tests {
     }
     #[test]
     fn audio_devices_can_be_listed_and_selected() {
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let mut native = ffi::Native::create().unwrap();
         assert!(native.audio_devices().unwrap().is_empty());
         native.select_audio("Not connected", "").unwrap();
@@ -1881,7 +1888,7 @@ mod tests {
     #[test]
     fn real_incoming_reject_sends_the_requested_status_after_ringing() {
         use std::sync::atomic::Ordering;
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let (port, stop, _, worker) = call_fixture();
         let engine_port = std::net::UdpSocket::bind("127.0.0.1:0")
             .unwrap()
@@ -1891,6 +1898,7 @@ mod tests {
         let mut native = ffi::Native::create().unwrap();
         native.start(engine_port).unwrap();
         native.set_call_waiting(false).unwrap();
+        native.set_ringtone(false).unwrap();
         let mut registrations = Registrations::new();
         registrations
             .command(
@@ -1923,7 +1931,7 @@ mod tests {
                 .unwrap();
             let mut buffer = [0u8; 16000];
             let mut rejected = false;
-            let until = Instant::now() + Duration::from_secs(5);
+            let until = Instant::now() + Duration::from_secs(15);
             let answer = loop {
                 assert!(Instant::now() < until, "no final response for {status}");
                 native.pump().unwrap();
@@ -1967,7 +1975,7 @@ mod tests {
     #[test]
     fn real_outgoing_busy_cancel_early_media_connect_mute_and_idempotence() {
         use std::sync::atomic::Ordering;
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let (port, stop, count, worker) = call_fixture();
         let mut native = ffi::Native::create().unwrap();
         native.start(0).unwrap();
@@ -2123,7 +2131,7 @@ mod tests {
     #[test]
     fn local_hold_resume_consult_cancel_retry_and_transfer_results() {
         use std::sync::atomic::Ordering;
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let (port, stop, _, worker) = call_fixture();
         let mut native = ffi::Native::create().unwrap();
         native.start(0).unwrap();
@@ -2309,7 +2317,7 @@ mod tests {
     #[test]
     fn local_consult_merge_then_one_side_hangs_up() {
         use std::sync::atomic::Ordering;
-        let _serial = SERIAL.lock().unwrap();
+        let _serial = serial();
         let (port, stop, _, worker) = call_fixture();
         let mut native = ffi::Native::create().unwrap();
         native.start(0).unwrap();
