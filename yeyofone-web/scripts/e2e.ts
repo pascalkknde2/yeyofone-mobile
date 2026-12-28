@@ -30,6 +30,10 @@ async function until<T>(what: string, check: () => Promise<T> | T, ms = 20000): 
   }
 }
 
+// A string written into the code that runs in the page.
+const literal = (value: string) =>
+  JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 let failed = false;
 try {
   await until("the app", async () => (await fetch(APP)).ok);
@@ -40,7 +44,8 @@ try {
   const pending = new Map<number, (m: any) => void>();
   socket.onmessage = (event) => {
     const message = JSON.parse(String(event.data));
-    pending.get(message.id)?.(message);
+    const reply = pending.get(message.id);
+    if (typeof reply === "function") reply(message);
   };
   const send = (method: string, params: object = {}, sessionId?: string) =>
     new Promise<any>((resolve, reject) => {
@@ -69,9 +74,9 @@ try {
       text,
       sees: (words: string) => until(`“${words}”`, async () => (await text()).includes(words)),
       click: (label: string) =>
-        until(`button ${label}`, () => run(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===${JSON.stringify(label)}&&!b.disabled);b?.click();return !!b})()`)),
+        until(`button ${label}`, () => run(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===${literal(label)}&&!b.disabled);b?.click();return !!b})()`)),
       fill: (selector: string, value: string) =>
-        until(`field ${selector}`, () => run(`(()=>{const i=document.querySelector(${JSON.stringify(selector)});if(!i)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,${JSON.stringify(value)});i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)),
+        until(`field ${selector}`, () => run(`(()=>{const i=document.querySelector(${literal(selector)});if(!i)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,${literal(value)});i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)),
       shot: async (name: string) => {
         if (!SHOTS) return;
         const { data } = await send("Page.captureScreenshot", {}, sessionId);
@@ -170,8 +175,9 @@ try {
   step("a saved contact, and a text with its delivery receipt");
 
   await alice.run("location.reload()");
-  await alice.sees("1001 · Ready");
-  step("a reload stays signed in");
+  await alice.sees("Sign in");
+  await until("no password in browser storage", () => alice.run(`sessionStorage.length===0&&!JSON.stringify(localStorage).includes('password')`));
+  step("a reload asks for the password again");
   console.log("All browser checks passed.");
 } catch (error) {
   failed = true;

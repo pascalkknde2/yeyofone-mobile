@@ -57,5 +57,5 @@ profile; the port must be open in the firewall.
 
 ## Where data is kept
 
-History, contacts and messages stay in this browser. The password is kept only for the
-open tab. Messages sent while the browser is closed do not arrive later.
+History, contacts and messages stay in this browser. The password is never saved, so a
+reload asks for it again. Messages sent while the browser is closed do not arrive later.
