@@ -13,6 +13,9 @@ struct Runtime {
     engine: yeyofone_voip::PjsipEngine,
     #[cfg(feature = "native-voip")]
     incoming_watch: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Texts taken from the engine by the watch thread, until the window collects them.
+    #[cfg(feature = "native-voip")]
+    texts: std::sync::Arc<std::sync::Mutex<Vec<yeyofone_voip::TextEvent>>>,
 }
 impl Runtime {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
@@ -23,6 +26,7 @@ impl Runtime {
             Ok(Self {
                 engine,
                 incoming_watch: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                texts: Default::default(),
             })
         }
         #[cfg(not(feature = "native-voip"))]
@@ -57,6 +61,36 @@ async fn runtime_status(
         yeyofone_ipc::runtime_status(
             serde_json::json!({"schemaVersion":request.schema_version,"requestId":request.request_id}),
         )
+    }
+}
+
+/// Takes new texts from the engine here rather than from the window, whose timers macOS slows
+/// while it is hidden, so a notification is not late.
+#[cfg(feature = "native-voip")]
+fn collect_texts(app: &tauri::AppHandle) {
+    const KEEP: usize = 500;
+    let runtime = app.state::<Runtime>();
+    let Ok(events) = runtime.engine.text_inbox() else {
+        return;
+    };
+    if events.is_empty() {
+        return;
+    }
+    let in_front = app.get_webview_window("main").is_some_and(|window| {
+        window.is_visible().unwrap_or(false)
+            && !window.is_minimized().unwrap_or(false)
+            && window.is_focused().unwrap_or(false)
+    });
+    // Kind 1 is a text; the others are answers about texts sent from here.
+    if !in_front {
+        for event in events.iter().filter(|event| event.kind == 1) {
+            lifecycle::notify_message(app, &event.user, &event.body);
+        }
+    }
+    if let Ok(mut texts) = runtime.texts.lock() {
+        texts.extend(events);
+        let excess = texts.len().saturating_sub(KEEP);
+        texts.drain(..excess);
     }
 }
 
@@ -150,6 +184,16 @@ fn main() {
                             for call in rows.iter().filter(|c| c.direction == "incoming") {
                                 current.insert(call.id.clone(), call.state.clone());
                                 if previous.get(&call.id) != Some(&call.state) {
+                                    if lifecycle::is_missed_call(
+                                        &call.direction,
+                                        &call.state,
+                                        call.reason.as_deref(),
+                                    ) {
+                                        lifecycle::notify_missed(
+                                            &app_handle,
+                                            call.caller.as_deref().unwrap_or(""),
+                                        );
+                                    }
                                     if call.state == "incoming"
                                         && let Some(window) = app_handle.get_webview_window("main")
                                     {
@@ -172,6 +216,7 @@ fn main() {
                             }
                             previous = current;
                         }
+                        collect_texts(&app_handle);
                         std::thread::sleep(std::time::Duration::from_millis(250));
                     }
                 });
@@ -725,6 +770,7 @@ async fn conference_command(
     #[cfg(feature = "native-voip")]
     {
         let engine = _runtime.engine.clone();
+        let texts = _runtime.texts.clone();
         let request_id = req.request_id.clone();
         let data = tauri::async_runtime::spawn_blocking(move || {
             use yeyofone_ipc::{ErrorCode, registration_error};
@@ -778,7 +824,10 @@ async fn conference_command(
                         .map_err(fail)?;
                     Ok(serde_json::json!([]))
                 }
-                "text_inbox" => Ok(serde_json::json!(engine.text_inbox().map_err(fail)?)),
+                "text_inbox" => {
+                    let taken = texts.lock().map(|mut texts| std::mem::take(&mut *texts));
+                    Ok(serde_json::json!(taken.unwrap_or_default()))
+                }
                 "quality" => {
                     let quality = engine
                         .quality(req.ids.as_deref().unwrap_or_default())
