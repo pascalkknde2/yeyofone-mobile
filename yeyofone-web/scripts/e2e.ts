@@ -1,0 +1,186 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- raw DevTools protocol messages */
+// Two real browsers sign in to the local test server, call and message each other.
+// Needs a built app (`bun run build`) and Google Chrome. Run: bun run test:e2e
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { seen, serve } from "./dev-sip-server";
+
+const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const SHOTS = process.env.SHOTS;
+const APP = "http://localhost:3100";
+
+const sip = serve(5090);
+const app = Bun.spawn(["bunx", "next", "start", "-p", "3100"], { stdout: "ignore", stderr: "ignore" });
+const profile = mkdtempSync(join(tmpdir(), "yeyofone-e2e-"));
+const chrome = Bun.spawn(
+  [CHROME, "--headless=new", "--remote-debugging-port=9333", `--user-data-dir=${profile}`, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required", "--no-first-run", "about:blank"],
+  { stdout: "ignore", stderr: "ignore" },
+);
+
+async function until<T>(what: string, check: () => Promise<T> | T, ms = 20000): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch {}
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
+    await Bun.sleep(150);
+  }
+}
+
+let failed = false;
+try {
+  await until("the app", async () => (await fetch(APP)).ok);
+  const version = await until("Chrome", async () => (await fetch("http://127.0.0.1:9333/json/version")).json());
+  const socket = new WebSocket((version as { webSocketDebuggerUrl: string }).webSocketDebuggerUrl);
+  await new Promise((resolve) => (socket.onopen = resolve));
+  let next = 0;
+  const pending = new Map<number, (m: any) => void>();
+  socket.onmessage = (event) => {
+    const message = JSON.parse(String(event.data));
+    pending.get(message.id)?.(message);
+  };
+  const send = (method: string, params: object = {}, sessionId?: string) =>
+    new Promise<any>((resolve, reject) => {
+      const id = ++next;
+      pending.set(id, (m) => (m.error ? reject(new Error(m.error.message)) : resolve(m.result)));
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+
+  async function open(width: number, height: number) {
+    const { browserContextId } = await send("Target.createBrowserContext");
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    await send("Page.enable", {}, sessionId);
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    // Keep the peer connections so the test can see that audio really arrives.
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.pcs=[];const P=RTCPeerConnection;window.RTCPeerConnection=class extends P{constructor(c){super(c);pcs.push(this)}}` }, sessionId);
+    await send("Page.navigate", { url: APP }, sessionId);
+    const run = async (expression: string) => {
+      const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
+      return result.result.value;
+    };
+    const text = () => run("document.body.innerText") as Promise<string>;
+    return {
+      run,
+      text,
+      sees: (words: string) => until(`“${words}”`, async () => (await text()).includes(words)),
+      click: (label: string) =>
+        until(`button ${label}`, () => run(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===${JSON.stringify(label)}&&!b.disabled);b?.click();return !!b})()`)),
+      fill: (selector: string, value: string) =>
+        until(`field ${selector}`, () => run(`(()=>{const i=document.querySelector(${JSON.stringify(selector)});if(!i)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,${JSON.stringify(value)});i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)),
+      shot: async (name: string) => {
+        if (!SHOTS) return;
+        const { data } = await send("Page.captureScreenshot", {}, sessionId);
+        writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(data, "base64"));
+      },
+    };
+  }
+
+  const alice = await open(1100, 800);
+  const bob = await open(390, 780);
+  async function signIn(page: typeof alice, extension: string) {
+    // The form is in the server's HTML before React listens to it.
+    await until("the page to be ready", () => page.run(`Object.keys(document.querySelector('form')||{}).some(k=>k.startsWith('__react'))`));
+    await page.fill('input[autocomplete="username"]', extension);
+    await page.fill('input[type="password"]', "test");
+    await page.run(`document.querySelector('details').open=true`);
+    await page.run(`(()=>{const set=(i,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,v);i.dispatchEvent(new Event('input',{bubbles:true}))};const f=document.querySelectorAll('details input');set(f[0],'ws://localhost:5090');set(f[1],'localhost')})()`);
+    await page.click("Sign in");
+  }
+  const step = (name: string) => console.log(`ok  ${name}`);
+
+  await alice.sees("Sign in");
+  await alice.shot("1-sign-in");
+  await signIn(alice, "999");
+  await alice.sees("was not accepted");
+  await alice.click("Sign out");
+  step("a refused sign-in is explained");
+
+  await signIn(alice, "1001");
+  await signIn(bob, "1002");
+  await alice.sees("1001 · Ready");
+  await bob.sees("1002 · Ready");
+  step("both extensions sign in");
+
+  await alice.fill('input[aria-label="Number to call"]', "1002");
+  await alice.click("Call");
+  await bob.sees("Incoming call");
+  await bob.shot("2-incoming-phone");
+  await bob.click("Answer");
+  await alice.sees("Mute");
+  await bob.sees("Mute");
+  step("a call rings and is answered");
+
+  const received = `(async()=>{let n=0;for(const pc of pcs){(await pc.getStats()).forEach(s=>{if(s.type==='inbound-rtp'&&s.kind==='audio')n+=s.packetsReceived})}return n})()`;
+  await until("audio at both ends", async () => (await alice.run(received)) > 20 && (await bob.run(received)) > 20);
+  step("audio arrives in both directions");
+
+  await alice.click("Mute");
+  await alice.sees("Unmute");
+  await alice.click("Unmute");
+  await alice.click("Hold");
+  await alice.sees("On hold");
+  await alice.shot("3-on-hold");
+  await alice.click("Resume");
+  await alice.sees("Mute");
+  step("mute, hold and resume");
+
+  await alice.click("Keypad");
+  await alice.click("5");
+  await until("the keypad tone", () => seen.some((line) => line.startsWith("INFO ")) || alice.run(`pcs.some(p=>p.getSenders().some(s=>s.dtmf))`));
+  await alice.click("Transfer");
+  await alice.fill('input[aria-label="Transfer to"]', "1003");
+  await alice.run(`document.querySelector('input[aria-label="Transfer to"]').form.requestSubmit()`);
+  await until("the transfer request", () => seen.some((line) => line.startsWith("REFER ")));
+  await until("both sides to clear", async () => !(await alice.text()).includes("Hang up") && !(await bob.text()).includes("Hang up"));
+  step("keypad and transfer");
+
+  await alice.click("History");
+  await alice.sees("1002");
+  await alice.shot("4-history");
+  await bob.click("History");
+  await bob.sees("1001");
+  step("the call is in both histories");
+
+  await alice.click("Phone");
+  await alice.fill('input[aria-label="Number to call"]', "1002");
+  await alice.click("Call");
+  await bob.sees("Incoming call");
+  await alice.click("Hang up");
+  await until("the cancelled call to clear", async () => !(await bob.text()).includes("Incoming call"));
+  await bob.sees("Missed");
+  step("a call given up before answer shows as missed");
+
+  await alice.click("Contacts");
+  await alice.fill('input[aria-label="Name"]', "Bob");
+  await alice.fill('input[aria-label="Number"]', "1002");
+  await alice.click("Save");
+  await until("the contact's Chat button", () => alice.run(`(()=>{const b=[...document.querySelectorAll('main li button')].find(b=>b.innerText==='Chat');b?.click();return !!b})()`));
+  await alice.fill('input[aria-label="Message"]', "Hello from the browser");
+  await alice.click("Send");
+  await alice.sees("Delivered");
+  await bob.click("Chat");
+  await bob.click("1001");
+  await bob.sees("Hello from the browser");
+  await alice.shot("5-chat");
+  step("a saved contact, and a text with its delivery receipt");
+
+  await alice.run("location.reload()");
+  await alice.sees("1001 · Ready");
+  step("a reload stays signed in");
+  console.log("All browser checks passed.");
+} catch (error) {
+  failed = true;
+  console.error(error);
+} finally {
+  chrome.kill();
+  app.kill();
+  void sip.stop(true);
+  await chrome.exited;
+  rmSync(profile, { recursive: true, force: true });
+}
+process.exit(failed ? 1 : 0);
