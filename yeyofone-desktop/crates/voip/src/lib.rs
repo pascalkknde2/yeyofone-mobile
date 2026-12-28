@@ -860,21 +860,29 @@ struct NetworkWatch {
     pending: Option<(u64, u64)>,
 }
 const SETTLE_MS: u64 = 2000;
-/// A poll later than this after the previous one means the computer was asleep (the poll runs
-/// every second), so connections made before it may be dead.
+/// The computer sleeping at least this long between two polls means connections made before
+/// it may be dead.
 const SLEEP_GAP_MS: u64 = 15_000;
 
-/// Notices that the computer slept. The monotonic clock stops during sleep on macOS, so this
-/// compares wall-clock times.
+/// Notices that the computer slept. The monotonic clock stops during sleep on macOS and Linux
+/// while the wall clock carries on, so the difference is time asleep. A stall of the engine
+/// itself (opening a sound device can block for seconds) moves both, and is not sleep:
+/// reconnecting then would drop the connection a ringing call arrived on.
 struct WakeWatch {
-    last_ms: Option<u64>,
+    last: Option<(u64, u64)>,
 }
 impl WakeWatch {
-    fn observe(&mut self, wall_ms: u64) -> bool {
-        let woke = self
-            .last_ms
-            .is_some_and(|last| wall_ms.saturating_sub(last) >= SLEEP_GAP_MS);
-        self.last_ms = Some(wall_ms);
+    /// `awake_ms` is monotonic time. Windows counts sleep in it, so there the whole gap is used.
+    fn observe(&mut self, wall_ms: u64, awake_ms: u64) -> bool {
+        let woke = self.last.is_some_and(|(wall, awake)| {
+            let awake = if cfg!(windows) {
+                0
+            } else {
+                awake_ms.saturating_sub(awake)
+            };
+            wall_ms.saturating_sub(wall).saturating_sub(awake) >= SLEEP_GAP_MS
+        });
+        self.last = Some((wall_ms, awake_ms));
         woke
     }
 }
@@ -936,7 +944,7 @@ impl Registrations {
             origin: Instant::now(),
             next_token: 1,
             network: NetworkWatch::new(ffi::Native::network_signature()),
-            wake: WakeWatch { last_ms: None },
+            wake: WakeWatch { last: None },
             network_check: 0,
             online: ffi::Native::network_online().unwrap_or(true),
         }
@@ -1118,7 +1126,7 @@ impl Registrations {
             } else {
                 None
             };
-            let woke = self.wake.observe(wall_ms());
+            let woke = self.wake.observe(wall_ms(), now);
             if self.network.observe(signature, now) || woke {
                 // Another live network (say Ethernet to Wi-Fi): move registrations and calls over.
                 let _ = native.handle_ip_change();
@@ -1275,14 +1283,30 @@ mod network_watch_tests {
     }
 
     #[test]
-    fn a_long_gap_between_polls_means_the_computer_slept() {
-        let mut wake = WakeWatch { last_ms: None };
-        assert!(!wake.observe(1_000_000), "first reading");
-        assert!(!wake.observe(1_001_000), "normal one second tick");
-        assert!(!wake.observe(1_012_000), "a busy moment is not sleep");
-        assert!(wake.observe(1_090_000), "78 s with no poll");
-        assert!(!wake.observe(1_091_000), "back to normal");
-        assert!(!wake.observe(1_000_000), "a clock set back is not a wake");
+    #[cfg(not(windows))]
+    fn sleeping_between_polls_is_noticed() {
+        let mut wake = WakeWatch { last: None };
+        assert!(!wake.observe(1_000_000, 0), "first reading");
+        assert!(!wake.observe(1_001_000, 1_000), "normal one second tick");
+        assert!(!wake.observe(1_012_000, 2_000), "a short nap is not sleep");
+        assert!(wake.observe(1_090_000, 3_000), "77 s asleep");
+        assert!(!wake.observe(1_091_000, 4_000), "back to normal");
+        assert!(
+            !wake.observe(1_000_000, 5_000),
+            "a clock set back is not a wake"
+        );
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_stalled_engine_is_not_sleep() {
+        let mut wake = WakeWatch { last: None };
+        assert!(!wake.observe(1_000_000, 0));
+        assert!(
+            !wake.observe(1_040_000, 40_000),
+            "40 s stuck, computer awake"
+        );
+        assert!(wake.observe(1_100_000, 45_000), "stuck 5 s and asleep 55 s");
     }
 
     #[test]

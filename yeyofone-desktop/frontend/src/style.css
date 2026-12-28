@@ -142,9 +142,9 @@ strong {
   position: relative;
 }
 .profile .avatar {
-  width: 44px;
-  height: 44px;
-  font-size: 16px;
+  width: 62px;
+  height: 62px;
+  font-size: 22px;
 }
 .avatar i {
   width: 8px;
@@ -157,8 +157,8 @@ strong {
   border: 2px solid var(--c-ffffff-b);
 }
 .profile .avatar i {
-  width: 12px;
-  height: 12px;
+  width: 17px;
+  height: 17px;
 }
 .icon-button {
   padding: 4px;

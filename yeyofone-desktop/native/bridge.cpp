@@ -483,6 +483,10 @@ public:
     // UK ringback cadence (400+450 Hz: 0.4 s on, 0.2 s off, 0.4 s on, 2 s off).
     void start_ringback() noexcept {if(is_incoming||!audio||ringback_active)return;try{auto& devices=endpoint.audDevManager();if(!ringback_created){ringback.createToneGenerator(16000,1);ringback_created=true;}pj::ToneDesc first;first.freq1=400;first.freq2=450;first.on_msec=400;first.off_msec=200;first.volume=0;pj::ToneDesc second=first;second.off_msec=2000;pj::ToneDescVector tones;tones.push_back(first);tones.push_back(second);ringback.play(tones,true);ringback.startTransmit(devices.getPlaybackDevMedia());ringback_active=true;}catch(...){try{ringback.stop();}catch(...){}}}
     void stop_ringback() noexcept {if(!ringback_active)return;try{ringback.stopTransmit(endpoint.audDevManager().getPlaybackDevMedia());}catch(...){}try{ringback.stop();}catch(...){}ringback_active=false;}
+    // PJSIP holds the 180 until onIncomingCall returns, and opening the sound device can
+    // block for seconds, so the ringtone starts from yv_pump instead.
+    bool ringtone_pending=false;
+    void start_pending_ringtone() noexcept {if(!ringtone_pending)return;ringtone_pending=false;try{const auto state=getInfo().state;if(state==PJSIP_INV_STATE_INCOMING||state==PJSIP_INV_STATE_EARLY)start_ringtone();}catch(...){}}
     void stop_ringtone() noexcept {if(!ringtone_active)return;try{ringtone.stopTransmit(endpoint.audDevManager().getPlaybackDevMedia());}catch(...){}try{ringtone.stop();}catch(...){}ringtone_active=false;}
     void send_ringing(){if(!is_incoming)return;pj::CallOpParam p;p.statusCode=PJSIP_SC_RINGING;pj::Call::answer(p);}
     void answer(bool defer_audio=false){auto state=getInfo().state;if(!is_incoming||(state!=PJSIP_INV_STATE_INCOMING&&state!=PJSIP_INV_STATE_EARLY))throw pj::Error(PJ_EINVALIDOP,"answer","","",0);stop_ringtone();audio=true;pj::CallOpParam p(true);p.statusCode=PJSIP_SC_OK;p.opt.audioCount=1;p.opt.videoCount=0;p.opt.textCount=0;auto& d=endpoint.audDevManager();if(defer_audio)d.setNullDev();else open_default_sound();try{pj::Call::answer(p);}catch(...){d.setNullDev();throw;}}
@@ -658,7 +662,7 @@ void NativeAccount::onIncomingCall(pj::OnIncomingCallParam& event) noexcept {
   const uint64_t serial=incoming_serial.fetch_add(1);if(serial==0||serial>0x7fffffffffffffffULL){pjsua_call_answer(event.callId,PJSIP_SC_SERVICE_UNAVAILABLE,nullptr,nullptr);return;}
   const uint64_t token=0x8000000000000000ULL|serial;
   auto call=std::make_unique<NativeCall>(*this,token,*endpoint,false,event.callId,true,owner->receive_gain);
-  auto* incoming=call.get();owner->calls.emplace(token,std::move(call));if(owner->ringtone)incoming->start_ringtone();incoming->send_ringing();
+  auto* incoming=call.get();owner->calls.emplace(token,std::move(call));incoming->ringtone_pending=owner->ringtone;incoming->send_ringing();
  } catch (...) {pjsua_call_answer(event.callId,PJSIP_SC_TEMPORARILY_UNAVAILABLE,nullptr,nullptr);}
 }
 int32_t check(YvHandle* h) {
@@ -727,7 +731,11 @@ extern "C" int32_t yv_pump(YvHandle* h) noexcept {
     if (auto code = check(h)) return code;
     if (!h->running) return 0;
     refresh_audio_routes(h);
-    try { return h->endpoint->libHandleEvents(0) < 0 ? -7 : 0; }
+    try {
+        if (h->endpoint->libHandleEvents(0) < 0) return -7;
+        for (auto& item : h->calls) item.second->start_pending_ringtone();
+        return 0;
+    }
     catch (const pj::Error& e) { return e.status; }
     catch (...) { return -1; }
 }
