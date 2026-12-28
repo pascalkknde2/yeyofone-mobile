@@ -57,20 +57,56 @@ pub fn should_notify_incoming(window_visible: bool, window_focused: bool) -> boo
 }
 
 pub fn notify_incoming(app: &AppHandle, caller: &str) {
-    use tauri_plugin_notification::NotificationExt;
     let body = if caller.is_empty() {
         "Incoming call".to_string()
     } else {
         format!("Incoming call from {caller}")
     };
-    if let Err(error) = app
-        .notification()
-        .builder()
-        .title("YeyoFone")
-        .body(body)
-        .show()
-    {
-        eprintln!("Call notification failed: {error}");
+    notify(app, "YeyoFone", &body);
+}
+
+/// An incoming call that rang and was never answered here or on another device: the caller gave
+/// up, or it rang out. Declining it is a choice, not a miss.
+pub fn is_missed_call(direction: &str, state: &str, reason: Option<&str>) -> bool {
+    direction == "incoming" && state == "ended" && matches!(reason, Some("missed_call" | "timeout"))
+}
+
+/// Sent even with the window in front: a ringing call brings it forward, whether or not anyone
+/// is at the computer, and the notification stays in Notification Center.
+pub fn notify_missed(app: &AppHandle, caller: &str) {
+    let body = if caller.is_empty() {
+        "Missed call".to_string()
+    } else {
+        format!("Missed call from {caller}")
+    };
+    notify(app, "YeyoFone", &body);
+}
+
+/// The start of a text on one line, short enough for a notification.
+pub fn message_preview(body: &str) -> String {
+    const LIMIT: usize = 120;
+    let line = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= LIMIT {
+        return line;
+    }
+    let mut cut: String = line.chars().take(LIMIT).collect();
+    cut.push('…');
+    cut
+}
+
+/// A new text, when the window is not in front to show it.
+pub fn notify_message(app: &AppHandle, sender: &str, body: &str) {
+    notify(
+        app,
+        &format!("Message from {sender}"),
+        &message_preview(body),
+    );
+}
+
+fn notify(app: &AppHandle, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    if let Err(error) = app.notification().builder().title(title).body(body).show() {
+        eprintln!("Notification failed: {error}");
     }
 }
 
@@ -158,6 +194,25 @@ mod tests {
         assert!(should_notify_incoming(true, false)); // behind another app
         assert!(should_notify_incoming(false, true)); // minimized
         assert!(!should_notify_incoming(true, true));
+    }
+
+    #[test]
+    fn only_an_unanswered_incoming_call_is_missed() {
+        assert!(is_missed_call("incoming", "ended", Some("missed_call")));
+        assert!(is_missed_call("incoming", "ended", Some("timeout")));
+        for reason in ["declined", "elsewhere", "local_hangup", "remote_hangup"] {
+            assert!(!is_missed_call("incoming", "ended", Some(reason)));
+        }
+        assert!(!is_missed_call("incoming", "incoming", None));
+        assert!(!is_missed_call("outgoing", "ended", Some("timeout")));
+    }
+
+    #[test]
+    fn a_message_preview_is_one_short_line() {
+        assert_eq!(message_preview(" see\n you  soon "), "see you soon");
+        let long = message_preview(&"é".repeat(300));
+        assert_eq!(long.chars().count(), 121);
+        assert!(long.ends_with('…'));
     }
 
     #[test]

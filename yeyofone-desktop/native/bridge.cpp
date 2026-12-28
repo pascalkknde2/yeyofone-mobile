@@ -112,6 +112,16 @@ std::string with_default_turn_port(const std::string& server){
     return "["+server+"]:3478";
 }
 std::string lower(std::string v){std::transform(v.begin(),v.end(),v.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});return v;}
+// The user and host of a lower-case From or To URI. TLS accounts write "sips:".
+bool uri_parts(const std::string& uri,std::string& user,std::string& host){
+    auto start=uri.find("sip:");
+    if(start!=std::string::npos)start+=4;
+    else{start=uri.find("sips:");if(start==std::string::npos)return false;start+=5;}
+    const auto at=uri.find('@',start);if(at==std::string::npos)return false;
+    user=uri.substr(start,at-start);
+    host=uri.substr(at+1,uri.find_first_of(">;:",at+1)-(at+1));
+    return !user.empty();
+}
 // True for a BYE or CANCEL carrying "Reason: SIP;cause=200", which FreeSWITCH sends with
 // "Call completed elsewhere" when another device takes over or answers the call.
 bool completed_elsewhere(const std::string& message){
@@ -171,13 +181,10 @@ public:
             const bool receipt=type==RECEIPT_TYPE,text=type.rfind(TEXT_TYPE,0)==0;
             if(receipt||text){
                 if(event.msgBody.empty()||event.msgBody.size()>TEXT_MAX)return;
-                const auto from=lower(event.fromUri);
-                const auto sip=from.find("sip:");if(sip==std::string::npos)return;
-                const auto at=from.find('@',sip+4);if(at==std::string::npos)return;
-                const auto user=from.substr(sip+4,at-(sip+4));
-                const auto host=from.substr(at+1,from.find_first_of(">;:",at+1)-(at+1));
+                std::string user,host;
+                if(!uri_parts(lower(event.fromUri),user,host))return;
                 // Only people on this account's own domain can message it.
-                if(user.empty()||user.size()>32||host!=lower(target_host))return;
+                if(user.size()>32||host!=lower(target_host))return;
                 std::lock_guard<std::mutex> lock(mutex);
                 if(texts.size()>=64)texts.pop_front();
                 texts.push_back({receipt?2:1,0,user,event.msgBody});
@@ -185,24 +192,18 @@ public:
             }
             if(lower(event.contentType)==CONFERENCE_TYPE){
                 if(event.msgBody.empty()||event.msgBody.size()>HANDOFF_MAX)return;
-                const auto from=lower(event.fromUri);
-                const auto sip=from.find("sip:");if(sip==std::string::npos)return;
-                const auto at=from.find('@',sip+4);if(at==std::string::npos)return;
-                const auto user=from.substr(sip+4,at-(sip+4));
-                const auto host=from.substr(at+1,from.find_first_of(">;:",at+1)-(at+1));
-                if(user.empty()||user.size()>32||host!=lower(target_host))return;
+                std::string user,host;
+                if(!uri_parts(lower(event.fromUri),user,host))return;
+                if(user.size()>32||host!=lower(target_host))return;
                 std::lock_guard<std::mutex> lock(mutex);
                 if(peer.size()>=16)peer.pop_front();
                 peer.emplace_back(user,event.msgBody);
                 return;
             }
             if(lower(event.contentType)!=HANDOFF_TYPE||event.msgBody.empty()||event.msgBody.size()>HANDOFF_MAX)return;
-            const auto from=lower(event.fromUri);
-            const auto at=from.find("sip:"+lower(username)+"@");
-            if(at==std::string::npos)return;
-            const auto host_start=at+4+username.size()+1;
-            const auto host=from.substr(host_start,from.find_first_of(">;:",host_start)-host_start);
-            if(host!=lower(target_host))return;
+            std::string user,host;
+            if(!uri_parts(lower(event.fromUri),user,host))return;
+            if(user!=lower(username)||host!=lower(target_host))return;
             std::lock_guard<std::mutex> lock(mutex);
             if(handoff.size()>=16)handoff.pop_front();
             handoff.push_back(event.msgBody);
@@ -211,10 +212,8 @@ public:
     // The PBX's answer to a message. Only texts sent through yv_text_send are reported, since roster and handoff messages share this callback.
     void onInstantMessageStatus(pj::OnInstantMessageStatusParam& event) noexcept override {
         try {
-            const auto to=lower(event.toUri);
-            const auto sip=to.find("sip:");if(sip==std::string::npos)return;
-            const auto at=to.find('@',sip+4);if(at==std::string::npos)return;
-            const auto user=to.substr(sip+4,at-(sip+4));
+            std::string user,host;
+            if(!uri_parts(lower(event.toUri),user,host))return;
             std::lock_guard<std::mutex> lock(mutex);
             const auto key=user+"\n"+event.msgBody;
             auto found=pending_texts.find(key);if(found==pending_texts.end())return;

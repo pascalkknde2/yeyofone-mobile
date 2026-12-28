@@ -1843,16 +1843,22 @@ mod tests {
 
         let peer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let from = peer.local_addr().unwrap().port();
-        for (number, content_type) in [(1, "text/plain"), (2, "application/vnd.yeyofone.receipt")] {
+        // TLS accounts name themselves with "sips:", which must be read like "sip:".
+        for (number, kind_expected, scheme, content_type) in [
+            (1, 1, "sip", "text/plain"),
+            (2, 2, "sip", "application/vnd.yeyofone.receipt"),
+            (3, 1, "sips", "text/plain"),
+            (4, 2, "sips", "application/vnd.yeyofone.receipt"),
+        ] {
             let text = format!(
-                "MESSAGE sip:1005@127.0.0.1:{engine_port} SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:{from};branch=z9hG4bKtext{number}\r\nMax-Forwards: 70\r\nFrom: <sip:1006@127.0.0.1>;tag=text{number}\r\nTo: <sip:1005@127.0.0.1>\r\nCall-ID: text-{number}\r\nCSeq: 1 MESSAGE\r\nContent-Type: {content_type}\r\nContent-Length: 2\r\n\r\nhi"
+                "MESSAGE sip:1005@127.0.0.1:{engine_port} SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:{from};branch=z9hG4bKtext{number}\r\nMax-Forwards: 70\r\nFrom: <{scheme}:1006@127.0.0.1>;tag=text{number}\r\nTo: <sip:1005@127.0.0.1>\r\nCall-ID: text-{number}\r\nCSeq: 1 MESSAGE\r\nContent-Type: {content_type}\r\nContent-Length: 2\r\n\r\nhi"
             );
             peer.send_to(text.as_bytes(), ("127.0.0.1", engine_port))
                 .unwrap();
             let (_, kind, _, user, body) = wait(&mut native);
             assert_eq!(
                 (kind, user.as_str(), body.as_slice()),
-                (number, "1006", &b"hi"[..])
+                (kind_expected, "1006", &b"hi"[..])
             );
         }
         drop(native);
