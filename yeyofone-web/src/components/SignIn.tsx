@@ -32,6 +32,7 @@ export default function SignIn() {
           <Image src="/logo.svg" alt="" width={40} height={38} />
           <h1 className="text-3xl font-extrabold text-navy">YeyoFone</h1>
         </div>
+        <p className="text-sm text-slate-500">Sign in with your extension to make and receive calls.</p>
         <label className="block space-y-1 text-sm font-medium">
           Extension
           <input className={input} value={extension} onChange={(e) => setExtension(e.target.value)} autoComplete="username" required />
