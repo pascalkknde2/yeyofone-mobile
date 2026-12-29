@@ -11,6 +11,8 @@ export const heading = "text-2xl font-extrabold tracking-tight text-navy";
 export const listPane =
   "bg-panel p-4 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:overflow-y-auto lg:rounded-[3rem] lg:p-6 lg:pt-10";
 export const detailPane = "min-w-0 space-y-6 p-4 lg:col-start-2 lg:row-start-2 lg:overflow-y-auto lg:px-12 lg:pb-10";
+/** For pages without a list panel. */
+export const widePane = "min-w-0 space-y-6 p-4 lg:col-span-2 lg:col-start-1 lg:row-start-2 lg:overflow-y-auto lg:px-10 lg:pb-10";
 
 export const rowClass = (selected: boolean) =>
   `flex w-full items-center gap-4 rounded-2xl px-4 py-3 text-left ${selected ? "bg-white shadow-sm" : "hover:bg-white/60"}`;
