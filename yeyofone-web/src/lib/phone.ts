@@ -3,6 +3,7 @@
 import { Messager, Session, SessionState, UserAgent, Invitation, Inviter } from "sip.js";
 import { SessionManager } from "sip.js/lib/platform/web";
 import { stunUrl } from "./config";
+import { ringEnabled } from "./prefs";
 import { readData, updateData, type ChatMessage } from "./store";
 
 const TEXT_TYPE = "text/plain";
@@ -199,7 +200,7 @@ export class Phone {
     const ringing = [...this.sessions.values()].some(
       (s) => s.call.direction === "incoming" && s.call.state === "ringing",
     );
-    if (ringing && !this.ringer) this.ringer = startRinger();
+    if (ringing && !this.ringer && ringEnabled()) this.ringer = startRinger();
     if (!ringing && this.ringer) {
       this.ringer.stop();
       this.ringer = null;

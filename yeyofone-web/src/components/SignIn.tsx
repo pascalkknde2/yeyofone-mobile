@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState, type FormEvent } from "react";
 import { defaults } from "@/lib/config";
 import { signIn } from "@/lib/session";
-import { card, input, primary } from "./ui";
+import { input, primary } from "./ui";
 
 export default function SignIn() {
   const [extension, setExtension] = useState("");
@@ -26,11 +26,11 @@ export default function SignIn() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center p-4">
-      <form onSubmit={submit} className={`${card} w-full max-w-sm space-y-4 p-6`}>
+    <main className="flex min-h-dvh items-center justify-center bg-navy p-4">
+      <form onSubmit={submit} className={"w-full max-w-sm space-y-4 rounded-[2.5rem] bg-white p-8"}>
         <div className="flex items-center gap-3">
           <Image src="/logo.svg" alt="" width={40} height={38} />
-          <h1 className="text-2xl font-semibold">YeyoFone</h1>
+          <h1 className="text-3xl font-extrabold text-navy">YeyoFone</h1>
         </div>
         <label className="block space-y-1 text-sm font-medium">
           Extension

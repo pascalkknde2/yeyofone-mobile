@@ -3,18 +3,24 @@
 import Image from "next/image";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { OFFLINE, type Phone } from "@/lib/phone";
-import { signOut, usePhone } from "@/lib/session";
+import { usePhone } from "@/lib/session";
 import { useData } from "@/lib/store";
 import CallPanel from "./CallPanel";
 import Chat from "./Chat";
 import Contacts from "./Contacts";
 import Dialer from "./Dialer";
-import History from "./History";
+import Icon, { Avatar, type IconName } from "./icons";
+import Recents from "./Recents";
+import Settings from "./Settings";
 import SignIn from "./SignIn";
-import { secondary } from "./ui";
 
-const TABS = ["Phone", "History", "Contacts", "Chat"] as const;
-type Tab = (typeof TABS)[number];
+const NAV: { name: Tab; icon: IconName }[] = [
+  { name: "Dialer", icon: "dialer" },
+  { name: "Recents", icon: "recents" },
+  { name: "Message", icon: "message" },
+  { name: "Contacts", icon: "contacts" },
+];
+type Tab = "Dialer" | "Recents" | "Message" | "Contacts" | "Settings";
 const STATUS = { offline: "Offline", connecting: "Connecting…", registered: "Ready", failed: "Not connected" };
 const DOT = { offline: "bg-slate-400", connecting: "bg-amber-500", registered: "bg-emerald-500", failed: "bg-red-500" };
 
@@ -26,7 +32,7 @@ export default function PhoneApp() {
 function Workspace({ phone }: { phone: Phone }) {
   const { status, error, calls } = useSyncExternalStore(phone.subscribe, phone.getSnapshot, () => OFFLINE);
   const data = useData(phone.id);
-  const [tab, setTab] = useState<Tab>("Phone");
+  const [tab, setTab] = useState<Tab>("Dialer");
   const [peer, setPeer] = useState("");
   const [problem, setProblem] = useState("");
   const ready = status === "registered";
@@ -53,38 +59,67 @@ function Workspace({ phone }: { phone: Phone }) {
   };
   const call = (number: string) => {
     setProblem("");
-    setTab("Phone");
     void phone.call(number).catch(onError);
   };
+  const chat = (number: string) => {
+    setPeer(number);
+    setTab("Message");
+  };
+
+  const item = (name: Tab, icon: IconName) => (
+    <button
+      key={name}
+      onClick={() => setTab(name)}
+      aria-current={tab === name ? "page" : undefined}
+      className={`flex flex-col items-center gap-1 rounded-full px-2 py-2 text-xs lg:w-24 lg:text-sm ${tab === name ? "bg-[#f4f1ed] text-navy lg:py-12" : "text-white/65 hover:text-white lg:py-3"}`}
+    >
+      <Icon name={icon} />
+      {name}
+    </button>
+  );
 
   return (
-    <div className="mx-auto min-h-dvh max-w-4xl p-4">
-      <header className="flex flex-wrap items-center gap-3 pb-4">
-        <Image src="/logo.svg" alt="" width={32} height={30} />
-        <h1 className="text-xl font-semibold">YeyoFone</h1>
-        <p className="flex items-center gap-2 text-sm text-slate-500" role="status">
-          <span className={`size-2.5 rounded-full ${DOT[status]}`} />
-          {phone.account.extension} · {STATUS[status]}
-        </p>
-        <button className={`${secondary} ml-auto`} onClick={signOut}>Sign out</button>
-      </header>
-      <nav className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
-        {TABS.map((name) => (
-          <button key={name} onClick={() => setTab(name)} aria-current={tab === name ? "page" : undefined} className={`px-4 py-2 font-medium ${tab === name ? "border-b-2 border-sky-600 text-sky-600" : "text-slate-500"}`}>
-            {name}
-          </button>
-        ))}
+    <div className="flex min-h-dvh flex-col lg:h-dvh lg:flex-row lg:overflow-hidden">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-around bg-navy px-1 py-1 lg:static lg:w-36 lg:flex-col lg:justify-start lg:gap-4 lg:py-8">
+        <Image src="/logo.svg" alt="YeyoFone" width={40} height={38} className="mb-4 hidden rounded-xl bg-white p-1 lg:block" />
+        {NAV.map(({ name, icon }) => item(name, icon))}
+        <button
+          onClick={() => setTab("Settings")}
+          aria-current={tab === "Settings" ? "page" : undefined}
+          className={`flex flex-col items-center gap-1 rounded-full px-2 py-2 text-xs lg:mt-auto lg:-mb-8 lg:w-24 lg:rounded-b-none lg:pt-12 lg:pb-10 lg:text-sm ${tab === "Settings" ? "bg-[#ecc7e3] text-navy" : "text-white/65 hover:text-white lg:bg-[#ecc7e3]/90 lg:text-navy lg:hover:text-navy"}`}
+        >
+          <Icon name="settings" />
+          <span className="lg:sr-only">Settings</span>
+        </button>
       </nav>
-      {(error || problem) && (
-        <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{problem || error}</p>
-      )}
-      <main className="space-y-4">
-        {calls.length > 0 && <CallPanel phone={phone} calls={calls} data={data} onError={onError} />}
-        {tab === "Phone" && <Dialer ready={ready} onCall={call} />}
-        {tab === "History" && <History data={data} ready={ready} onCall={call} />}
-        {tab === "Contacts" && <Contacts account={phone.id} data={data} ready={ready} onCall={call} onChat={(n) => { setPeer(n); setTab("Chat"); }} />}
-        {tab === "Chat" && <Chat phone={phone} data={data} ready={ready} peer={peer} onPeer={setPeer} />}
-      </main>
+
+      <div className="flex min-w-0 flex-1 flex-col pb-20 lg:grid lg:grid-cols-[24rem_1fr] lg:grid-rows-[auto_1fr] lg:pb-0">
+        <header className="space-y-4 p-4 lg:col-start-2 lg:row-start-1 lg:max-h-[70dvh] lg:overflow-y-auto lg:px-12 lg:pt-10">
+          <div className="flex items-center gap-3">
+            <h1 className="mr-auto text-3xl font-extrabold tracking-tight text-navy">{tab}</h1>
+            <div className="text-right">
+              <p className="text-sm text-slate-500">
+                Welcome! <span className="font-medium text-slate-900">{phone.account.extension}</span>
+              </p>
+              <p className="flex items-center justify-end gap-2 text-xs text-slate-500" role="status">
+                <span className={`size-2 rounded-full ${DOT[status]}`} />
+                {phone.account.extension} · {STATUS[status]}
+              </p>
+            </div>
+            <Avatar label={phone.account.extension} />
+          </div>
+          {(error || problem) && (
+            <p role="alert" className="rounded-2xl bg-red-50 p-3 text-sm text-red-700">{problem || error}</p>
+          )}
+          {calls.length > 0 && <CallPanel phone={phone} calls={calls} data={data} onError={onError} />}
+        </header>
+
+        {tab === "Dialer" && <Dialer data={data} ready={ready} onCall={call} />}
+        {tab === "Recents" && <Recents account={phone.id} data={data} ready={ready} onCall={call} onChat={chat} />}
+        {tab === "Contacts" && <Contacts account={phone.id} data={data} ready={ready} onCall={call} onChat={chat} />}
+        {tab === "Message" && <Chat phone={phone} data={data} ready={ready} peer={peer} onPeer={setPeer} />}
+        {tab === "Settings" && <Settings phone={phone} status={STATUS[status]} />}
+      </div>
     </div>
   );
 }

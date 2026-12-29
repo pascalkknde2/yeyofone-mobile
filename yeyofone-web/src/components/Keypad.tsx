@@ -8,7 +8,7 @@ export default function Keypad({ onKey }: { onKey: (key: string) => void }) {
           key={key}
           type="button"
           onClick={() => onKey(key)}
-          className="h-12 rounded-lg bg-slate-100 text-xl font-medium hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"
+          className="h-14 rounded-2xl bg-white text-xl font-bold text-navy shadow-sm hover:bg-[#eeeef8]"
         >
           {key}
         </button>
