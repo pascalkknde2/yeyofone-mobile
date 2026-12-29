@@ -74,7 +74,7 @@ try {
       text,
       sees: (words: string) => until(`“${words}”`, async () => (await text()).includes(words)),
       click: (label: string) =>
-        until(`button ${label}`, () => run(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===${literal(label)}&&!b.disabled);b?.click();return !!b})()`)),
+        until(`button ${label}`, () => run(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.innerText.trim())===${literal(label)}&&!b.disabled);b?.click();return !!b})()`)),
       fill: (selector: string, value: string) =>
         until(`field ${selector}`, () => run(`(()=>{const i=document.querySelector(${literal(selector)});if(!i)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,${literal(value)});i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)),
       shot: async (name: string) => {
@@ -102,6 +102,8 @@ try {
   await alice.shot("1-sign-in");
   await signIn(alice, "999");
   await alice.sees("was not accepted");
+  await alice.click("Settings");
+  await alice.click("My settings");
   await alice.click("Sign out");
   step("a refused sign-in is explained");
 
@@ -144,34 +146,38 @@ try {
   await until("both sides to clear", async () => !(await alice.text()).includes("Hang up") && !(await bob.text()).includes("Hang up"));
   step("keypad and transfer");
 
-  await alice.click("History");
+  await alice.click("Recents");
   await alice.sees("1002");
-  await alice.shot("4-history");
-  await bob.click("History");
+  await alice.shot("4-recents");
+  await bob.shot("4-recents-phone");
+  await bob.click("Recents");
   await bob.sees("1001");
   step("the call is in both histories");
 
-  await alice.click("Phone");
+  await alice.click("Dialer");
   await alice.fill('input[aria-label="Number to call"]', "1002");
   await alice.click("Call");
   await bob.sees("Incoming call");
   await alice.click("Hang up");
   await until("the cancelled call to clear", async () => !(await bob.text()).includes("Incoming call"));
-  await bob.sees("Missed");
+  await bob.sees("Missed call");
   step("a call given up before answer shows as missed");
 
   await alice.click("Contacts");
   await alice.fill('input[aria-label="Name"]', "Bob");
   await alice.fill('input[aria-label="Number"]', "1002");
   await alice.click("Save");
-  await until("the contact's Chat button", () => alice.run(`(()=>{const b=[...document.querySelectorAll('main li button')].find(b=>b.innerText==='Chat');b?.click();return !!b})()`));
+  await alice.click("Chat");
   await alice.fill('input[aria-label="Message"]', "Hello from the browser");
   await alice.click("Send");
   await alice.sees("Delivered");
-  await bob.click("Chat");
+  await bob.click("Message");
   await bob.click("1001");
   await bob.sees("Hello from the browser");
   await alice.shot("5-chat");
+  await alice.click("Settings");
+  await alice.sees("Global settings");
+  await alice.shot("6-settings");
   step("a saved contact, and a text with its delivery receipt");
 
   await alice.run("location.reload()");

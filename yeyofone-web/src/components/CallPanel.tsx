@@ -34,12 +34,12 @@ function CallCard({ phone, call, others, data, now, onError }: { phone: Phone; c
   return (
     <article className={`${card} space-y-3 p-4 ${!active && incoming ? "ring-2 ring-emerald-500" : ""}`}>
       <div>
-        <p className="text-lg font-semibold">{nameFor(data, call.number, call.name)}</p>
+        <p className="text-2xl font-extrabold text-navy">{nameFor(data, call.number, call.name)}</p>
         <p className="text-sm text-slate-500" aria-live="polite">{call.number} · {status}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {!active && incoming && (
-          <button className="rounded-lg bg-emerald-600 px-5 py-2 font-medium text-white" onClick={() => run(() => phone.answer(call.id))}>Answer</button>
+          <button className="rounded-full bg-[#2a9d55] px-5 py-2 font-medium text-white" onClick={() => run(() => phone.answer(call.id))}>Answer</button>
         )}
         {active && (
           <>
@@ -49,7 +49,7 @@ function CallCard({ phone, call, others, data, now, onError }: { phone: Phone; c
             <button className={secondary} aria-expanded={panel === "transfer"} onClick={() => setPanel(panel === "transfer" ? null : "transfer")}>Transfer</button>
           </>
         )}
-        <button className="rounded-lg bg-red-600 px-5 py-2 font-medium text-white" onClick={() => run(() => phone.hangup(call.id))}>
+        <button className="rounded-full bg-red-600 px-5 py-2 font-medium text-white" onClick={() => run(() => phone.hangup(call.id))}>
           {!active && incoming ? "Decline" : "Hang up"}
         </button>
       </div>
