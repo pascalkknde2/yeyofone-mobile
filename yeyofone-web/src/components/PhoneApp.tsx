@@ -81,7 +81,7 @@ function Workspace({ phone }: { phone: Phone }) {
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh lg:flex-row lg:overflow-hidden">
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-around bg-navy px-1 py-1 lg:static lg:w-36 lg:flex-col lg:justify-start lg:gap-4 lg:py-8">
-        <Image src="/logo.svg" alt="YeyoFone" width={40} height={38} className="mb-4 hidden rounded-xl bg-white p-1 lg:block" />
+        <Image src="/logo.svg" alt="YeyoFone" width={40} height={38} className="mb-4 hidden lg:block" />
         {NAV.map(({ name, icon }) => item(name, icon))}
         <button
           onClick={() => setTab("Settings")}
