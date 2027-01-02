@@ -10,6 +10,7 @@ const DEFAULTS = {
   mic: "",
   speaker: "",
   voicemail: "*97",
+  meetingName: "",
 };
 export type Pref = keyof typeof DEFAULTS;
 

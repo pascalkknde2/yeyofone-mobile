@@ -5,13 +5,20 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seen, serve } from "./dev-sip-server";
+import { KEY, startLiveKit, stopLiveKit, servePbx } from "./dev-meeting-server";
 
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const SHOTS = process.env.SHOTS;
 const APP = "http://localhost:3100";
 
 const sip = serve(5090);
-const app = Bun.spawn(["bunx", "next", "start", "-p", "3100"], { stdout: "ignore", stderr: "ignore" });
+const pbx = servePbx(5091);
+const meetings = await startLiveKit();
+const app = Bun.spawn(["bunx", "next", "start", "-p", "3100"], {
+  stdout: "ignore",
+  stderr: "ignore",
+  env: { ...process.env, PBX_API_URL: "http://127.0.0.1:5091/app/yeyofone/api.php" },
+});
 const profile = mkdtempSync(join(tmpdir(), "yeyofone-e2e-"));
 const chrome = Bun.spawn(
   [CHROME, "--headless=new", "--remote-debugging-port=9333", `--user-data-dir=${profile}`, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required", "--no-first-run", "about:blank"],
@@ -228,6 +235,57 @@ try {
   await until("the call to clear", async () => !(await alice.text()).includes("Hang up"));
   step("a chosen microphone is used");
 
+  if (!meetings) console.log("--  video meetings skipped: Docker is not running");
+  else {
+    await alice.click("Meet");
+    await alice.fill('input[aria-label="Room"]', "Team");
+    await alice.fill('input[aria-label="Your name"]', "Alice");
+    await alice.fill('input[aria-label="API key"]', "x".repeat(40));
+    await alice.click("Join meeting");
+    await alice.sees("didn’t accept the API key");
+    await alice.fill('input[aria-label="API key"]', KEY);
+    await alice.click("Join meeting");
+    await alice.sees("Room: team");
+    await bob.click("Meet");
+    await bob.fill('input[aria-label="Room"]', "https://localhost/app/yeyofone/meet.php?room=team");
+    await bob.fill('input[aria-label="API key"]', KEY);
+    await bob.run(`[...document.querySelectorAll('input[type="checkbox"]')][1].click()`);
+    await bob.click("Join meeting");
+    await alice.sees("2 here");
+    await bob.sees("Alice");
+    step("two people join a meeting room, by name and by invitation link");
+
+    const frames = `document.querySelector('ul[aria-label="People"] video')?.videoWidth>0`;
+    await until("the camera at the other end", () => alice.run(frames));
+    await until("meeting audio", async () => (await alice.run(received)) > 20);
+    await bob.click("Raise hand");
+    await alice.sees("Hand up");
+    await alice.fill('input[aria-label="Meeting message"]', "Hello room");
+    await alice.click("Send");
+    await bob.sees("Hello room");
+    await alice.shot("11-meeting");
+    await bob.shot("11-meeting-phone");
+    step("camera, sound, raised hand and chat reach the other person");
+
+    await alice.click("Dialer");
+    await alice.sees("You’re in the meeting");
+    await alice.fill('input[aria-label="Number to call"]', "1002");
+    await alice.click("Call");
+    await bob.sees("Incoming call");
+    await alice.click("Meet");
+    await alice.sees("off while you’re on a phone call");
+    await alice.click("Hang up");
+    await alice.click("Mic on");
+    await alice.sees("Mic off");
+    step("a phone call quietens the meeting, which carries on across pages");
+
+    await bob.click("Leave");
+    await alice.sees("1 here");
+    await alice.click("Leave");
+    await alice.sees("Join meeting");
+    step("people leave the room");
+  }
+
   await alice.run("location.reload()");
   await alice.sees("Sign in");
   await until("no password in browser storage", () => alice.run(`sessionStorage.length===0&&!JSON.stringify(localStorage).includes('password')`));
@@ -240,6 +298,8 @@ try {
   chrome.kill();
   app.kill();
   void sip.stop(true);
+  void pbx.stop(true);
+  await stopLiveKit();
   await chrome.exited;
   rmSync(profile, { recursive: true, force: true });
 }

@@ -2,9 +2,9 @@
 
 The YeyoFone phone in a browser: calls (mute, hold, keypad, transfer), history,
 contacts, text chat,
-voicemail, do not disturb, notifications and a choice of microphone and speaker. Next.js, TypeScript, Tailwind CSS and SIP.js. Calls and
-messages go straight from the browser to the phone system over a secure WebSocket;
-this app's server only serves the pages.
+voicemail, do not disturb, notifications, a choice of microphone and speaker, and video meetings. Next.js, TypeScript, Tailwind CSS and SIP.js. Calls and
+messages go straight from the browser to the phone system over a secure WebSocket.
+This app's server serves the pages and forwards one request: the video meeting pass.
 
 ## Develop
 
@@ -49,6 +49,19 @@ phone.example.com {
     reverse_proxy 127.0.0.1:3000
 }
 ```
+
+## Video meetings
+
+The same rooms as the other YeyoFone apps (see `../MEETINGS.md`): audio, camera, screen
+sharing, chat and raised hands, through LiveKit on the phone system. Each person enters their
+own FusionPBX API key; it stays in the page's memory only.
+
+The browser cannot call the PBX add-on from another site, so `/api/meeting-pass` forwards the
+key to the address in `PBX_API_URL` (default `https://sysinfos.co.uk/app/yeyofone/api.php`),
+which is read when the server starts. The key passes through this server but is not stored or
+logged, so run it only on a server you trust, over HTTPS.
+
+`bun run test:e2e` tries meetings too when Docker is running, with a local LiveKit server.
 
 ## What the phone system needs
 

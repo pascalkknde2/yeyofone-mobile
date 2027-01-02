@@ -11,6 +11,7 @@ RUN NEXT_PUBLIC_SIP_WSS_URL=$NEXT_PUBLIC_SIP_WSS_URL NEXT_PUBLIC_SIP_DOMAIN=$NEX
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+# For another phone system: docker run -e PBX_API_URL=https://<pbx>/app/yeyofone/api.php
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public

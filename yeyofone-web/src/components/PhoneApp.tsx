@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { pauseForCall, useMeeting } from "@/lib/meetingSession";
 import { OFFLINE, type Phone } from "@/lib/phone";
 import { setPref, usePref } from "@/lib/prefs";
 import { usePhone } from "@/lib/session";
@@ -14,6 +15,7 @@ import Contacts from "./Contacts";
 import Dialer from "./Dialer";
 import Icon, { Avatar, type IconName } from "./icons";
 import Inbox from "./Inbox";
+import Meetings from "./Meetings";
 import Monitor from "./Monitor";
 import Recents from "./Recents";
 import Settings from "./Settings";
@@ -24,11 +26,12 @@ const NAV: { name: Tab; icon: IconName }[] = [
   { name: "Recents", icon: "recents" },
   { name: "Message", icon: "message" },
   { name: "Inbox", icon: "inbox" },
+  { name: "Meet", icon: "meet" },
   { name: "Contacts", icon: "contacts" },
   { name: "Monitor", icon: "monitor" },
   { name: "Analytics", icon: "analytics" },
 ];
-type Tab = "Dialer" | "Recents" | "Message" | "Inbox" | "Contacts" | "Monitor" | "Analytics" | "Settings";
+type Tab = "Dialer" | "Recents" | "Message" | "Inbox" | "Meet" | "Contacts" | "Monitor" | "Analytics" | "Settings";
 const STATUS = { offline: "Offline", connecting: "Connecting…", registered: "Ready", failed: "Not connected" };
 const DOT = { offline: "bg-slate-400", connecting: "bg-amber-500", registered: "bg-emerald-500", failed: "bg-red-500" };
 
@@ -51,7 +54,10 @@ function Workspace({ phone }: { phone: Phone }) {
     Message: data.messages.filter((m) => !m.mine && m.at > data.seenMessages).length,
     Inbox: voicemail?.fresh ?? 0,
   };
-  const wide = tab === "Monitor" || tab === "Analytics";
+  const wide = tab === "Monitor" || tab === "Analytics" || tab === "Meet";
+  const meeting = useMeeting();
+  // Dialling or talking on the phone; a call that is only ringing in, or on hold, does not count.
+  const onPhone = calls.some((c) => (c.state === "active" ? !c.held : c.direction === "outgoing"));
   const incoming = calls.find((c) => c.direction === "incoming" && c.state === "ringing");
 
   useEffect(() => {
@@ -65,11 +71,15 @@ function Workspace({ phone }: { phone: Phone }) {
   }, [tab, unread.Recents, unread.Message, phone.id]);
 
   useEffect(() => {
-    if (!calls.length) return;
+    pauseForCall(onPhone);
+  }, [onPhone, meeting.state]);
+
+  useEffect(() => {
+    if (!calls.length && meeting.state !== "in") return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [calls.length]);
+  }, [calls.length, meeting.state]);
 
   const onError = (e: unknown) => {
     const name = e instanceof Error ? e.name : "";
@@ -94,7 +104,7 @@ function Workspace({ phone }: { phone: Phone }) {
       onClick={() => setTab(name)}
       aria-current={tab === name ? "page" : undefined}
       aria-label={unread[name] ? `${name}, ${unread[name]} new` : name}
-      className={`relative flex flex-col items-center gap-1 rounded-full min-w-0 px-1 py-2 text-[11px] lg:w-24 lg:shrink-0 lg:text-sm ${tab === name ? "bg-[#f4f1ed] text-navy lg:py-6" : "text-white/70 hover:text-white lg:py-2"}`}
+      className={`relative flex shrink-0 grow flex-col items-center gap-1 rounded-full min-w-14 px-1 lg:grow-0 py-2 text-[11px] lg:w-24 lg:shrink-0 lg:text-sm ${tab === name ? "bg-[#f4f1ed] text-navy lg:py-6" : "text-white/70 hover:text-white lg:py-2"}`}
     >
       <Icon name={icon} />
       {name}
@@ -106,13 +116,13 @@ function Workspace({ phone }: { phone: Phone }) {
 
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh lg:flex-row lg:overflow-hidden">
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-around bg-navy px-1 py-1 lg:static lg:w-36 lg:flex-col lg:justify-start lg:gap-2 lg:overflow-y-auto lg:py-8">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-around bg-navy px-1 py-1 max-lg:overflow-x-auto lg:static lg:w-36 lg:flex-col lg:justify-start lg:gap-2 lg:overflow-y-auto lg:py-8">
         <Image src="/logo.svg" alt="YeyoFone" width={40} height={38} className="mb-4 hidden lg:block" />
         {NAV.map(({ name, icon }) => item(name, icon))}
         <button
           onClick={() => setTab("Settings")}
           aria-current={tab === "Settings" ? "page" : undefined}
-          className={`flex flex-col items-center gap-1 rounded-full min-w-0 px-1 py-2 text-[11px] lg:mt-auto lg:shrink-0 lg:-mb-8 lg:w-24 lg:rounded-b-none lg:pt-12 lg:pb-10 lg:text-sm ${tab === "Settings" ? "bg-[#ecc7e3] text-navy" : "text-white/65 hover:text-white lg:bg-[#ecc7e3]/90 lg:text-navy lg:hover:text-navy"}`}
+          className={`flex min-w-14 grow flex-col items-center gap-1 rounded-full px-1 py-2 text-[11px] lg:min-w-0 lg:grow-0 lg:mt-auto lg:shrink-0 lg:-mb-8 lg:w-24 lg:rounded-b-none lg:pt-12 lg:pb-10 lg:text-sm ${tab === "Settings" ? "bg-[#ecc7e3] text-navy" : "text-white/65 hover:text-white lg:bg-[#ecc7e3]/90 lg:text-navy lg:hover:text-navy"}`}
         >
           <Icon name="settings" />
           <span className="lg:sr-only">Settings</span>
@@ -146,12 +156,18 @@ function Workspace({ phone }: { phone: Phone }) {
           {(error || problem) && (
             <p role="alert" className="rounded-2xl bg-red-50 p-3 text-sm text-red-700">{problem || error}</p>
           )}
+          {meeting.state === "in" && tab !== "Meet" && (
+            <button className="w-full rounded-2xl bg-navy p-3 text-sm font-medium text-white" onClick={() => setTab("Meet")}>
+              You’re in the meeting “{meeting.room}” · Return
+            </button>
+          )}
           {calls.length > 0 && <CallPanel phone={phone} calls={calls} data={data} onError={onError} />}
         </header>
 
         {tab === "Dialer" && <Dialer data={data} ready={ready} onCall={call} />}
         {tab === "Recents" && <Recents account={phone.id} data={data} ready={ready} onCall={call} onChat={chat} />}
         {tab === "Inbox" && <Inbox voicemail={voicemail} number={voicemailNumber} ready={ready} onCall={call} />}
+        {tab === "Meet" && <Meetings domain={phone.account.domain} />}
         {tab === "Contacts" && <Contacts account={phone.id} data={data} ready={ready} onCall={call} onChat={chat} />}
         {tab === "Message" && <Chat phone={phone} data={data} ready={ready} peer={peer} onPeer={setPeer} />}
         {tab === "Monitor" && <Monitor data={data} calls={calls} status={STATUS[status]} ready={ready} onCall={call} />}
