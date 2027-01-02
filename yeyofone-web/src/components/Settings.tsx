@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import type { Phone } from "@/lib/phone";
-import { ringEnabled, setRingEnabled, watchRing } from "@/lib/prefs";
 import { signOut } from "@/lib/session";
+import MySettings from "./MySettings";
 import { detailPane, heading, listPane, rowClass, secondary } from "./ui";
 
 /** What each administration page will manage. None is connected to the phone system yet. */
@@ -22,7 +22,6 @@ type Section = "My number" | "My settings" | keyof typeof ADMIN;
 
 export default function Settings({ phone, status }: { phone: Phone; status: string }) {
   const [section, setSection] = useState<Section>("My number");
-  const ring = useSyncExternalStore(watchRing, ringEnabled, () => true);
   const { extension, domain, server } = phone.account;
 
   const item = (name: Section) => (
@@ -60,10 +59,7 @@ export default function Settings({ phone, status }: { phone: Phone; status: stri
         )}
         {section === "My settings" && (
           <div className="max-w-xl space-y-5 rounded-[2.5rem] bg-panel p-6">
-            <label className="flex items-center gap-3 font-medium">
-              <input type="checkbox" className="size-5 accent-navy" checked={ring} onChange={(e) => setRingEnabled(e.target.checked)} />
-              Play a ring sound for incoming calls
-            </label>
+            <MySettings />
             <button className={secondary} onClick={signOut}>Sign out</button>
           </div>
         )}

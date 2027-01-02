@@ -171,7 +171,7 @@ try {
   await alice.fill('input[aria-label="Message"]', "Hello from the browser");
   await alice.click("Send");
   await alice.sees("Delivered");
-  await bob.click("Message");
+  await bob.click("Message, 1 new");
   await bob.click("1001");
   await bob.sees("Hello from the browser");
   await alice.shot("5-chat");
@@ -192,6 +192,41 @@ try {
   await alice.sees("Global settings");
   await alice.shot("6-settings");
   step("a saved contact, and a text with its delivery receipt");
+
+  await bob.click("Inbox, 2 new");
+  await bob.sees("New messages");
+  await bob.shot("9-inbox-phone");
+  await bob.click("Listen to voicemail");
+  await until("the voicemail call", () => seen.some((line) => line.startsWith("INVITE sip:*97@")));
+  step("waiting voicemail is counted and can be called");
+
+  await bob.click("Do not disturb");
+  await alice.click("Dialer");
+  await alice.fill('input[aria-label="Number to call"]', "1002");
+  await alice.click("Call");
+  await until("the refused call to clear", async () => !(await alice.text()).includes("Hang up"));
+  if ((await bob.text()).includes("Incoming call")) throw new Error("Rang despite do not disturb");
+  await bob.click("Recents, 1 new");
+  await bob.sees("Missed call");
+  await bob.click("Do not disturb");
+  step("do not disturb turns calls away and records them");
+
+  await alice.click("Settings");
+  await alice.click("My settings");
+  await alice.click("Find my microphones and speakers");
+  await until("a microphone to choose", () => alice.run(`document.querySelector('select').options.length>1`));
+  await alice.run(`(()=>{const s=document.querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,s.options[1].value);s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  await until("the choice to be kept", () => alice.run(`!!localStorage.getItem('yeyofone:mic')`));
+  await alice.shot("10-my-settings");
+  await alice.click("Dialer");
+  await alice.fill('input[aria-label="Number to call"]', "1002");
+  await alice.click("Call");
+  await bob.sees("Incoming call");
+  await bob.click("Answer");
+  await until("audio from the chosen microphone", async () => (await alice.run(received)) > 20 && (await bob.run(received)) > 20);
+  await alice.click("Hang up");
+  await until("the call to clear", async () => !(await alice.text()).includes("Hang up"));
+  step("a chosen microphone is used");
 
   await alice.run("location.reload()");
   await alice.sees("Sign in");

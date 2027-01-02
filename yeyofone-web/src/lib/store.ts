@@ -25,9 +25,16 @@ export type ChatMessage = {
   status?: "sending" | "sent" | "delivered" | "failed";
 };
 
-export type Data = { history: HistoryEntry[]; contacts: Contact[]; messages: ChatMessage[] };
+export type Data = {
+  history: HistoryEntry[];
+  contacts: Contact[];
+  messages: ChatMessage[];
+  /** When Recents and Message were last looked at, for the unread badges. */
+  seenCalls: number;
+  seenMessages: number;
+};
 
-const EMPTY: Data = { history: [], contacts: [], messages: [] };
+const EMPTY: Data = { history: [], contacts: [], messages: [], seenCalls: 0, seenMessages: 0 };
 const listeners = new Set<() => void>();
 const cache = new Map<string, Data>();
 
