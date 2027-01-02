@@ -1,10 +1,12 @@
 "use client";
 
-import { Messager, Session, SessionState, UserAgent, Invitation, Inviter } from "sip.js";
+import { Messager, Session, SessionState, Subscriber, UserAgent, Invitation, Inviter } from "sip.js";
 import { SessionManager } from "sip.js/lib/platform/web";
 import { stunUrl } from "./config";
-import { ringEnabled } from "./prefs";
-import { readData, updateData, type ChatMessage } from "./store";
+import { notify } from "./notify";
+import { readPref } from "./prefs";
+import { nameFor, readData, updateData, type ChatMessage } from "./store";
+import { parseSummary, type Voicemail } from "./voicemail";
 
 const TEXT_TYPE = "text/plain";
 const RECEIPT_TYPE = "application/vnd.yeyofone.receipt";
@@ -27,9 +29,11 @@ export type Snapshot = {
   status: "offline" | "connecting" | "registered" | "failed";
   error: string;
   calls: Call[];
+  /** Null until the phone system says how many messages are waiting. */
+  voicemail: Voicemail | null;
 };
 
-export const OFFLINE: Snapshot = { status: "offline", error: "", calls: [] };
+export const OFFLINE: Snapshot = { status: "offline", error: "", calls: [], voicemail: null };
 
 /** Digits, *, # and + only, or a SIP user name; never a whole address. */
 export const cleanNumber = (input: string) => input.replace(/[^\w*#+.-]/g, "");
@@ -38,7 +42,9 @@ export class Phone {
   private manager: SessionManager;
   private sessions = new Map<string, { session: Session; call: Call; audio: HTMLAudioElement }>();
   private listeners = new Set<() => void>();
-  private snapshot: Snapshot = { status: "connecting", error: "", calls: [] };
+  private snapshot: Snapshot = { ...OFFLINE, status: "connecting" };
+  private mailbox: Subscriber | null = null;
+  private notes = new Map<string, Notification>();
   private ringer: { stop: () => void } | null = null;
   readonly id: string;
 
@@ -50,7 +56,15 @@ export class Phone {
       reconnectionAttempts: Number.MAX_SAFE_INTEGER,
       reconnectionDelay: 5,
       media: {
-        constraints: { audio: true, video: false },
+        // A getter, so the microphone chosen in Settings applies to the next call.
+        constraints: {
+          get audio() {
+            const mic = readPref("mic");
+            return mic ? { deviceId: { ideal: mic } } : true;
+          },
+          video: false,
+          // SIP.js types this as on/off, but passes it straight to getUserMedia.
+        } as { audio: boolean; video: boolean },
         remote: (session) => ({ audio: this.sessions.get(session.id)?.audio }),
       },
       userAgentOptions: {
@@ -78,7 +92,12 @@ export class Phone {
         },
       },
       delegate: {
-        onRegistered: () => this.set({ status: "registered", error: "" }),
+        onRegistered: () => {
+          this.set({ status: "registered", error: "" });
+          void this.watchVoicemail();
+        },
+        // Some phone systems announce voicemail without being asked.
+        onNotificationReceived: (notification) => this.summary(notification.request.body),
         onUnregistered: () => {
           if (this.snapshot.status === "registered") this.set({ status: "offline" });
         },
@@ -86,8 +105,11 @@ export class Phone {
           if (error) this.set({ status: "connecting", error: "Connection lost. Reconnecting…" });
         },
         onCallCreated: (session) => this.track(session),
-        onCallReceived: () => this.ring(),
-        onCallAnswered: (session) => this.patch(session.id, { state: "active", answeredAt: Date.now() }),
+        onCallReceived: (session) => this.incoming(session),
+        onCallAnswered: (session) => {
+          this.dismiss(session.id);
+          this.patch(session.id, { state: "active", answeredAt: Date.now() });
+        },
         onCallHangup: (session) => this.finish(session.id),
         onCallHold: (session, held) => this.patch(session.id, { held }),
       },
@@ -139,6 +161,8 @@ export class Phone {
     this.ringer = null;
     try {
       for (const { session } of this.sessions.values()) await this.manager.hangup(session);
+      await this.mailbox?.dispose();
+      this.mailbox = null;
       if (this.manager.isConnected()) {
         await this.manager.unregister();
         await this.manager.disconnect();
@@ -153,6 +177,9 @@ export class Phone {
     const identity = (session as Invitation | Inviter).remoteIdentity;
     const audio = new Audio();
     audio.autoplay = true;
+    const speaker = readPref("speaker");
+    // Not every browser can choose a speaker; those keep the system's.
+    if (speaker && "setSinkId" in audio) void audio.setSinkId(speaker).catch(() => {});
     this.sessions.set(session.id, {
       session,
       audio,
@@ -175,6 +202,7 @@ export class Phone {
     const entry = this.sessions.get(id);
     if (!entry) return;
     this.sessions.delete(id);
+    this.dismiss(id);
     entry.audio.srcObject = null;
     const { call } = entry;
     updateData(this.id, (data) => ({
@@ -195,12 +223,58 @@ export class Phone {
     this.publish();
   }
 
+  private incoming(session: Session) {
+    // Do not disturb: turn the caller away; it still shows as a missed call.
+    if (readPref("dnd") === "on") {
+      void this.manager.decline(session).catch(() => {});
+      return;
+    }
+    const entry = this.sessions.get(session.id);
+    if (!entry) return;
+    const caller = nameFor(readData(this.id), entry.call.number, entry.call.name);
+    const note = notify("Incoming call", caller, session.id);
+    if (note) this.notes.set(session.id, note);
+    this.ring();
+  }
+
+  private dismiss(id: string) {
+    this.notes.get(id)?.close();
+    this.notes.delete(id);
+  }
+
+  private async watchVoicemail() {
+    if (this.mailbox) return;
+    const uri = UserAgent.makeURI(`sip:${this.account.extension}@${this.account.domain}`);
+    if (!uri) return;
+    const mailbox = new Subscriber(this.manager.userAgent, uri, "message-summary", {
+      expires: 3600,
+      extraHeaders: ["Accept: application/simple-message-summary"],
+    });
+    mailbox.delegate = {
+      onNotify: (notification) => {
+        void notification.accept();
+        this.summary(notification.request.body);
+      },
+    };
+    this.mailbox = mailbox;
+    try {
+      await mailbox.subscribe();
+    } catch {
+      // No voicemail announcements; calling the mailbox still works.
+    }
+  }
+
+  private summary(body: string) {
+    const voicemail = parseSummary(body ?? "");
+    if (voicemail) this.set({ voicemail });
+  }
+
   /** A two-tone ring while any incoming call waits to be answered. */
   private ring() {
     const ringing = [...this.sessions.values()].some(
       (s) => s.call.direction === "incoming" && s.call.state === "ringing",
     );
-    if (ringing && !this.ringer && ringEnabled()) this.ringer = startRinger();
+    if (ringing && !this.ringer && readPref("ring") === "on" && readPref("dnd") === "off") this.ringer = startRinger();
     if (!ringing && this.ringer) {
       this.ringer.stop();
       this.ringer = null;
@@ -303,6 +377,7 @@ export class Phone {
       ...data,
       messages: [...data.messages, { id: crypto.randomUUID(), peer, body, at: Date.now(), mine: false }],
     }));
+    if (readPref("dnd") === "off") notify(nameFor(readData(this.id), peer), body, `message-${peer}`);
     void this.sendRaw(peer, body, RECEIPT_TYPE).catch(() => {});
   }
 

@@ -1,7 +1,8 @@
 # YeyoFone web
 
 The YeyoFone phone in a browser: calls (mute, hold, keypad, transfer), history,
-contacts and text chat. Next.js, TypeScript, Tailwind CSS and SIP.js. Calls and
+contacts, text chat,
+voicemail, do not disturb, notifications and a choice of microphone and speaker. Next.js, TypeScript, Tailwind CSS and SIP.js. Calls and
 messages go straight from the browser to the phone system over a secure WebSocket;
 this app's server only serves the pages.
 
@@ -57,5 +58,5 @@ profile; the port must be open in the firewall.
 
 ## Where data is kept
 
-History, contacts and messages stay in this browser. The password is never saved, so a
+Settings, history, contacts and messages stay in this browser. The password is never saved, so a
 reload asks for it again. Messages sent while the browser is closed do not arrive later.

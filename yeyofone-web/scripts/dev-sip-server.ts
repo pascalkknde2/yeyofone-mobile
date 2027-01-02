@@ -54,6 +54,32 @@ function handle(socket: Socket, message: string) {
     console.log("REFER to", header(message, "Refer-To"));
     return void socket.send(reply(message, "202 Accepted"));
   }
+  if (method === "SUBSCRIBE") {
+    const extension = userOf(header(message, "To"));
+    socket.send(reply(message, "200 OK", ["Expires: 3600", "Contact: <sip:dev@dev.invalid;transport=ws>"]));
+    // 1002 has voicemail waiting, so both states can be seen.
+    const waiting = extension === "1002";
+    const body = `Messages-Waiting: ${waiting ? "yes" : "no"}\r\nVoice-Message: ${waiting ? "2/1" : "0/0"} (0/0)\r\n`;
+    const to = header(message, "To");
+    return void socket.send(
+      [
+        `NOTIFY ${header(message, "Contact").match(/<([^>]+)>/)?.[1]} SIP/2.0`,
+        `Via: SIP/2.0/WS dev.invalid;branch=z9hG4bKmwi${Math.random().toString(36).slice(2)}`,
+        "Max-Forwards: 70",
+        `From: ${to}${to.includes("tag=") ? "" : ";tag=dev"}`,
+        `To: ${header(message, "From")}`,
+        `Call-ID: ${header(message, "Call-ID")}`,
+        "CSeq: 1 NOTIFY",
+        "Contact: <sip:dev@dev.invalid;transport=ws>",
+        "Event: message-summary",
+        "Subscription-State: active;expires=3600",
+        "Content-Type: application/simple-message-summary",
+        `Content-Length: ${body.length}`,
+        "",
+        body,
+      ].join("\r\n"),
+    );
+  }
   if (method === "OPTIONS") return void socket.send(reply(message, "200 OK"));
   const target = users.get(userOf(uri));
   if (!target) {
