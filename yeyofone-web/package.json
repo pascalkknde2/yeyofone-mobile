@@ -12,6 +12,7 @@
     "test:e2e": "NEXT_PUBLIC_STUN_URL= next build && bun scripts/e2e.ts"
   },
   "dependencies": {
+    "livekit-client": "2.26.3",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { endMeetingSession } from "./meetingSession";
 import { Phone, type Account } from "./phone";
 
 // The password is never written to browser storage, so a reload asks for it again.
@@ -19,6 +20,7 @@ export function signIn(account: Account) {
 }
 
 export function signOut() {
+  endMeetingSession();
   void phone?.stop();
   phone = null;
   listeners.forEach((listener) => listener());
